@@ -68,6 +68,8 @@ header{padding:calc(env(safe-area-inset-top) + 10px) max(14px,env(safe-area-inse
 main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 390px;min-height:0}
 #map{min-height:0;background:var(--bg)}
 .leaflet-container{font:inherit}
+.tiles{filter:saturate(.35) contrast(.95)}
+@media (prefers-color-scheme:dark){.tiles{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.3)}}
 .pw{background:none;border:0}
 .pl{position:relative;width:28px;height:28px}
 .pl svg{width:28px;height:28px;display:block;transition:transform .6s}
@@ -154,7 +156,10 @@ const APTS=[
  ['LKPR','PRG','Prag',50.1008,14.26,'Nachbarn']
 ];
 // ---------- Datenquellen (alle ADSBExchange-v2-kompatibel) ----------
+const PROXY='api/proxy?u=';
+const viaProxy=u=>PROXY+encodeURIComponent(u);
 const SRC=[
+ {n:'adsb.lol (Proxy)',u:(la,lo,nm)=>viaProxy(`https://api.adsb.lol/v2/point/${la}/${lo}/${nm}`)},
  {n:'adsb.lol',u:(la,lo,nm)=>`https://api.adsb.lol/v2/point/${la}/${lo}/${nm}`},
  {n:'airplanes.live',u:(la,lo,nm)=>`https://api.airplanes.live/v2/point/${la}/${lo}/${nm}`},
  {n:'adsb.fi',u:(la,lo,nm)=>`https://opendata.adsb.fi/api/v2/lat/${la}/lon/${lo}/dist/${nm}`}
@@ -193,7 +198,7 @@ setModeButtons();
 // ---------- Karte ----------
 const dark=matchMedia('(prefers-color-scheme: dark)').matches;
 const map=L.map('map',{zoomControl:false,worldCopyJump:true});
-L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark?'dark_all':'light_all'}/{z}/{x}/{y}{r}.png`,{subdomains:'abcd',maxZoom:18,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> © <a href="https://carto.com/attributions">CARTO</a>'}).addTo(map);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,className:'tiles',attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
 L.control.zoom({position:'bottomright'}).addTo(map);
 const PATH=document.getElementById('planePath').getAttribute('d');
 let aptMarker=null,ring=null;
@@ -212,6 +217,7 @@ async function fetchT(url,opt={},ms=9000){
  const c=new AbortController();const t=setTimeout(()=>c.abort(),ms);
  try{return await fetch(url,{...opt,signal:c.signal,cache:'no-store'})}finally{clearTimeout(t)}
 }
+let routeViaProxy=true;
 let srcIdx=0,gen=0,busy=false,planes=[],lastOk=null,lastSrc='',routeState='';
 const routes=new Map(),pending=new Set();
 function knownRoute(cs){const r=routes.get(cs);return r&&(r.codes.length||Date.now()-r.t<10*60e3)}
@@ -229,17 +235,18 @@ async function poll(){
  if(busy||document.hidden)return;
  busy=true;const g=gen,a=cur();
  try{
-  let data=null,err='';
+  let data=null;const errs=[];
   for(let k=0;k<SRC.length&&!data;k++){
    const i=(srcIdx+k)%SRC.length;
    try{
     const r=await fetchT(SRC[i].u(a[3],a[4],st.nm));
     if(!r.ok)throw new Error('HTTP '+r.status);
+    if(!/json/.test(r.headers.get('content-type')||''))throw new Error('kein Proxy');
     data=await r.json();srcIdx=i;lastSrc=SRC[i].n;
-   }catch(e){err=`${SRC[i].n}: ${e.name==='AbortError'?'Zeitüberschreitung':e.message}`}
+   }catch(e){errs.push(`${SRC[i].n}: ${e.name==='AbortError'?'Zeitüberschreitung':e.message}`)}
   }
   if(g!==gen)return;
-  if(!data){setStatus(`Keine Daten – ${err}. Neuer Versuch in 10 s.`,'err');return}
+  if(!data){setStatus(`Keine Daten (${errs.join(' · ')}). Neuer Versuch in 10 s.`,'err');return}
   planes=(data.ac||data.aircraft||[]).filter(x=>x&&typeof x.lat==='number'&&typeof x.lon==='number').map(x=>norm(x,a));
   lastOk=new Date();
   render();
@@ -255,7 +262,7 @@ function parseRoute(x){
  return{codes,iata:codes.map((c,i)=>ap[i]?.iata||c),names:codes.map((c,i)=>ap[i]?.location||ap[i]?.name||c),plaus:x.plausible,t:Date.now()};
 }
 async function adsbdb(cs){
- const r=await fetchT(ADSBDB+encodeURIComponent(cs));
+ const u=ADSBDB+encodeURIComponent(cs);const r=await fetchT(routeViaProxy?viaProxy(u):u);
  const j=await r.json().catch(()=>null);
  const f=j&&j.response&&j.response.flightroute;
  if(!f)return{codes:[],t:Date.now()};
@@ -273,7 +280,10 @@ async function lookupRoutes(g){
  for(let i=0;i<cand.length&&g===gen;i+=100){
   const chunk=cand.slice(i,i+100);chunk.forEach(p=>pending.add(p.cs));
   try{
-   const r=await fetchT(ROUTESET,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({planes:chunk.map(p=>({callsign:p.cs,lat:p.lat,lng:p.lon}))})},15000);
+   const opt={method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({planes:chunk.map(p=>({callsign:p.cs,lat:p.lat,lng:p.lon}))})};
+   let r=null;
+   if(routeViaProxy){try{r=await fetchT(viaProxy(ROUTESET),opt,15000);if(!r.ok||!/json/.test(r.headers.get('content-type')||''))throw 0}catch(e){routeViaProxy=false;r=null}}
+   if(!r)r=await fetchT(ROUTESET,opt,15000);
    if(!r.ok)throw new Error('HTTP '+r.status);
    const arr=await r.json();
    const byCs=new Map((Array.isArray(arr)?arr:[]).map(x=>[String(x.callsign||'').toUpperCase(),x]));
