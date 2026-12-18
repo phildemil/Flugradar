@@ -226,7 +226,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;cursor:point
     <div class="seg" id="range"><button data-r="50">50 km</button><button data-r="100">100 km</button><button data-r="200">200 km</button></div>
     <label class="oth"><input type="checkbox" id="others"> Andere</label>
   </div>
-  <div class="legend"><span><i style="background:var(--arr)"></i>Ankunft INN</span><span><i style="background:var(--dep)"></i>Abflug INN</span><span><i style="background:var(--oth)"></i>Überflug</span></div>
+  <div class="legend"><span><i style="background:var(--arr)"></i>AN = Ankunft INN</span><span><i style="background:var(--dep)"></i>AB = Abflug INN</span><span><i style="background:var(--oth)"></i>Überflug</span></div>
   <div class="scope" id="scopeBox"><svg id="scope" aria-label="Radarkarte – mit Mausrad oder zwei Fingern zoomen, ziehen zum Verschieben"></svg>
     <div class="mctl"><button id="zin" aria-label="Hineinzoomen">+</button><button id="zout" aria-label="Herauszoomen">−</button><button id="zhome" aria-label="Auf Innsbruck zentrieren"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="10" r="2" fill="currentColor"/><path d="M10 1v4M10 15v4M1 10h4M15 10h4" stroke="currentColor" stroke-width="2"/></svg></button></div>
   </div>
@@ -649,13 +649,14 @@ function geoPath(list,close){
 }
 function setRange(r){const s=$('#scopeBox');VW=s.clientWidth||400;VH=s.clientHeight||400;view.cx=0;view.cy=0;view.u=r/(Math.min(VW,VH)/2-14)}
 let BUBS=[];
-function bubble(x,y,anc,l1,l2,col){
- const w=Math.max(l1.length*7.3,l2.length*6.1)+12,hgt=31;let bx=anc==='end'?x-w:x;
+function bubble(x,y,anc,l1,l2,col,tag){
+ const tw=tag?24:0,w=Math.max(l1.length*7.3,l2.length*6.1)+12+tw,hgt=31;let bx=anc==='end'?x-w:x;
  bx=Math.max(4,Math.min(VW-w-4,bx));
  for(const dy of [0,-34,34,-68,68,-102,102]){const r=[bx,y+dy-18,bx+w,y+dy+13];if(!BUBS.some(b=>!(r[2]<b[0]||r[0]>b[2]||r[3]<b[1]||r[1]>b[3]))){y+=dy;BUBS.push(r);break}}
- return `<rect x="${bx.toFixed(1)}" y="${(y-18).toFixed(1)}" width="${w.toFixed(1)}" height="${hgt}" rx="7" fill="var(--panel)" stroke="var(--mapink)" stroke-width="1.3"/>`+
-  `<text x="${(bx+6).toFixed(1)}" y="${(y-3.5).toFixed(1)}" font-size="14" font-weight="700" fill="var(--ink)" class="lab">${esc(l1)}</text>`+
-  `<text x="${(bx+6).toFixed(1)}" y="${(y+9).toFixed(1)}" font-size="11.5" font-weight="700" fill="${col}" class="lab">${esc(l2)}</text>`;
+ return `<rect x="${bx.toFixed(1)}" y="${(y-18).toFixed(1)}" width="${w.toFixed(1)}" height="${hgt}" rx="7" fill="var(--panel)" stroke="${tag?col:'var(--mapink)'}" stroke-width="${tag?2.4:1.3}"/>`+
+  (tag?`<rect x="${(bx+3).toFixed(1)}" y="${(y-15).toFixed(1)}" width="20" height="25" rx="5" fill="${col}"/><text x="${(bx+13).toFixed(1)}" y="${(y+1.5).toFixed(1)}" font-size="10" font-weight="700" fill="#fff" text-anchor="middle" class="lab">${tag}</text>`:'')+
+  `<text x="${(bx+6+tw).toFixed(1)}" y="${(y-3.5).toFixed(1)}" font-size="14" font-weight="700" fill="var(--ink)" class="lab">${esc(l1)}</text>`+
+  `<text x="${(bx+6+tw).toFixed(1)}" y="${(y+9).toFixed(1)}" font-size="11.5" font-weight="700" fill="${col}" class="lab">${esc(l2)}</text>`;
 }
 let rafPending=false;
 function renderScopeSoon(){if(!rafPending){rafPending=true;requestAnimationFrame(()=>{rafPending=false;renderScope()})}}
@@ -710,7 +711,7 @@ function renderScope(){
   }
   items.sort((a,b)=>(b.k==='oth')-(a.k==='oth'));
   for(const {p,k,x,y,out} of items)if(k==='arr'&&!out&&!p.ground)h+=`<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${ax.toFixed(1)}" y2="${ay.toFixed(1)}" stroke="var(--arr)" stroke-width="1.6" stroke-dasharray="3 4" stroke-linecap="round" opacity=".85"/>`;
-  const labels=[];BUBS=[];
+  const labels=[];BUBS=[[ax-19,ay-19,ax+19,ay+19]]; // Flughafen-Symbol freihalten
   for(const {p,k,x,y,out,dx,dy} of items){
    const sel=st.sel===p.hex,c=COL[k],rot=out?Math.atan2(dx,-dy)/R:(p.trk||0);
    h+=`<g class="pt" data-hex="${esc(p.hex)}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" style="cursor:pointer"><circle r="18" fill="transparent"/>`;
@@ -722,7 +723,7 @@ function renderScope(){
     const l1=(p.fl?p.fl.flights[0]:(p.cs||p.reg||p.hex))+(p.guess?' ?':'');
     const l2=`${nf(p.d)} km${k==='arr'&&!p.ground&&etaNow(p)!=null?' · ~'+Math.max(0,Math.round(etaNow(p)))+' min':''}`;
     const anc=x>VW*.6?'end':'start';
-    labels.push(bubble(x+(anc==='end'?-20:20),y,anc,l1,l2,c));
+    labels.push(bubble(x+(anc==='end'?-20:20),y,anc,l1,l2,c,k==='arr'?'AN':k==='dep'?'AB':''));
    }
   }
   h+=labels.join('');
