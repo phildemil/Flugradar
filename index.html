@@ -7,98 +7,125 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#14171c" media="(prefers-color-scheme: dark)">
-<title>Flugradar</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<title>Check-in INN</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-/* VOICE: ruhig, präzise wie eine Flughafen-Anzeigetafel
-   IDEA: Flugtafel des Flughafens neben einer Radarkarte
-   PICTURE: Karte mit gedrehten Flugzeugsymbolen, Linie zum Flughafen
-   COLOUR+TYPE: weiß/graphit, Signalorange = Ankunft, Blau = Abflug; Barlow Condensed für Flugnummern
-   LAYOUT: Kopfzeile mit Filter, Karte + Tafel (nebeneinander am Desktop, übereinander am Handy) */
-:root{--bg:#f3f3f0;--panel:#fff;--ink:#121418;--mute:#686e77;--line:#e4e4df;--arr:#ff4a1c;--dep:#1d6fff;--oth:#7d848d;--dim:#b9bdc3;--hl:#fff3ee;--ok:#1d8a4e;--warn:#c77700}
-@media (prefers-color-scheme:dark){:root{--bg:#0e1013;--panel:#14171c;--ink:#eef0f3;--mute:#8d949e;--line:#262a31;--oth:#8d949e;--dim:#454b54;--hl:#2a1a14;--ok:#3ec27a;--warn:#f0a53a}}
+/* VOICE: Arbeitswerkzeug für die Gepäckannahme – ruhig, eindeutig, auf einen Blick lesbar
+   IDEA: Schichtplan-Tafel: jede Abflug-Gepäckannahme als Balken auf einer Zeitachse mit Jetzt-Linie
+   PICTURE: Zeitleiste der Check-in-Fenster; daneben ein schlichtes Radar mit Distanzringen
+   COLOUR+TYPE: weiß/graphit; Grün = offen, Signalorange = Ankunft/bald zu, Blau = Abflug; Barlow Condensed für Zeiten
+   LAYOUT: Kopfzeile mit Tabs, Inhalt links, Radar rechts (am Handy eigener Tab) */
+:root{--bg:#f3f3f0;--panel:#fff;--ink:#121418;--mute:#686e77;--line:#e4e4df;--soft:#eceee9;--arr:#ff4a1c;--dep:#1d6fff;--open:#12924f;--openbg:#d9f2e3;--warn:#c77700;--hl:#fff3ee;--oth:#9aa0a8}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1013;--panel:#15181d;--ink:#eef0f3;--mute:#8d949e;--line:#262a31;--soft:#1d2127;--open:#3ec27a;--openbg:#173326;--warn:#f0a53a;--hl:#2a1a14;--oth:#5c636d}}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--ink);font:15px/1.4 Barlow,system-ui,sans-serif;display:flex;flex-direction:column;height:100dvh;overflow:hidden}
-button,select,input{font:inherit;color:inherit}
+button,input{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--dep);outline-offset:2px}
+.num{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-variant-numeric:tabular-nums}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <style>
-header{padding:calc(env(safe-area-inset-top) + 10px) max(14px,env(safe-area-inset-right)) 10px max(14px,env(safe-area-inset-left));background:var(--panel);border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;position:relative;z-index:1000}
-.brand{font:700 22px/1 "Barlow Condensed",sans-serif;display:flex;align-items:center;gap:8px}
-.brand svg{width:22px;height:22px;fill:var(--arr);transform:rotate(45deg);flex:none}
-.brand small{font:600 18px "Barlow Condensed",sans-serif;color:var(--mute)}
-.seg{display:flex;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px;gap:2px;margin-left:auto}
-.seg button{border:0;background:none;padding:0 14px;height:38px;border-radius:7px;cursor:pointer;font-weight:600;color:var(--mute)}
-.seg button[aria-pressed=true]{background:var(--panel);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.15)}
-.seg button[data-m=arr][aria-pressed=true]{color:var(--arr)}
-.seg button[data-m=dep][aria-pressed=true]{color:var(--dep)}
-.oth{display:flex;align-items:center;gap:6px;color:var(--mute);font-size:14px;white-space:nowrap;cursor:pointer}
-.oth input{width:18px;height:18px;accent-color:var(--arr)}
-@media(max-width:600px){.seg{order:3;flex:1 1 100%;margin:0}.seg button{flex:1;padding:0 6px}.oth span{display:none}.oth{margin-left:auto}}
+header{padding:calc(env(safe-area-inset-top) + 8px) max(14px,env(safe-area-inset-right)) 8px max(14px,env(safe-area-inset-left));background:var(--panel);border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.brand{font:700 22px/1 "Barlow Condensed",sans-serif;white-space:nowrap}
+.brand small{color:var(--mute);font-size:18px}
+.tabs{display:flex;gap:2px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px}
+.tabs button{border:0;background:none;height:38px;padding:0 14px;border-radius:7px;font-weight:600;color:var(--mute);cursor:pointer;white-space:nowrap}
+.tabs button[aria-selected=true]{background:var(--panel);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.tabs .tradar{display:none}
+.hright{margin-left:auto;display:flex;align-items:center;gap:12px}
+#status{font-size:13px;color:var(--mute);display:flex;align-items:center;gap:6px;white-space:nowrap}
+#status i{width:8px;height:8px;border-radius:50%;background:var(--open);flex:none}
+#status.warn{color:var(--warn)}#status.warn i{background:var(--warn)}#status.err{color:var(--arr)}#status.err i{background:var(--arr)}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:9px;height:38px;padding:0 12px;font-weight:600;cursor:pointer}
+@media(max-width:900px){.tabs .tradar{display:block}.hright{width:100%;margin:0;justify-content:space-between;order:3}.tabs{order:2;flex:1 1 100%}.tabs button{flex:1;padding:0 6px}}
 </style>
 <header>
-  <div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="planePath" d="M12 1.5c.9 0 1.4.8 1.4 1.8v5.5l8.1 4.9v2.1l-8.1-2.5v5.1l2.4 1.8v1.6L12 21l-3.8.8v-1.6l2.4-1.8v-5.1l-8.1 2.5v-2.1l8.1-4.9V3.3c0-1 .5-1.8 1.4-1.8z"/></svg>Flugradar <small id="aptName">INN · Innsbruck</small></div>
-  <div class="seg" role="group" aria-label="Filter">
-    <button data-m="arr" aria-pressed="true">Ankünfte</button>
-    <button data-m="dep" aria-pressed="false">Abflüge</button>
-    <button data-m="all" aria-pressed="false">Alle</button>
+  <div class="brand">Check-in <small id="aptName">INN · Innsbruck</small></div>
+  <div class="tabs" role="tablist">
+    <button role="tab" data-t="ci" aria-selected="true">Check-in</button>
+    <button role="tab" data-t="arr" aria-selected="false">Ankünfte</button>
+    <button role="tab" data-t="dep" aria-selected="false">Abflüge</button>
+    <button role="tab" data-t="radar" class="tradar" aria-selected="false">Radar</button>
   </div>
-  <label class="oth"><input type="checkbox" id="others"> Andere<span> blass zeigen</span></label>
+  <div class="hright">
+    <div id="status"><i></i><span>Lade Daten …</span></div>
+    <button class="btn" id="openSettings">Check-in-Zeiten</button>
+  </div>
 </header>
 
 <style>
-main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 440px;min-height:0}
-#map{min-height:0;background:var(--bg)}
-.leaflet-container{font:inherit}
-.tiles{filter:saturate(.35) contrast(.95)}
-@media (prefers-color-scheme:dark){.tiles{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.3)}}
-.pw{background:none;border:0}
-.pl{position:relative;width:28px;height:28px}
-.pl svg{width:28px;height:28px;display:block;transition:transform .6s}
-.pl path{stroke:var(--panel);stroke-width:1.2px;paint-order:stroke}
-.pl.arr svg{fill:var(--arr)}.pl.dep svg{fill:var(--dep)}.pl.oth svg{fill:var(--oth)}
-.pl.dim svg{fill:var(--dim);width:18px;height:18px;margin:5px}
-.pl span{position:absolute;left:27px;top:5px;font:700 12px/1 "Barlow Condensed",sans-serif;background:var(--panel);color:var(--ink);padding:2px 4px;border-radius:4px;white-space:nowrap;box-shadow:0 1px 2px rgba(0,0,0,.2)}
-.pl.sel span{background:var(--ink);color:var(--panel)}
-.aptm{background:none;border:0}
-.aptm div{width:34px;height:34px;margin:-1px;border-radius:50%;background:var(--ink);color:var(--panel);display:grid;place-items:center;font:700 12px "Barlow Condensed",sans-serif;box-shadow:0 0 0 4px color-mix(in srgb,var(--ink) 20%,transparent)}
-.ringlab{background:none;border:0;color:var(--mute);font-size:11px;white-space:nowrap}
-.arrline{stroke:var(--arr)}
-.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--panel);color:var(--ink)}
-.leaflet-popup-content{margin:12px 14px;font-size:14px;line-height:1.45;min-width:210px}
-.pop h3{margin:0 0 2px;font:700 22px/1.1 "Barlow Condensed",sans-serif}
-.pop .r{font-weight:600;margin-bottom:6px}
-.pop dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:0 0 8px}
-.pop dt{color:var(--mute)}.pop dd{margin:0;font-variant-numeric:tabular-nums}
-.pop a{color:var(--dep)}
-@media(max-width:800px){main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,45%) minmax(0,55%)}}
+.layout{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 420px;min-height:0}
+#content{overflow:auto;-webkit-overflow-scrolling:touch;min-height:0}
+.view{display:none}.view.on{display:block}
+@media(max-width:900px){.layout{grid-template-columns:minmax(0,1fr)}body.t-radar #content{display:none}}
+.wrap{padding:16px max(16px,env(safe-area-inset-left));max-width:1100px}
+h2{font:700 15px Barlow,sans-serif;color:var(--mute);margin:22px 0 8px;display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+h2:first-child{margin-top:4px}
+h2 button{border:0;background:none;color:var(--dep);font-weight:600;cursor:pointer;padding:4px 0}
 </style>
-<main>
-  <div id="map" aria-label="Karte"></div>
+<main class="layout">
+<div id="content">
 
   <style>
-  #board{display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--line);min-height:0}
-  .bh{padding:14px 16px 10px;border-bottom:1px solid var(--line)}
-  .bh h1{margin:0;font:700 30px/1.05 "Barlow Condensed",sans-serif;display:flex;align-items:baseline;gap:10px;text-wrap:balance}
-  .bh h1 b{font-size:18px;color:#fff;background:var(--arr);border-radius:20px;padding:1px 10px 2px;line-height:1.2}
-  .bh h1 b.dep{background:var(--dep)}.bh h1 b.all{background:var(--ink);color:var(--panel)}
-  #status{margin-top:5px;font-size:13px;color:var(--mute);display:flex;align-items:flex-start;gap:7px}
-  #status i{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none;margin-top:5px}
-  #status.warn{color:var(--warn)}#status.warn i{background:var(--warn)}
-  #status.err{color:var(--arr)}#status.err i{background:var(--arr)}
-  #list{flex:1;overflow:auto;-webkit-overflow-scrolling:touch}
-  .sec{padding:12px 16px 6px;font-weight:600;color:var(--mute);font-size:13px;display:flex;justify-content:space-between;gap:10px;align-items:baseline}
-  .sec button{border:0;background:none;color:var(--dep);font-weight:600;cursor:pointer;padding:6px 0;min-height:32px}
-  .row{display:grid;grid-template-columns:54px minmax(0,1.15fr) minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:9px 16px 9px 12px;min-height:60px;border-left:4px solid transparent;cursor:default}
-  .row.radar{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) auto}
-  .row.live{cursor:pointer}
-  .row.live.arr{border-left-color:var(--arr)}.row.live.dep{border-left-color:var(--dep)}
+  .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  .tile .k{font-size:13px;color:var(--mute);font-weight:600}
+  .tile .v{font:700 34px/1.05 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums;margin-top:2px}
+  .tile .s{font-size:14px;color:var(--mute);margin-top:2px}
+  .tile.open .v{color:var(--open)}.tile.soon .v{color:var(--arr)}
+  @media(max-width:600px){.tiles{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.tile.next{grid-column:1/-1}.tile .v{font-size:28px}}
+  </style>
+  <section class="view on" id="v-ci"><div class="wrap">
+    <div class="tiles" id="tiles"></div>
+
+    <style>
+    .gantt{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:30px 0 8px;overflow:hidden}
+    .gx{position:absolute;top:0;bottom:0;border-left:1px solid var(--line)}
+    .gx span{position:absolute;top:7px;left:4px;font-size:12px;color:var(--mute);font-weight:600}
+    .gnow{position:absolute;top:0;bottom:0;border-left:2px solid var(--arr);z-index:3}
+    .gnow span{position:absolute;top:6px;left:4px;background:var(--arr);color:#fff;font-size:12px;font-weight:700;padding:0 5px;border-radius:4px}
+    .grow{position:relative;height:30px;margin:3px 0}
+    .gbar{position:absolute;top:2px;bottom:2px;border-radius:6px;background:var(--soft);border:1px solid var(--line);display:flex;align-items:center;padding:0 8px;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;color:var(--mute);z-index:1}
+    .gbar.open{background:var(--openbg);border-color:var(--open);color:var(--ink)}
+    .gbar.soon{border-color:var(--arr)}
+    .gbar.done{opacity:.5}
+    .gstd{position:absolute;top:0;bottom:0;width:2px;background:var(--ink);opacity:.55;z-index:2}
+    .gstd::after{content:"";position:absolute;top:-3px;left:-3px;width:8px;height:8px;border-radius:50%;background:inherit}
+    .glegend{font-size:13px;color:var(--mute);margin-top:6px}
+    </style>
+    <h2><span>Gepäckannahme – Zeitleiste</span></h2>
+    <div class="gantt" id="gantt"></div>
+    <div class="glegend">Balken = Annahme offen bis letzte Annahme · Punkt = planmäßiger Abflug · Zeiten laut Check-in-Regeln (anpassbar)</div>
+
+    <style>
+    .ci{display:grid;grid-template-columns:58px minmax(0,1.2fr) minmax(0,1.2fr) 140px;gap:12px;align-items:center;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--line);border-radius:10px;padding:10px 14px 10px 10px;margin-bottom:8px}
+    .ci.open{border-left-color:var(--open)}.ci.soon{border-left-color:var(--arr)}.ci.done{opacity:.55}
+    .ci .t{font:700 22px/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
+    .ci .f{font:700 20px/1.1 "Barlow Condensed",sans-serif}
+    .ci small{display:block;color:var(--mute);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .ci .w{font:700 18px/1.1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+    .ci .st{font-weight:600;font-size:14px}
+    .ci.open .st{color:var(--open)}.ci.soon .st{color:var(--arr)}
+    .bar{height:5px;border-radius:3px;background:var(--soft);margin-top:5px;overflow:hidden}
+    .bar i{display:block;height:100%;background:var(--open)}
+    .ci.soon .bar i{background:var(--arr)}
+    .tag{font-size:11px;font-weight:700;color:var(--warn);margin-left:6px}
+    .chip{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;font-size:13px;font-weight:600;padding:2px 8px;border-radius:12px;background:var(--bg);color:var(--mute);white-space:nowrap}
+    .chip.ok{color:var(--open)}.chip.go{background:var(--dep);color:#fff}.chip.late{color:var(--warn)}.chip.bad{background:var(--arr);color:#fff}
+    @media(max-width:600px){.ci{grid-template-columns:50px minmax(0,1fr) 112px;gap:10px}.ci .c4{grid-column:2/-1}}
+    </style>
+    <h2><span>Abflüge heute</span><button id="togglePast"></button></h2>
+    <div id="ciList"></div>
+  </div></section>
+
+  <style>
+  .row{display:grid;grid-template-columns:54px minmax(0,1.15fr) minmax(0,1fr) 150px;gap:10px;align-items:center;width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--line);border-radius:10px;padding:9px 14px 9px 10px;min-height:58px;margin-bottom:8px;cursor:default}
+  .row.radarrow{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) 150px}
+  .row.live{cursor:pointer}.row.live.arr{border-left-color:var(--arr)}.row.live.dep{border-left-color:var(--dep)}
   .row.live:hover,.row.sel{background:var(--hl)}
   .row.past{opacity:.55}
   .row small{display:block;color:var(--mute);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -107,81 +134,108 @@ main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 440px;min-height:0}
   .rt{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .rt em{font-style:normal;color:var(--mute);font-weight:500}
   .eta{text-align:right;white-space:nowrap}
-  .eta b{display:block;font:700 20px/1.1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
-  .chip{display:inline-block;font-size:13px;font-weight:600;padding:2px 8px;border-radius:12px;background:var(--bg);color:var(--mute);white-space:nowrap}
-  .chip.ok{color:var(--ok)}.chip.go{background:var(--dep);color:#fff}.chip.late{color:var(--warn)}.chip.bad{background:var(--arr);color:#fff}
-  .livedot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);margin-right:5px;vertical-align:1px;animation:pulse 2s infinite}
-  @keyframes pulse{50%{opacity:.3}}
-  .empty{padding:24px 18px;color:var(--mute);margin:0}
-  .empty strong{display:block;color:var(--ink);font-size:17px;margin-bottom:4px}
-  .foot{padding:10px 16px calc(env(safe-area-inset-bottom) + 10px);font-size:12px;color:var(--mute);border-top:1px solid var(--line)}
-  .foot a{color:inherit}
-  @media(max-width:800px){#board{border-left:0;border-top:1px solid var(--line)}.bh{padding:10px 14px 8px}.bh h1{font-size:24px}.foot{display:none}}
+  .eta b{display:block;font:700 20px/1.1 "Barlow Condensed",sans-serif}
+  .livedot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--open);margin-right:5px;vertical-align:1px}
   .plc{display:none}
-  @media(max-width:420px){.plc{display:inline}.row{grid-template-columns:50px minmax(0,1fr) auto;padding-right:12px}.row .pl3{display:none}.row.radar{grid-template-columns:minmax(0,1fr) auto}.row.radar .rcol{display:none}}
+  .empty{color:var(--mute);padding:14px 4px;margin:0}
+  @media(max-width:480px){.plc{display:inline}.row{grid-template-columns:48px minmax(0,1fr) 118px}.row .pl3{display:none}.row.radarrow{grid-template-columns:minmax(0,1fr) 118px}.row.radarrow .rcol{display:none}}
   </style>
-  <section id="board">
-    <div class="bh">
-      <h1><span id="bt">Ankünfte Innsbruck</span><b id="bc">0</b></h1>
-      <div id="status"><i></i><span>Lade Daten …</span></div>
-    </div>
-    <div id="list"><p class="empty"><strong>Lade Daten …</strong>Einen Moment.</p></div>
-    <div class="foot">Flugtafel: <a href="https://www.innsbruck-airport.com/" target="_blank" rel="noopener">innsbruck-airport.com</a> · Positionen: <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> (ODbL) · Routen: <a href="https://github.com/vradarserver/standing-data" target="_blank" rel="noopener">VRS standing data</a> (CC0). Die Daten werden etwa alle 5 Minuten aktualisiert; Routen sind Flugplandaten und können abweichen.</div>
-  </section>
+  <section class="view" id="v-arr"><div class="wrap"><div id="arrList"></div></div></section>
+  <section class="view" id="v-dep"><div class="wrap"><div id="depList"></div></div></section>
+</div>
+
+<style>
+#radar{display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--line);min-height:0;overflow:auto}
+.rhead{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px 4px;flex-wrap:wrap}
+.rhead b{font:700 20px "Barlow Condensed",sans-serif}
+.seg{display:flex;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:2px}
+.seg button{border:0;background:none;height:32px;padding:0 10px;border-radius:7px;font-weight:600;color:var(--mute);cursor:pointer;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.oth{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--mute);cursor:pointer}
+.oth input{width:18px;height:18px;accent-color:var(--dep)}
+.scope{position:relative;width:100%;aspect-ratio:1;max-height:62vh;margin:0 auto}
+.scope svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.scope text{font-family:Barlow,sans-serif}
+.legend{display:flex;gap:14px;font-size:13px;color:var(--mute);padding:0 14px 6px;flex-wrap:wrap}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+#rinfo{margin:4px 14px 8px;font-size:14px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:none}
+#rinfo.on{display:block}
+#rinfo h3{margin:0 0 4px;font:700 20px "Barlow Condensed",sans-serif;display:flex;justify-content:space-between}
+#rinfo h3 button{border:0;background:none;color:var(--mute);font-size:20px;cursor:pointer;line-height:1}
+#rinfo dl{display:grid;grid-template-columns:auto 1fr;gap:1px 10px;margin:0}
+#rinfo dt{color:var(--mute)}#rinfo dd{margin:0;font-variant-numeric:tabular-nums}
+#rinfo a{color:var(--dep)}
+.rlist{padding:0 14px 14px}
+.rlist h4{margin:10px 0 4px;font-size:13px;color:var(--mute)}
+.rl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line);cursor:pointer;width:100%;text-align:left;background:none;border-left:0;border-right:0;border-top:0}
+.rl b{font:700 17px "Barlow Condensed",sans-serif}
+.rl span{color:var(--mute);font-size:13px}
+.rl .r{font:700 17px "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
+.rl.arr .r{color:var(--arr)}.rl.dep .r{color:var(--dep)}
+@media(max-width:900px){body:not(.t-radar) #radar{display:none}#radar{border-left:0}}
+</style>
+<aside id="radar">
+  <div class="rhead"><b>Radar INN</b>
+    <div class="seg" id="range"><button data-r="50">50 km</button><button data-r="100">100 km</button><button data-r="200">200 km</button></div>
+    <label class="oth"><input type="checkbox" id="others"> Andere</label>
+  </div>
+  <div class="legend"><span><i style="background:var(--arr)"></i>Ankunft INN</span><span><i style="background:var(--dep)"></i>Abflug INN</span><span><i style="background:var(--oth)"></i>Überflug</span></div>
+  <div class="scope"><svg id="scope" viewBox="-110 -110 220 220" aria-label="Radar"></svg></div>
+  <div id="rinfo"></div>
+  <div class="rlist" id="rlist"></div>
+</aside>
 </main>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+#settings{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-start;justify-content:center;z-index:50;overflow:auto;padding:5vh 12px}
+#settings.on{display:flex}
+.sbox{background:var(--panel);color:var(--ink);border-radius:14px;max-width:720px;width:100%;padding:18px 18px 14px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+.sbox h3{margin:0 0 4px;font:700 24px "Barlow Condensed",sans-serif}
+.sbox p{margin:0 0 12px;color:var(--mute);font-size:14px}
+.stab{width:100%;border-collapse:collapse;font-size:14px}
+.stab th{text-align:left;color:var(--mute);font-weight:600;padding:6px 6px;border-bottom:1px solid var(--line)}
+.stab td{padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+.stab input{width:72px;height:40px;border:1px solid var(--line);border-radius:8px;padding:0 8px;background:var(--bg);font-size:16px;text-align:right}
+.stab small{display:block;color:var(--mute);font-size:12px;margin-top:2px}
+.sbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;align-items:center}
+.btn.pri{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+#smsg{font-size:13px;color:var(--open)}
+@media(max-width:600px){.stab .srcc{display:none}}
+</style>
+<div id="settings" role="dialog" aria-modal="true" aria-labelledby="sTitle"><div class="sbox">
+  <h3 id="sTitle">Check-in-Zeiten pro Airline</h3>
+  <p>Minuten vor der planmäßigen Abflugzeit: wann die Gepäckannahme beginnt und wann die letzte Annahme ist. Änderungen gelten auf diesem Gerät. Mit „Als Text kopieren“ kannst du sie für alle Geräte ins Repo übernehmen lassen.</p>
+  <table class="stab"><thead><tr><th>Airline</th><th>Öffnet</th><th>Schließt</th><th class="srcc">Quelle</th></tr></thead><tbody id="sbody"></tbody></table>
+  <div class="sbtns">
+    <button class="btn pri" id="sSave">Speichern</button>
+    <button class="btn" id="sCopy">Als Text kopieren</button>
+    <button class="btn" id="sReset">Auf Startwerte zurücksetzen</button>
+    <button class="btn" id="sClose">Schließen</button>
+    <span id="smsg"></span>
+  </div>
+</div></div>
+
 <script>
 {
-// IATA-Airline-Code → mögliche ICAO-Rufzeichen-Präfixe (für die Zuordnung Flugtafel ↔ Flugzeug)
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW'],TB:['JAF'],LH:['DLH'],EW:['EWG'],KL:['KLM'],DL:['DAL'],LX:['SWR'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ'],FR:['RYR'],SK:['SAS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR'],IB:['IBE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT']};
-const DATA_URL='data/state.json';
-const LOAD_MS=60000;
+const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nf=n=>Math.round(n).toLocaleString('de-AT');
 const hm=t=>new Date(t*1000).toLocaleTimeString('de-AT',{hour:'2-digit',minute:'2-digit'});
-const store={get(k,d){try{const v=localStorage.getItem('flugradar_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('flugradar_'+k,JSON.stringify(v))}catch(e){}}};
-const st={mode:store.get('mode','arr'),others:store.get('others',false),sel:null,showPast:false};
-let data=null,loadErr='',planes=[],apt=null;
+const hmMs=ms=>new Date(ms).toLocaleTimeString('de-AT',{hour:'2-digit',minute:'2-digit'});
+const dur=ms=>{const m=Math.max(0,Math.round(ms/60000));return m<60?`${m} min`:`${Math.floor(m/60)} h ${String(m%60).padStart(2,'0')} min`};
+const store={get(k,d){try{const v=localStorage.getItem('flugradar_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('flugradar_'+k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem('flugradar_'+k)}catch(e){}}};
+const st={tab:store.get('tab','ci'),range:store.get('range',100),others:store.get('others',false),sel:null,showPast:false};
+let data=null,loadErr='',planes=[],apt={icao:'LOWI',iata:'INN',name:'Innsbruck',lat:47.2602,lon:11.3439};
+let RULES={default:{open:150,close:40,src:'Flughafen-Regel'},airlines:{},flights:{},airportOpensAt:'05:00'},rulesTs=0;
+let OVR=store.get('rules_override',{airlines:{}});
 
-// ---------- Geometrie ----------
 const R=Math.PI/180;
 const dist=(a,b,c,d)=>{const x=Math.sin((c-a)*R/2)**2+Math.cos(a*R)*Math.cos(c*R)*Math.sin((d-b)*R/2)**2;return 12742*Math.asin(Math.sqrt(x))};
 const bearing=(a,b,c,d)=>{const y=Math.sin((d-b)*R)*Math.cos(c*R),x=Math.cos(a*R)*Math.sin(c*R)-Math.sin(a*R)*Math.cos(c*R)*Math.cos((d-b)*R);return(Math.atan2(y,x)/R+360)%360};
 const adiff=(a,b)=>{const d=Math.abs(a-b)%360;return d>180?360-d:d};
-
-// ---------- Karte ----------
-const map=L.map('map',{zoomControl:false,worldCopyJump:true}).setView([47.2602,11.3439],8);
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,className:'tiles',attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
-L.control.zoom({position:'bottomright'}).addTo(map);
-const PATH=document.getElementById('planePath').getAttribute('d');
-let aptLayer=null;
-function placeAirport(){
- if(aptLayer)map.removeLayer(aptLayer);
- aptLayer=L.layerGroup().addTo(map);
- const c=[apt.lat,apt.lon],col=getComputedStyle(document.documentElement).getPropertyValue('--mute').trim()||'#888';
- for(const km of [25,50,100]){
-  L.circle(c,{radius:km*1000,color:col,weight:1,dashArray:'4 6',fill:false,interactive:false}).addTo(aptLayer);
-  const n=L.latLng(apt.lat+km/111.2,apt.lon);
-  L.marker(n,{icon:L.divIcon({className:'ringlab',html:`${km} km`,iconSize:[40,14],iconAnchor:[20,7]}),interactive:false,keyboard:false}).addTo(aptLayer);
- }
- L.marker(c,{icon:L.divIcon({className:'aptm',html:`<div>${esc(apt.iata)}</div>`,iconSize:[32,32],iconAnchor:[16,16]}),zIndexOffset:2000,keyboard:false}).addTo(aptLayer).bindTooltip(`${esc(apt.name)} (${esc(apt.icao)})`);
-}
-
-// ---------- Daten laden ----------
-async function load(){
- try{
-  const r=await fetch(DATA_URL+'?t='+Date.now(),{cache:'no-store'});
-  if(!r.ok)throw new Error('HTTP '+r.status);
-  const d=await r.json();
-  const first=!data;data=d;loadErr='';
-  if(first||!apt||apt.icao!==d.airport.icao){apt=d.airport;placeAirport();$('#aptName').textContent=`${apt.iata} · ${apt.name}`}
-  prepare();
- }catch(e){loadErr=e.message||String(e)}
- render();
-}
 
 function routeOf(codes){
  if(!codes||codes.length<2)return null;
@@ -206,8 +260,9 @@ function classify(p){
 function prepare(){
  planes=(data.aircraft||[]).map(x=>{
   const d=dist(x.lat,x.lon,apt.lat,apt.lon);
-  const toward=x.trk!=null&&d>3&&adiff(x.trk,bearing(x.lat,x.lon,apt.lat,apt.lon))<70;
-  const p={...x,d,toward,r:routeOf(x.route),fl:null};
+  const bd=x.trk!=null?adiff(x.trk,bearing(x.lat,x.lon,apt.lat,apt.lon)):null;
+  const toward=bd!=null&&d>3&&bd<70;
+  const p={...x,d,toward,bd,r:routeOf(x.route),fl:null,guess:false};
   p.c=classify(p);
   return p;
  });
@@ -265,6 +320,7 @@ function matchBoard(){
    if(p.r)return p.c.k===k;
    if(p.ground)return p.d<6;
    const low=p.alt!=null&&p.alt<20000;
+   if(k==='arr'&&p.d>=250)return p.bd!=null&&p.bd<15;   // weit draußen: nur wenn genau auf INN zu
    return k==='arr'?p.d<250&&(p.toward||p.d<30)&&(p.vr<-200||low)
                    :p.d<200&&!p.toward&&(p.vr>200||low);
   };
@@ -282,7 +338,7 @@ function matchBoard(){
    if(pr.c.p.fl||pr.x.f.p)continue;
    const unclear=pairs.some(q=>q!==pr&&q.diff-pr.diff<5*60000&&((q.c===pr.c&&!q.x.f.p)||(q.x===pr.x&&!q.c.p.fl)));
    if(unclear)continue;
-   pr.x.f.p=pr.c.p;pr.c.p.fl=pr.x.f;
+   pr.x.f.p=pr.c.p;pr.c.p.fl=pr.x.f;pr.c.p.guess=!pr.c.p.r;
   }
  }
  // Flugzeug ohne Routeninfo, aber auf der Tafel → Richtung von der Tafel übernehmen
@@ -299,7 +355,7 @@ function shownInfo(f){
  const landed=/gelandet/i.test(m[1]);
  const future=m[2]&&tOf(m[2])>Date.now()+60000;
  const stillAir=landed&&f.p&&!f.p.ground&&f.p.d>5;
- if(future||stillAir)return{t:(landed?'landet':'startet')+(m[2]?' ~'+m[2]:''),c:''};
+ if(future||stillAir)return{t:(landed?'landet':'startet')+(future?' ~'+m[2]:''),c:''};
  return{t:f.info,c:chipClass(f)};
 }
 const etaMin=p=>p.gs>60?p.d/(p.gs*1.852)*60:null;          // ab Datenstand
@@ -328,150 +384,270 @@ function routeText(p){
  return'<em>Route unbekannt</em>';
 }
 
-// ---------- Karte zeichnen ----------
-const marks=new Map();
-const icon=html=>L.divIcon({className:'pw',html,iconSize:[28,28],iconAnchor:[14,14]});
-function draw(p,kind){
- let o=marks.get(p.hex);
- const lab=kind!=='dim'&&p.cs?`<span>${esc(p.fl?p.fl.flights[0]:p.cs)}</span>`:'';
- const html=`<div class="pl ${kind}${st.sel===p.hex?' sel':''}"><svg viewBox="0 0 24 24"><path d="${PATH}"/></svg>${lab}</div>`;
- if(!o){
-  const m=L.marker([p.lat,p.lon],{icon:icon(html),keyboard:false}).addTo(map);
-  m.on('click',()=>select(p.hex,false));
-  o={m,html,l:null};marks.set(p.hex,o);
- }else{
-  o.m.setLatLng([p.lat,p.lon]);
-  if(o.html!==html){o.m.setIcon(icon(html));o.html=html}
- }
- const sv=o.m.getElement()?.querySelector('svg');
- if(sv)sv.style.transform=`rotate(${p.trk||0}deg)`;
- o.m.setZIndexOffset(kind==='dim'?-1000:kind==='oth'?0:1000);
- if(kind==='arr'&&!p.ground&&st.mode==='arr'){
-  const ll=[[p.lat,p.lon],[apt.lat,apt.lon]];
-  if(o.l)o.l.setLatLngs(ll);else o.l=L.polyline(ll,{color:'#ff4a1c',className:'arrline',weight:1.5,dashArray:'2 6',opacity:.8,interactive:false}).addTo(map);
- }else if(o.l){map.removeLayer(o.l);o.l=null}
+
+// ---------- Laden ----------
+async function load(){
+ try{
+  if(Date.now()-rulesTs>10*60000){
+   const rr=await fetch(RULES_URL+'?t='+Date.now(),{cache:'no-store'});
+   if(rr.ok){RULES=await rr.json();rulesTs=Date.now()}
+  }
+ }catch(e){}
+ try{
+  const r=await fetch(DATA_URL+'?t='+Date.now(),{cache:'no-store'});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  data=await r.json();loadErr='';
+  apt=data.airport||apt;$('#aptName').textContent=`${apt.iata} · ${apt.name}`;
+  prepare();
+ }catch(e){loadErr=e.message||String(e)}
+ render();
 }
 
-// ---------- Liste ----------
+// ---------- Check-in-Regeln ----------
+const airlineOf=f=>(/^([A-Z0-9]{2})\s/.exec(f.flights[0]||'')||[])[1]||'';
+function ruleFor(f){
+ const code=airlineOf(f),fl=(f.flights[0]||'').replace(/\s+/g,' ');
+ const base=RULES.default||{open:150,close:40};
+ const a=(RULES.airlines||{})[code],o=(OVR.airlines||{})[code],x=(RULES.flights||{})[fl];
+ const r={open:base.open,close:base.close,src:base.src,name:f.airline,code,isDefault:true};
+ if(a){Object.assign(r,{open:a.open??r.open,close:a.close??r.close,src:a.src||r.src,isDefault:false})}
+ if(o){Object.assign(r,{open:o.open??r.open,close:o.close??r.close,src:'Eigene Einstellung (dieses Gerät)',isDefault:false,own:true})}
+ if(x){Object.assign(r,{open:x.open??r.open,close:x.close??r.close,src:x.src||'Regel für '+fl,isDefault:false})}
+ return r;
+}
+function ciOf(f){
+ const r=ruleFor(f),std=tOf(f.time),opensAt=tOf(RULES.airportOpensAt||'05:00');
+ const open=Math.max(std-r.open*60000,opensAt),close=std-r.close*60000,now=Date.now();
+ let s='todo';
+ if(now>=close)s='done';else if(now>=open)s=(close-now<=20*60000)?'soon':'open';
+ return{r,std,open,close,s,now};
+}
+
+// ---------- Ansicht Check-in ----------
+function deps(){return(data&&data.board&&data.board.departures)||[]}
+function renderTiles(){
+ const list=deps().map(f=>({f,c:ciOf(f)}));
+ const open=list.filter(x=>x.c.s==='open'||x.c.s==='soon').sort((a,b)=>a.c.close-b.c.close);
+ const next=list.filter(x=>x.c.s==='todo').sort((a,b)=>a.c.open-b.c.open)[0];
+ const close=open[0];
+ $('#tiles').innerHTML=`
+  <div class="tile open"><div class="k">Annahme jetzt offen</div><div class="v">${open.length}</div><div class="s">${open.length?esc(open.map(x=>x.f.flights[0]).join(', ')):'keine'}</div></div>
+  <div class="tile soon"><div class="k">Nächster Schluss</div><div class="v">${close?hmMs(close.c.close):'–'}</div><div class="s">${close?`${esc(close.f.flights[0])} ${esc(close.f.place)} · in ${dur(close.c.close-Date.now())}`:'gerade nichts offen'}</div></div>
+  <div class="tile next"><div class="k">Nächste Öffnung</div><div class="v">${next?hmMs(next.c.open):'–'}</div><div class="s">${next?`${esc(next.f.flights[0])} ${esc(next.f.place)} · in ${dur(next.c.open-Date.now())}`:'heute keine mehr'}</div></div>`;
+}
+function renderGantt(){
+ const g=$('#gantt'),now=Date.now(),narrow=g.clientWidth<560;
+ const start=now-(narrow?30:60)*60000,end=now+(narrow?4:6.5)*3600000,span=end-start;
+ const pct=t=>Math.max(0,Math.min(100,(t-start)/span*100));
+ const rows=deps().map(f=>({f,c:ciOf(f)})).filter(x=>x.c.close>Math.max(start,now-20*60000)&&x.c.open<end).sort((a,b)=>a.c.open-b.c.open);
+ let h='';
+ const h0=new Date(start);h0.setMinutes(0,0,0);
+ for(let t=h0.getTime()+3600000;t<end;t+=3600000)h+=`<div class="gx" style="left:${pct(t)}%"><span>${hmMs(t)}</span></div>`;
+ h+=`<div class="gnow" style="left:${pct(now)}%"><span>${hmMs(now)}</span></div>`;
+ if(!rows.length)h+=`<p class="empty" style="padding:8px 14px">Im angezeigten Zeitraum keine Gepäckannahme.</p>`;
+ for(const {f,c} of rows){
+  const l=pct(c.open),w=Math.max(.8,pct(c.close)-l);
+  h+=`<div class="grow"><div class="gbar ${c.s}" style="left:${l}%;width:${w}%" title="${esc(f.flights[0])} ${esc(f.place)}: ${hmMs(c.open)}–${hmMs(c.close)}">${esc(f.flights[0])} · ${esc(f.place)}</div>${c.std<end?`<div class="gstd" style="left:${pct(c.std)}%" title="Abflug ${esc(f.time)}"></div>`:''}</div>`;
+ }
+ g.innerHTML=h;
+}
+function ciRow(f){
+ const c=ciOf(f),i=shownInfo(f);
+ let stx='',prog=0;
+ if(c.s==='todo')stx=`öffnet in ${dur(c.open-c.now)}`;
+ else if(c.s==='done')stx='Annahme geschlossen';
+ else{stx=`offen · letzte Annahme in ${dur(c.close-c.now)}`;prog=(c.now-c.open)/(c.close-c.open)*100}
+ return `<div class="ci ${c.s}">
+  <div class="t">${esc(f.time)}</div>
+  <div><div class="f">${esc(f.flights[0])}</div><small>${esc(f.place)} · ${esc(f.airline)}${f.type?' · '+esc(f.type):''}</small></div>
+  <div class="c4"><div class="w">${hmMs(c.open)} – ${hmMs(c.close)}${c.r.isDefault?'<span class="tag">STANDARD</span>':''}</div><div class="st">${esc(stx)}</div>${c.s==='open'||c.s==='soon'?`<div class="bar"><i style="width:${prog.toFixed(1)}%"></i></div>`:''}</div>
+  <div style="text-align:right"><span class="chip ${i.c}" title="${esc(f.info)}">${esc(i.t)}</span></div>
+ </div>`;
+}
+function renderCheckin(){
+ if(!data){$('#tiles').innerHTML='';$('#gantt').innerHTML='';$('#ciList').innerHTML=`<p class="empty">${esc(loadErr?'Daten nicht erreichbar: '+loadErr:'Lade Daten …')}</p>`;$('#togglePast').textContent='';return}
+ if(!data.board){$('#ciList').innerHTML='<p class="empty">Flugtafel beim letzten Abruf nicht verfügbar.</p>';return}
+ renderTiles();renderGantt();
+ const all=deps().map(f=>({f,c:ciOf(f)}));
+ const done=all.filter(x=>x.c.s==='done'),rest=all.filter(x=>x.c.s!=='done');
+ $('#togglePast').textContent=done.length?(st.showPast?'abgeschlossene ausblenden':`${done.length} abgeschlossene anzeigen`):'';
+ $('#ciList').innerHTML=(st.showPast?done.map(x=>ciRow(x.f)).join(''):'')+(rest.length?rest.map(x=>ciRow(x.f)).join(''):'<p class="empty">Heute keine offene Gepäckannahme mehr.</p>');
+}
+
+// ---------- Ankünfte / Abflüge (Tafel + Live) ----------
 function flightRow(f){
- const p=f.p,live=!!p,k=f.kind;
+ const p=f.p,live=!!p,k=f.kind,i=shownInfo(f);
  const sub=[f.airline,f.type].filter(Boolean).join(' · ')+(f.flights.length>1?' · '+f.flights.slice(1).join(', '):'');
- const lt=live?liveText(p,k):'';
  const alt=live&&!p.ground&&p.alt!=null?`${nf(p.alt)} ft`:'';
  return `<button class="row ${k}${live?' live':''}${f.past?' past':''}${live&&st.sel===p.hex?' sel':''}" ${live?`data-hex="${esc(p.hex)}"`:'tabindex="-1"'}>
   <div class="tm">${esc(f.time)}</div>
   <div><div class="cs">${esc(f.flights[0]||'')}</div><small><span class="plc">${esc(f.place)} · </span>${esc(sub)}</small></div>
-  <div class="pl3"><div class="rt">${esc(f.place)}</div><small>${live?`<span class="livedot"></span>${esc([alt,nf(p.d)+' km'].filter(Boolean).join(' · '))}`:''}</small></div>
-  <div class="eta">${(i=>`<span class="chip ${i.c}" title="${esc(f.info)}">${esc(i.t)}</span>`)(shownInfo(f))}${live?`<small>${esc(lt)}</small>`:''}</div>
+  <div class="pl3"><div class="rt">${esc(f.place)}</div><small>${live?`<span class="livedot"></span>${esc([alt,nf(p.d)+' km',p.guess?'vermutet':''].filter(Boolean).join(' · '))}`:''}</small></div>
+  <div class="eta"><span class="chip ${i.c}" title="${esc(f.info)}">${esc(i.t)}</span>${live?`<small>${esc(liveText(p,k))}</small>`:''}</div>
  </button>`;
 }
 function radarRow(p){
- const k=p.c.k||'oth';
- const alt=p.ground?'am Boden':p.alt!=null?`${nf(p.alt)} ft`:'';
- const spd=p.gs?`${nf(p.gs*1.852)} km/h`:'';
- return `<button class="row radar live ${k}${st.sel===p.hex?' sel':''}" data-hex="${esc(p.hex)}">
+ const k=p.c.k||'oth',alt=p.ground?'am Boden':p.alt!=null?`${nf(p.alt)} ft`:'';
+ return `<button class="row radarrow live ${k}${st.sel===p.hex?' sel':''}" data-hex="${esc(p.hex)}">
   <div><div class="cs">${esc(p.cs||p.reg||p.hex)}</div><small>${esc([p.type,p.reg].filter(Boolean).join(' · ')||'—')}</small></div>
-  <div class="rcol"><div class="rt">${routeText(p)}</div><small>${esc([alt,spd].filter(Boolean).join(' · '))}</small></div>
-  <div class="eta"><b>${esc(liveText(p,k))}</b>${k==='arr'&&!p.ground?`<small>${nf(p.d)} km</small>`:''}</div>
+  <div class="rcol"><div class="rt">${routeText(p)}</div><small>${esc(alt)}</small></div>
+  <div class="eta"><b>${esc(liveText(p,k))}</b></div>
  </button>`;
 }
-function renderList(){
- const m=st.mode,list=$('#list');
- $('#bt').textContent=(m==='arr'?'Ankünfte ':m==='dep'?'Abflüge ':'Alle um ')+(apt?apt.name:'');
- const bc=$('#bc');bc.className=m;
- if(!data){bc.textContent='0';list.innerHTML=`<p class="empty"><strong>${loadErr?'Daten nicht erreichbar':'Lade Daten …'}</strong>${esc(loadErr||'Einen Moment.')}</p>`;return}
- if(m==='all'){
-  const rows=planes.slice().sort((a,b)=>a.d-b.d);
-  bc.textContent=rows.length;
-  list.innerHTML=rows.length?rows.slice(0,300).map(radarRow).join(''):'<p class="empty"><strong>Keine Flugzeuge im Umkreis</strong></p>';
-  return;
- }
- const fl=(data.board&&data.board[m==='arr'?'arrivals':'departures'])||[];
- const past=fl.filter(f=>f.past),now=fl.filter(f=>!f.past);
- const extra=planes.filter(p=>p.c.k===m&&!p.fl).sort((a,b)=>m==='arr'?(etaNow(a)??999)-(etaNow(b)??999):a.d-b.d);
- bc.textContent=now.length+extra.length;
- let h='';
- if(!data.board)h+=`<p class="empty"><strong>Flugtafel gerade nicht verfügbar</strong>Die Flughafen-Seite war beim letzten Abruf nicht erreichbar.</p>`;
- else{
-  h+=`<div class="sec"><span>Flugplan heute laut Flughafen</span>${past.length?`<button id="togglePast">${st.showPast?'frühere ausblenden':past.length+' frühere anzeigen'}</button>`:''}</div>`;
-  if(st.showPast)h+=past.map(flightRow).join('');
-  h+=now.length?now.map(flightRow).join(''):`<p class="empty">Heute keine weiteren ${m==='arr'?'Ankünfte':'Abflüge'} mehr.</p>`;
- }
- if(extra.length){
-  h+=`<div class="sec"><span>Weitere im Radar (nicht auf der Tafel, z. B. Privatflüge)</span></div>`+extra.map(radarRow).join('');
- }
- list.innerHTML=h;
+function renderBoard(kind){
+ const el=$(kind==='arr'?'#arrList':'#depList');
+ if(!data){el.innerHTML=`<p class="empty">${esc(loadErr||'Lade Daten …')}</p>`;return}
+ const fl=(data.board&&data.board[kind==='arr'?'arrivals':'departures'])||[];
+ const extra=planes.filter(p=>p.c.k===kind&&!p.fl).sort((a,b)=>kind==='arr'?(etaNow(a)??999)-(etaNow(b)??999):a.d-b.d);
+ let h=`<h2><span>${kind==='arr'?'Ankünfte':'Abflüge'} heute laut Flughafen</span></h2>`;
+ h+=fl.length?fl.map(flightRow).join(''):'<p class="empty">Keine Flüge auf der Tafel.</p>';
+ if(extra.length)h+=`<h2><span>Weitere im Radar (nicht auf der Tafel)</span></h2>`+extra.map(radarRow).join('');
+ el.innerHTML=h;
 }
-function render(){
- if(data&&apt){
-  const vis=new Set();
-  for(const p of planes){
-   const show=st.mode==='all'||p.c.k===st.mode;
-   if(!show&&!st.others)continue;
-   vis.add(p.hex);
-   draw(p,show?(p.c.k||'oth'):'dim');
-  }
-  for(const [hex,o] of marks)if(!vis.has(hex)){map.removeLayer(o.m);if(o.l)map.removeLayer(o.l);marks.delete(hex)}
-  if(st.sel){const p=planes.find(x=>x.hex===st.sel),o=marks.get(st.sel);if(p&&o&&o.m.isPopupOpen())o.m.setPopupContent(popHtml(p))}
- }
- renderList();
- updateStatus();
-}
-function popHtml(p){
- const k=p.c.k,f=p.fl;
- const route=p.r?p.r.names.map((n,i)=>`${esc(n)} (${esc(p.r.iata[i])})`).join(' → '):(f?routeText(p):p.c.est?'Route unbekannt – Kurs/Sinkflug deutet darauf hin':'Route unbekannt');
- return `<div class="pop"><h3>${esc(f?f.flights[0]:p.cs||p.hex)}</h3><div class="r">${route}</div><dl>
-  ${f?`<dt>Tafel</dt><dd>${esc(f.time)} · ${esc(shownInfo(f).t)}${shownInfo(f).t!==(f.info||'geplant')?` <span style="color:var(--mute)">(Flughafen: „${esc(f.info)}“)</span>`:''}</dd>`:''}
-  <dt>Rufzeichen</dt><dd>${esc(p.cs||'—')}</dd>
-  <dt>Typ</dt><dd>${esc(p.desc||p.type||'—')}</dd>
-  <dt>Kennz.</dt><dd>${esc(p.reg||'—')}</dd>
-  <dt>Höhe</dt><dd>${p.ground?'am Boden':p.alt!=null?`${nf(p.alt)} ft (${nf(p.alt*0.3048)} m)`:'—'}</dd>
-  <dt>Steigen</dt><dd>${p.vr?`${p.vr>0?'+':''}${nf(p.vr)} ft/min`:'—'}</dd>
-  <dt>Tempo</dt><dd>${p.gs?`${nf(p.gs*1.852)} km/h`:'—'}</dd>
-  <dt>Stand</dt><dd>${hm(data.generated)} (vor ${Math.round(ageMin())} min)</dd>
-  <dt>Entfernung</dt><dd>${nf(p.d)} km zu ${esc(apt.iata)}${k==='arr'&&!p.ground&&etaNow(p)!=null?` · ~${Math.max(0,Math.round(etaNow(p)))} min`:''}</dd>
- </dl><a href="https://adsb.lol/?icao=${encodeURIComponent(p.hex)}" target="_blank" rel="noopener">Live auf adsb.lol verfolgen</a></div>`;
-}
-function select(hex,pan){
- const p=planes.find(x=>x.hex===hex);
- if(!p)return;
- if(!marks.has(hex)){st.others=true;$('#others').checked=true;render()}
- const o=marks.get(hex);if(!o)return;
- st.sel=hex;
- if(pan)map.setView([p.lat,p.lon],Math.max(map.getZoom(),9));
- o.m.unbindPopup().bindPopup(popHtml(p),{autoPanPadding:[20,20]}).openPopup();
- render();
-}
-map.on('popupclose',()=>{if(st.sel){st.sel=null;render()}});
 
-// ---------- Status ----------
+// ---------- Radar ----------
+function kindOf(p){return p.c.k==='arr'||p.c.k==='dep'?p.c.k:'oth'}
+const COL={arr:'var(--arr)',dep:'var(--dep)',oth:'var(--oth)'};
+function renderScope(){
+ const svg=$('#scope'),Rk=st.range,S=96;
+ let h='';
+ for(const f of [.25,.5,1]){
+  h+=`<circle r="${S*f}" fill="none" stroke="var(--line)" stroke-width="${f===1?.8:.5}"/>`;
+  h+=`<text x="2" y="${-S*f+6}" font-size="5.6" fill="var(--mute)">${nf(Rk*f)} km</text>`;
+ }
+ h+=`<line x1="0" y1="${-S}" x2="0" y2="${S}" stroke="var(--line)" stroke-width=".4"/><line x1="${-S}" y1="0" x2="${S}" y2="0" stroke="var(--line)" stroke-width=".4"/>`;
+ h+=`<text x="0" y="${-S-4}" font-size="6" text-anchor="middle" fill="var(--mute)" font-weight="700">N</text>`;
+ h+=`<circle r="5" fill="var(--ink)"/><text y="1.8" font-size="4.6" text-anchor="middle" fill="var(--panel)" font-weight="700">${esc(apt.iata)}</text>`;
+ if(data){
+  const items=[];
+  for(const p of planes){
+   const k=kindOf(p);if(k==='oth'&&(!st.others||p.d>Rk))continue;
+   const b=bearing(apt.lat,apt.lon,p.lat,p.lon)*R,out=p.d>Rk,rr=out?S+4:p.d/Rk*S;
+   const x=Math.sin(b)*rr,y=-Math.cos(b)*rr;
+   items.push({p,k,x,y,out});
+  }
+  items.sort((a,b)=>(a.k==='oth')-(b.k==='oth')).reverse();
+  for(const it of items){
+   const {p,k,x,y,out}=it,sel=st.sel===p.hex,c=COL[k];
+   if(k!=='oth'&&!out&&k==='arr'&&!p.ground)h+=`<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="0" y2="0" stroke="${c}" stroke-width=".5" stroke-dasharray="1.5 2" opacity=".7"/>`;
+   const rot=out?Math.atan2(x,-y)/R:(p.trk||0);
+   const sz=k==='oth'?.7:1.15;
+   h+=`<g class="pt" data-hex="${esc(p.hex)}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" style="cursor:pointer">`;
+   h+=`<circle r="7" fill="transparent"/>`;
+   h+=out?`<path d="M0 -3 L2.6 2 L-2.6 2 Z" fill="${c}" transform="rotate(${rot.toFixed(0)})"/>`
+         :`<path d="M0 -4 L2.8 3.2 L0 1.8 L-2.8 3.2 Z" fill="${c}" stroke="var(--panel)" stroke-width=".5" transform="rotate(${rot.toFixed(0)}) scale(${sz})"/>`;
+   if(sel)h+=`<circle r="6" fill="none" stroke="var(--ink)" stroke-width=".8"/>`;
+   if(k!=='oth'||sel){
+    const lab=(p.fl?p.fl.flights[0]:(p.cs||p.reg||p.hex))+(p.guess?' ?':'');
+    const tx=x>40?-6:6,anc=x>40?'end':'start';
+    h+=`<text x="${tx}" y="-1.5" font-size="6.4" font-weight="700" fill="var(--ink)" text-anchor="${anc}" paint-order="stroke" stroke="var(--panel)" stroke-width="1.6">${esc(lab)}</text>`;
+    h+=`<text x="${tx}" y="5.6" font-size="5.4" fill="${c}" text-anchor="${anc}" paint-order="stroke" stroke="var(--panel)" stroke-width="1.6">${nf(p.d)} km${k==='arr'&&!p.ground&&etaNow(p)!=null?' · ~'+Math.max(0,Math.round(etaNow(p)))+' min':''}</text>`;
+   }
+   h+=`</g>`;
+  }
+ }
+ svg.innerHTML=h;
+ document.querySelectorAll('#range button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.r===st.range)));
+}
+function renderRadarSide(){
+ const arr=planes.filter(p=>kindOf(p)==='arr').sort((a,b)=>(a.ground-b.ground)||((etaNow(a)??999)-(etaNow(b)??999)));
+ const dep=planes.filter(p=>kindOf(p)==='dep').sort((a,b)=>a.d-b.d);
+ const li=(p,k)=>{const lab=p.fl?p.fl.flights[0]:(p.cs||p.hex),pl=p.fl?p.fl.place:(p.r?p.r.names[k==='arr'?Math.max(0,p.r.codes.indexOf(apt.icao)-1):Math.min(p.r.codes.length-1,p.r.codes.indexOf(apt.icao)+1)]:'');
+  return `<button class="rl ${k}" data-hex="${esc(p.hex)}"><div><b>${esc(lab)}</b> <span>${esc(pl||'')}${p.fl?'':' · Radar'}</span></div><div class="r">${nf(p.d)} km${k==='arr'&&!p.ground&&etaNow(p)!=null?' · ~'+Math.max(0,Math.round(etaNow(p)))+' min':''}</div></button>`};
+ $('#rlist').innerHTML=`<h4>Im Anflug auf ${esc(apt.iata)}</h4>${arr.length?arr.map(p=>li(p,'arr')).join(''):'<p class="empty">Gerade keine.</p>'}<h4>Abflüge von ${esc(apt.iata)} in der Luft</h4>${dep.length?dep.map(p=>li(p,'dep')).join(''):'<p class="empty">Gerade keine.</p>'}`;
+ const p=st.sel&&planes.find(x=>x.hex===st.sel),box=$('#rinfo');
+ if(!p){box.className='';box.innerHTML='';return}
+ const f=p.fl,k=kindOf(p);
+ const route=p.r?p.r.names.map((n,i)=>`${esc(n)} (${esc(p.r.iata[i])})`).join(' → '):(f?routeText(p):p.c.est?'Route unbekannt – Kurs/Sinkflug deutet auf INN':'Route unbekannt');
+ box.className='on';
+ box.innerHTML=`<h3><span>${esc(f?f.flights[0]:p.cs||p.hex)}</span><button id="rclose" aria-label="Schließen">×</button></h3><div style="font-weight:600;margin-bottom:4px">${route}</div><dl>
+  ${f?`<dt>Tafel</dt><dd>${esc(f.time)} · ${esc(shownInfo(f).t)}${p.guess?' · <b>Zuordnung vermutet</b> (Airline + Zeit passen, Route unbekannt)':''}</dd>`:''}
+  <dt>Rufzeichen</dt><dd>${esc(p.cs||'—')} · ${esc(p.type||'')} ${esc(p.reg||'')}</dd>
+  <dt>Höhe</dt><dd>${p.ground?'am Boden':p.alt!=null?`${nf(p.alt)} ft (${nf(p.alt*0.3048)} m)`:'—'}${p.vr?` · ${p.vr>0?'+':''}${nf(p.vr)} ft/min`:''}</dd>
+  <dt>Distanz</dt><dd>${nf(p.d)} km${k==='arr'&&!p.ground&&etaNow(p)!=null?` · Landung ~${Math.max(0,Math.round(etaNow(p)))} min`:''}${p.gs?` · ${nf(p.gs*1.852)} km/h`:''}</dd>
+  <dt>Stand</dt><dd>${hm(data.generated)} (vor ${Math.round(ageMin())} min)</dd>
+ </dl><a href="https://adsb.lol/?icao=${encodeURIComponent(p.hex)}" target="_blank" rel="noopener">Live auf adsb.lol verfolgen</a>`;
+}
+
+// ---------- Status, Render ----------
 function updateStatus(){
  const s=$('#status'),t=s.querySelector('span');
- if(!data){s.className=loadErr?'err':'';t.textContent=loadErr?'Daten nicht erreichbar: '+loadErr:'Lade Daten …';return}
+ if(!data){s.className=loadErr?'err':'';t.textContent=loadErr?'Daten nicht erreichbar':'Lade Daten …';return}
  const age=Math.max(0,Math.round((Date.now()/1000-data.generated)/60));
- const parts=[`Stand ${hm(data.generated)} (${age<1?'gerade eben':'vor '+age+' min'})`];
- if(data.source)parts.push(`${nf((data.aircraft||[]).length)} Flugzeuge im Umkreis`);
- else parts.push('keine Positionsdaten');
- if(loadErr)parts.push('Neu laden fehlgeschlagen');
- if(data.errors&&data.errors.length)parts.push('Hinweis: '+data.errors.join('; '));
  s.className=age>20||!data.source||loadErr?'warn':'';
- t.textContent=parts.join(' · ');
+ t.textContent=`Stand ${hm(data.generated)} · vor ${age} min`+(data.errors&&data.errors.length?' · Hinweis':'');
+ s.title=(data.errors||[]).join('; ');
+}
+function render(){
+ document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.t===st.tab)));
+ document.body.className='t-'+st.tab;
+ for(const v of ['ci','arr','dep'])$('#v-'+v).classList.toggle('on',st.tab===v||(st.tab==='radar'&&v==='ci'));
+ if(st.tab==='ci'||st.tab==='radar')renderCheckin();
+ if(st.tab==='arr')renderBoard('arr');
+ if(st.tab==='dep')renderBoard('dep');
+ renderScope();renderRadarSide();updateStatus();
 }
 
-// ---------- Ereignisse ----------
-function setModeButtons(){document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.m===st.mode)))}
-setModeButtons();
-$('#others').checked=st.others;
-$('#others').addEventListener('change',e=>{st.others=e.target.checked;store.set('others',st.others);render()});
-document.querySelector('.seg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.mode=b.dataset.m;store.set('mode',st.mode);setModeButtons();render()});
-$('#list').addEventListener('click',e=>{
- if(e.target.closest('#togglePast')){st.showPast=!st.showPast;renderList();return}
- const b=e.target.closest('.row[data-hex]');if(b)select(b.dataset.hex,true);
+// ---------- Einstellungen ----------
+function openSettings(){
+ const codes=new Set(Object.keys(RULES.airlines||{}));
+ for(const f of deps())codes.add(airlineOf(f));
+ codes.delete('');
+ const names={};for(const f of deps())names[airlineOf(f)]=f.airline;
+ $('#sbody').innerHTML=[...codes].sort().map(c=>{
+  const a=(RULES.airlines||{})[c]||{},o=(OVR.airlines||{})[c]||{},d=RULES.default||{};
+  return `<tr data-c="${esc(c)}"><td><b>${esc(c)}</b> ${esc(a.name||names[c]||'')}${o.open!=null||o.close!=null?'<small>eigene Werte</small>':''}</td>
+   <td><input type="number" min="0" max="600" step="5" data-k="open" value="${esc(o.open??a.open??d.open)}" aria-label="${esc(c)} öffnet Minuten vor Abflug"> <small>min vorher</small></td>
+   <td><input type="number" min="0" max="300" step="5" data-k="close" value="${esc(o.close??a.close??d.close)}" aria-label="${esc(c)} schließt Minuten vor Abflug"> <small>min vorher</small></td>
+   <td class="srcc"><small>${esc(a.src||d.src||'')}</small></td></tr>`}).join('')+
+  `<tr><td colspan="4"><small>Alle anderen Airlines: ${esc(RULES.default.open)} bis ${esc(RULES.default.close)} min vorher – ${esc(RULES.default.src||'')}. Früheste Öffnung ${esc(RULES.airportOpensAt||'05:00')} (Flughafen öffnet).</small></td></tr>`;
+ $('#smsg').textContent='';
+ $('#settings').classList.add('on');
+}
+function readSettings(){
+ const out={airlines:{}};
+ document.querySelectorAll('#sbody tr[data-c]').forEach(tr=>{
+  const c=tr.dataset.c,a=(RULES.airlines||{})[c]||{},d=RULES.default||{};
+  const o=+tr.querySelector('[data-k=open]').value,cl=+tr.querySelector('[data-k=close]').value;
+  if(!Number.isFinite(o)||!Number.isFinite(cl))return;
+  if(o!==(a.open??d.open)||cl!==(a.close??d.close))out.airlines[c]={open:o,close:cl};
+ });
+ return out;
+}
+$('#openSettings').addEventListener('click',openSettings);
+$('#sClose').addEventListener('click',()=>$('#settings').classList.remove('on'));
+$('#settings').addEventListener('click',e=>{if(e.target.id==='settings')$('#settings').classList.remove('on')});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#settings').classList.remove('on')});
+$('#sSave').addEventListener('click',()=>{OVR=readSettings();store.set('rules_override',OVR);$('#smsg').textContent='Gespeichert.';render()});
+$('#sReset').addEventListener('click',()=>{OVR={airlines:{}};store.del('rules_override');openSettings();$('#smsg').textContent='Startwerte wiederhergestellt.';render()});
+$('#sCopy').addEventListener('click',async()=>{
+ const cur=readSettings(),all={};
+ document.querySelectorAll('#sbody tr[data-c]').forEach(tr=>{all[tr.dataset.c]={open:+tr.querySelector('[data-k=open]').value,close:+tr.querySelector('[data-k=close]').value}});
+ const txt='Check-in-Zeiten INN (Minuten vor Abflug):\n'+Object.entries(all).map(([c,v])=>`${c}: öffnet ${v.open}, schließt ${v.close}`).join('\n');
+ try{await navigator.clipboard.writeText(txt);$('#smsg').textContent='Kopiert – einfach Claude schicken.'}catch(e){$('#smsg').textContent='Kopieren nicht möglich.'}
+ void cur;
 });
+
+// ---------- Ereignisse ----------
+document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.tab=b.dataset.t;store.set('tab',st.tab);render()});
+$('#range').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.range=+b.dataset.r;store.set('range',st.range);renderScope()});
+$('#others').checked=st.others;
+$('#others').addEventListener('change',e=>{st.others=e.target.checked;store.set('others',st.others);renderScope()});
+$('#togglePast').addEventListener('click',()=>{st.showPast=!st.showPast;renderCheckin()});
+function selectHex(hex){
+ st.sel=st.sel===hex?null:hex;
+ if(st.sel&&window.matchMedia('(max-width:900px)').matches&&st.tab!=='radar'){st.tab='radar';store.set('tab',st.tab)}
+ render();
+}
+document.addEventListener('click',e=>{
+ if(e.target.closest('#rclose')){st.sel=null;render();return}
+ const t=e.target.closest('[data-hex]');if(t&&!t.closest('#settings'))selectHex(t.dataset.hex);
+});
+window.addEventListener('resize',()=>{if(data)renderGantt()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 setInterval(()=>{if(!document.hidden)load()},LOAD_MS);
-setInterval(updateStatus,30000);
-load();
+setInterval(()=>{if(!document.hidden)render()},30000);
+render();load();
 }
 </script>
 </body>

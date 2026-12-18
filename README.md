@@ -1,7 +1,10 @@
-# Flugradar Innsbruck
+# Check-in INN
 
-Kleine Web-App: Flugtafel des Flughafens Innsbruck plus Radarkarte mit den Flugzeugen im Umkreis.
-Ein Tipp auf einen Flug zeigt das Flugzeug auf der Karte, sofern es gerade im Radar ist.
+Arbeitsansicht für die Gepäckannahme am Flughafen Innsbruck: wann bei jedem Abflug die Annahme
+öffnet und schließt (Zeitleiste + Liste), dazu Ankünfte/Abflüge laut Flughafen und ein schlichtes Radar.
+
+Check-in-Zeiten pro Airline stehen in `rules.json` (Minuten vor planmäßigem Abflug). In der App
+lassen sie sich pro Gerät anpassen.
 
 **App:** https://phildemil.github.io/Flugradar/
 
