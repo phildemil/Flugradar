@@ -413,7 +413,7 @@ function prepare(){
   // falsch. Nur verwenden, wenn sie INN enthält – sonst gilt der Flieger als „Route unbekannt“.
   let r=routeOf(x.route);
   if(r&&x.cs&&/[A-Z]/.test(x.cs.slice(3))&&!r.codes.includes(apt.icao))r=null;
-  const p={...x,d,toward,bd,r,fl:null,guess:false};
+  const p={...x,d,toward,bd,r,fl:null,maybe:null,guess:false};
   p.c=classify(p);
   return p;
  });
@@ -526,8 +526,11 @@ function matchBoard(){
   const pairs=[];
   for(const c of cands)for(const x of rest){
    if(x.f.p||!x.pref.has(c.p.cs.slice(0,3)))continue;
-   const diff=Math.abs(fTime(x.f)-c.t),tol=(/\d{1,2}:\d{2}/.test(x.f.info||'')?12:30)*60000;
-   if(diff<=tol&&possible(c.p,x.f))pairs.push({c,x,diff});
+   // Abstand Flieger↔Tafel. Ankünfte dürfen bis 20 min später sein als „erwartet …“ (die Tafel hinkt oft nach),
+   // sonst 12 min; ohne Zeitangabe auf der Tafel 30 min zum Plan.
+   const sd=c.t-fTime(x.f),diff=Math.abs(sd),hasT=/\d{1,2}:\d{2}/.test(x.f.info||'');
+   const ok=hasT?(sd>=-12*60000&&sd<=(k==='arr'?20:12)*60000):diff<=30*60000;
+   if(ok&&possible(c.p,x.f))pairs.push({c,x,diff});
   }
   // Beste Gesamtzuordnung: möglichst viele Flüge, dann kleinste Zeitabweichung in Summe. Ein Paar wird nur
   // übernommen, wenn es ohne dieses Paar keine fast gleich gute Lösung gibt (Abstand ≥ 4 min) – sonst unklar.
@@ -546,6 +549,13 @@ function matchBoard(){
    const alt=best(pairs.filter(q=>q!==pr));
    if(!alt||(alt.cnt===opt.cnt&&alt.cost-opt.cost<4*60000))continue;   // gleich gute andere Lösung → unklar
    pr.x.f.p=pr.c.p;pr.c.p.fl=pr.x.f;pr.c.p.guess=!pr.c.p.r;
+  }
+  // Passt ein Flieger zu mehreren Flügen gleich gut (z. B. zwei Eurowings zur selben Zeit), wird er trotzdem
+  // gezeigt – mit beiden Flugnummern und „?“ – statt ganz zu verschwinden.
+  for(const c of cands){
+   if(c.p.fl||c.p.maybe)continue;
+   const opts=pairs.filter(q=>q.c===c&&!q.x.f.p).map(q=>q.x.f);
+   if(opts.length>1){c.p.maybe=opts;c.p.c={k,board:true};c.p.guess=true}
   }
  }
  // Flugzeug ohne Routeninfo, aber auf der Tafel → Richtung von der Tafel übernehmen
@@ -572,7 +582,8 @@ function shownInfo(f){
 }
 // Schätzung bis zur Landung ab Datenstand: Strecke mit aktueller Geschwindigkeit plus Zuschlag für Sinkflug
 // und den langsamen Anflug durchs Tal (bis 10 min). Nur intern für die Zuordnung und als Rückfall.
-const etaMin=p=>p.gs>60?p.d/(p.gs*1.852)*60+Math.min(10,p.d/10):null;
+// Zuschlag: Anflüge nach INN fliegen durchs Tal einen langen Bogen – auch aus 30 km dauert es oft 10–15 min
+const etaMin=p=>p.gs>60?p.d/(p.gs*1.852)*60+Math.min(12,p.d/12+Math.min(4,p.d/4)):null;
 // Zeit laut Tafel: „erwartet 10:50“ / „gelandet 10:52“, sonst Planzeit
 const fTime=f=>{const m=/(\d{1,2}:\d{2})/.exec(f.info||'');return tOf(m?m[1]:f.time)};
 const ageMin=()=>data?Math.max(0,(Date.now()/1000-data.generated)/60):0;
@@ -596,6 +607,8 @@ const PLACES={london:[51.4,-0.3],bristol:[51.38,-2.72],manchester:[53.35,-2.27],
 const placeLL=pl=>{const t=(pl||'').toLowerCase();for(const k in PLACES)if(new RegExp('(^|[^a-zäöüß])'+k+'($|[^a-zäöüß])').test(t))return PLACES[k];return null};
 // Ein Name für Flieger ohne Flugnummer – überall gleich: Rufzeichen, sonst Kennzeichen, sonst Kennung
 const pName=p=>p.cs||p.reg||p.hex;
+// Beschriftung eines Fliegers: Flugnummer, bei unklarer Zuordnung alle möglichen, sonst Rufzeichen
+const pLabel=p=>p.fl?p.fl.flights[0]+(p.guess?' ?':''):p.maybe?p.maybe.map(f=>f.flights[0]).join(' / ')+' ?':pName(p);
 function arrEta(p){
  if(!p||!p.fl||p.ground||p.ghost)return null;
  const be=(fTime(p.fl)-Date.now())/60000,lb=p.d/10-ageMin(),m=etaNow(p);
@@ -624,6 +637,7 @@ function chipClass(f){
 function routeText(p){
  if(p.r)return p.r.iata.map(esc).join(' → ');
  if(p.fl)return(p.fl.kind==='arr'?esc(p.fl.place)+' → '+esc(apt.iata):esc(apt.iata)+' → '+esc(p.fl.place));
+ if(p.maybe)return 'Unklar: '+p.maybe.map(f=>`${esc(f.flights[0])} (${esc(f.place)})`).join(' oder ')+' – beide passen gleich gut';
  if(p.c.est)return `<em>${p.c.k==='arr'?'Anflug':'Abflug'} geschätzt</em>`;
  return'<em>Route unbekannt</em>';
 }
@@ -975,7 +989,7 @@ function renderScope(){
          :`<path d="${PLANE}" fill="${c}" stroke="var(--mapink)" stroke-width=".7" stroke-linejoin="round" transform="rotate(${rot.toFixed(0)}) scale(${k==='oth'?1.3:2.2})"/>`;
    h+=`</g>`;
    if(k!=='oth'||sel){
-    const l1=(p.fl?p.fl.flights[0]:pName(p))+(p.guess?' ?':'');
+    const l1=pLabel(p);
     const anc=x>VW*.6?'end':'start';
     labels.push({sel,p,s:()=>`<g class="pt" data-hex="${esc(p.hex)}" style="cursor:pointer"${p.ghost?' opacity=".55"':''}>${label(x,y,anc,l1,sel)}</g>`});
    }
@@ -1023,7 +1037,7 @@ function zoomAt(f,sx,sy){
 function renderRadarSide(){
  const arr=planes.filter(p=>kindOf(p)==='arr'&&!p.ghost).sort((a,b)=>(a.ground-b.ground)||((arrEta(a)??etaNow(a)??999)-(arrEta(b)??etaNow(b)??999)));
  const dep=planes.filter(p=>kindOf(p)==='dep'&&!p.ghost).sort((a,b)=>a.d-b.d);
- const li=(p,k)=>{const lab=(p.fl?p.fl.flights[0]:pName(p))+(p.guess?' ?':''),pl=p.fl?p.fl.place:(p.r?p.r.names[k==='arr'?Math.max(0,p.r.codes.indexOf(apt.icao)-1):Math.min(p.r.codes.length-1,p.r.codes.indexOf(apt.icao)+1)]:'');
+ const li=(p,k)=>{const lab=pLabel(p),pl=p.fl?p.fl.place:p.maybe?p.maybe.map(f=>f.place).join(' oder '):(p.r?p.r.names[k==='arr'?Math.max(0,p.r.codes.indexOf(apt.icao)-1):Math.min(p.r.codes.length-1,p.r.codes.indexOf(apt.icao)+1)]:'');
   return `<button class="rl ${k}${st.sel===p.hex?' sel':''}" ${p.fl?`data-fid="${esc(fid(p.fl))}"`:`data-hex="${esc(p.hex)}"`}><div style="min-width:0">${tkH(`<b>${esc(lab)}</b> <span>${esc(pl||(p.fl?'':'nicht auf der Tafel'))}</span>`)}</div><div class="r">${nf(p.d)} km${k==='arr'&&etaTxt(p)?' · '+etaTxt(p).replace('laut Radar ',''):''}</div></button>`};
  $('#rlist').innerHTML=`<h4>Im Anflug auf ${esc(apt.iata)}</h4>${arr.length?arr.map(p=>li(p,'arr')).join(''):'<p class="empty">Gerade keine.</p>'}<h4>Abflüge von ${esc(apt.iata)} in der Luft</h4>${dep.length?dep.map(p=>li(p,'dep')).join(''):'<p class="empty">Gerade keine.</p>'}`;
  const p=st.sel&&planes.find(x=>x.hex===st.sel),box=$('#rinfo');
@@ -1035,9 +1049,9 @@ function renderRadarSide(){
   return;
  }
  const f=p.fl,k=kindOf(p);
- const route=p.r?p.r.names.map((n,i)=>`${esc(n)} (${esc(p.r.iata[i])})`).join(' → '):(f?routeText(p):p.c.est?'Route unbekannt – Kurs/Sinkflug deutet auf INN':'Route unbekannt');
+ const route=p.r?p.r.names.map((n,i)=>`${esc(n)} (${esc(p.r.iata[i])})`).join(' → '):(f||p.maybe?routeText(p):p.c.est?'Route unbekannt – Kurs/Sinkflug deutet auf INN':'Route unbekannt');
  box.className='on';
- box.innerHTML=`<h3><span>${esc(f?f.flights[0]:pName(p))}</span><button id="rclose" aria-label="Schließen">×</button></h3><div style="font-weight:600;margin-bottom:4px">${route}</div>${p.ghost?`<p style="margin:0 0 6px;color:var(--warn);font-weight:600">Seit ${hm(p.lastSeen||p.lostAt)} nicht mehr empfangen – vermutlich gelandet, oder das Signal ist im Tal abgerissen. Angezeigt wird die letzte bekannte Position.</p>`:''}<dl>
+ box.innerHTML=`<h3><span>${esc(f?f.flights[0]:pLabel(p))}</span><button id="rclose" aria-label="Schließen">×</button></h3><div style="font-weight:600;margin-bottom:4px">${route}</div>${p.ghost?`<p style="margin:0 0 6px;color:var(--warn);font-weight:600">Seit ${hm(p.lastSeen||p.lostAt)} nicht mehr empfangen – vermutlich gelandet, oder das Signal ist im Tal abgerissen. Angezeigt wird die letzte bekannte Position.</p>`:''}<dl>
   ${f?`<dt>Tafel</dt><dd>${esc(f.time)} · ${esc(shownInfo(f).t)}</dd>`:''}${p.guess?'<dt>Zuordnung</dt><dd><b>vermutet</b> (nur Airline + Zeit)</dd>':''}
   <dt>Distanz</dt><dd>${nf(p.d)} km</dd>${k==='arr'&&etaTxt(p)?`<dt>Landung</dt><dd>${esc(etaTxt(p).replace(/^(laut Radar )(.*)$/,'$2 $1').replace('Landung','jetzt').trim())}</dd>`:''}
   <dt>Höhe</dt><dd>${p.ground?'am Boden':p.alt!=null?`${nf(p.alt*0.3048)} m`:'—'}${!p.ground&&Math.abs(p.vr||0)>300?(p.vr>0?' · steigt':' · sinkt'):''}${p.gs&&!p.ground?` · ${nf(p.gs*1.852)} km/h`:''}</dd>
