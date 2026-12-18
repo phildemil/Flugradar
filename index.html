@@ -548,6 +548,8 @@ const etaNow=p=>{const e=etaMin(p);return e==null?null:e-ageMin()}; // ab jetzt 
 // Angezeigte Minuten bis zur Landung: nur für Flüge auf der Tafel. Die Tafelzeit gilt, solange sie physikalisch
 // möglich ist (im Schnitt schneller als ~600 km/h geht es im Anflug nicht) und nicht weit hinter der Schätzung liegt; sonst die Schätzung.
 // Flieger ohne Tafel-Eintrag: keine Minuten, nur Kilometer.
+// Ein Name für Flieger ohne Flugnummer – überall gleich: Rufzeichen, sonst Kennzeichen, sonst Kennung
+const pName=p=>p.cs||p.reg||p.hex;
 function arrEta(p){
  if(!p||!p.fl||p.ground||p.ghost)return null;
  const be=(fTime(p.fl)-Date.now())/60000,lb=p.d/10-ageMin(),m=etaNow(p);
@@ -711,9 +713,12 @@ function fitRows(key,rows,isTable,min=1,reserve=0){
   if(isTable){const tr=document.createElement('tr');tr.dataset.morewrap=key;tr.className='moretr';const td=document.createElement('td');td.colSpan=20;td.appendChild(b);tr.appendChild(td);after.after(tr)}
   else{b.dataset.morewrap=key;after.after(b)}};
  if(moreOpen[key]){mk('weniger anzeigen',rows[rows.length-1]);return}
- const top=sc.getBoundingClientRect().top-sc.scrollTop,foot=document.querySelector('.credits');
- const limit=sc.clientHeight-(foot?foot.offsetHeight:0)-76-reserve;
- let cut=rows.findIndex(r=>r.getBoundingClientRect().bottom-top>limit);
+ // Maßstab ist die sichtbare Höhe. Die Quellenangabe unten zählt nicht – zu der darf man scrollen.
+ const top=sc.getBoundingClientRect().top-sc.scrollTop,pad=14;
+ const bottomOf=r=>r.getBoundingClientRect().bottom-top;
+ if(bottomOf(rows[rows.length-1])<=sc.clientHeight-pad-reserve)return;   // alles passt – kein Knopf
+ const limit=sc.clientHeight-pad-reserve-38;                             // Platz für „N weitere anzeigen“
+ let cut=rows.findIndex(r=>bottomOf(r)>limit);
  if(cut<0)return;
  const selIdx=rows.findIndex(r=>r.matches('.pick,.sel'));
  cut=Math.max(cut,min,selIdx+1);
@@ -764,8 +769,8 @@ function renderCheckin(){
  if(st.ciView==='table'){renderTable();return}
  renderGantt();
  $('#ciList').innerHTML=(st.showPast?old.map(x=>ciRow(x.f)).join(''):'')+(cur.length?cur.map(x=>ciRow(x.f)).join(''):'<p class="empty">Heute keine offene Gepäckannahme mehr.</p>');
- // Platz unter der Zeitleiste (Legende, Überschrift, Knopf der Liste) freihalten
- const gReserve=Math.max(0,$('#ciList').getBoundingClientRect().top-$('#gantt').getBoundingClientRect().bottom)+50;
+ // unter der Zeitleiste nur die Legende freihalten
+ const gReserve=$('.glegend').offsetHeight+10;
  fitRows('gantt',[...document.querySelectorAll('#gantt > .grow')],false,3,gReserve);
  fitRows('ci-list',[...document.querySelectorAll('#ciList > .ci')],false,0);
 }
@@ -785,7 +790,7 @@ function flightRow(f){
 function radarRow(p){
  const k=p.c.k||'oth',alt=p.ground?'am Boden':p.alt!=null?`${nf(p.alt)} ft`:'';
  return `<button class="row radarrow live ${k}${st.sel===p.hex?' sel':''}" data-hex="${esc(p.hex)}">
-  <div><div class="cs">${esc(p.cs||p.reg||p.hex)}</div><small>${esc([p.type,p.reg].filter(Boolean).join(' · ')||'—')}</small></div>
+  <div><div class="cs">${esc(pName(p))}</div><small>${esc([p.type,p.reg].filter(Boolean).join(' · ')||'—')}</small></div>
   <div class="rcol"><div class="rt">${tkH(routeText(p))}</div><small>${esc(alt)}</small></div>
   <div class="eta"><b>${esc(liveText(p,k))}</b></div>
  </button>`;
@@ -924,7 +929,7 @@ function renderScope(){
          :`<path d="${PLANE}" fill="${c}" stroke="var(--mapink)" stroke-width=".7" stroke-linejoin="round" transform="rotate(${rot.toFixed(0)}) scale(${k==='oth'?1.3:2.2})"/>`;
    h+=`</g>`;
    if(k!=='oth'||sel){
-    const l1=(p.fl?p.fl.flights[0]:(p.cs||p.reg||p.hex))+(p.guess?' ?':'');
+    const l1=(p.fl?p.fl.flights[0]:pName(p))+(p.guess?' ?':'');
     const anc=x>VW*.6?'end':'start';
     labels.push({sel,p,s:()=>`<g class="pt" data-hex="${esc(p.hex)}" style="cursor:pointer"${p.ghost?' opacity=".55"':''}>${label(x,y,anc,l1,sel)}</g>`});
    }
@@ -972,8 +977,8 @@ function zoomAt(f,sx,sy){
 function renderRadarSide(){
  const arr=planes.filter(p=>kindOf(p)==='arr'&&!p.ghost).sort((a,b)=>(a.ground-b.ground)||((arrEta(a)??etaNow(a)??999)-(arrEta(b)??etaNow(b)??999)));
  const dep=planes.filter(p=>kindOf(p)==='dep'&&!p.ghost).sort((a,b)=>a.d-b.d);
- const li=(p,k)=>{const lab=(p.fl?p.fl.flights[0]:(p.cs||p.hex))+(p.guess?' ?':''),pl=p.fl?p.fl.place:(p.r?p.r.names[k==='arr'?Math.max(0,p.r.codes.indexOf(apt.icao)-1):Math.min(p.r.codes.length-1,p.r.codes.indexOf(apt.icao)+1)]:'');
-  return `<button class="rl ${k}${st.sel===p.hex?' sel':''}" ${p.fl?`data-fid="${esc(fid(p.fl))}"`:`data-hex="${esc(p.hex)}"`}><div style="min-width:0">${tkH(`<b>${esc(lab)}</b> <span>${esc(pl||'')}${p.fl?'':' · Radar'}</span>`)}</div><div class="r">${nf(p.d)} km${k==='arr'&&etaTxt(p)?' · '+etaTxt(p).replace('laut Radar ',''):''}</div></button>`};
+ const li=(p,k)=>{const lab=(p.fl?p.fl.flights[0]:pName(p))+(p.guess?' ?':''),pl=p.fl?p.fl.place:(p.r?p.r.names[k==='arr'?Math.max(0,p.r.codes.indexOf(apt.icao)-1):Math.min(p.r.codes.length-1,p.r.codes.indexOf(apt.icao)+1)]:'');
+  return `<button class="rl ${k}${st.sel===p.hex?' sel':''}" ${p.fl?`data-fid="${esc(fid(p.fl))}"`:`data-hex="${esc(p.hex)}"`}><div style="min-width:0">${tkH(`<b>${esc(lab)}</b> <span>${esc(pl||(p.fl?'':'nicht auf der Tafel'))}</span>`)}</div><div class="r">${nf(p.d)} km${k==='arr'&&etaTxt(p)?' · '+etaTxt(p).replace('laut Radar ',''):''}</div></button>`};
  $('#rlist').innerHTML=`<h4>Im Anflug auf ${esc(apt.iata)}</h4>${arr.length?arr.map(p=>li(p,'arr')).join(''):'<p class="empty">Gerade keine.</p>'}<h4>Abflüge von ${esc(apt.iata)} in der Luft</h4>${dep.length?dep.map(p=>li(p,'dep')).join(''):'<p class="empty">Gerade keine.</p>'}`;
  const p=st.sel&&planes.find(x=>x.hex===st.sel),box=$('#rinfo');
  if(!p){
@@ -986,7 +991,7 @@ function renderRadarSide(){
  const f=p.fl,k=kindOf(p);
  const route=p.r?p.r.names.map((n,i)=>`${esc(n)} (${esc(p.r.iata[i])})`).join(' → '):(f?routeText(p):p.c.est?'Route unbekannt – Kurs/Sinkflug deutet auf INN':'Route unbekannt');
  box.className='on';
- box.innerHTML=`<h3><span>${esc(f?f.flights[0]:p.cs||p.hex)}</span><button id="rclose" aria-label="Schließen">×</button></h3><div style="font-weight:600;margin-bottom:4px">${route}</div>${p.ghost?`<p style="margin:0 0 6px;color:var(--warn);font-weight:600">Seit ${hm(p.lastSeen||p.lostAt)} nicht mehr empfangen – vermutlich gelandet, oder das Signal ist im Tal abgerissen. Angezeigt wird die letzte bekannte Position.</p>`:''}<dl>
+ box.innerHTML=`<h3><span>${esc(f?f.flights[0]:pName(p))}</span><button id="rclose" aria-label="Schließen">×</button></h3><div style="font-weight:600;margin-bottom:4px">${route}</div>${p.ghost?`<p style="margin:0 0 6px;color:var(--warn);font-weight:600">Seit ${hm(p.lastSeen||p.lostAt)} nicht mehr empfangen – vermutlich gelandet, oder das Signal ist im Tal abgerissen. Angezeigt wird die letzte bekannte Position.</p>`:''}<dl>
   ${f?`<dt>Tafel</dt><dd>${esc(f.time)} · ${esc(shownInfo(f).t)}</dd>`:''}${p.guess?'<dt>Zuordnung</dt><dd><b>vermutet</b> (nur Airline + Zeit)</dd>':''}
   <dt>Distanz</dt><dd>${nf(p.d)} km</dd>${k==='arr'&&etaTxt(p)?`<dt>Landung</dt><dd>${esc(etaTxt(p).replace(/^(laut Radar )(.*)$/,'$2 $1').replace('Landung','jetzt').trim())}</dd>`:''}
   <dt>Höhe</dt><dd>${p.ground?'am Boden':p.alt!=null?`${nf(p.alt*0.3048)} m`:'—'}${!p.ground&&Math.abs(p.vr||0)>300?(p.vr>0?' · steigt':' · sinkt'):''}${p.gs&&!p.ground?` · ${nf(p.gs*1.852)} km/h`:''}</dd>
