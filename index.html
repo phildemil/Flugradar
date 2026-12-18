@@ -296,7 +296,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;cursor:point
 
 <script>
 {
-const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW'],TB:['JAF'],LH:['DLH'],EW:['EWG'],KL:['KLM'],DL:['DAL'],LX:['SWR'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ'],FR:['RYR'],SK:['SAS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR'],IB:['IBE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT']};
+const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
 const $=s=>document.querySelector(s);
@@ -417,6 +417,16 @@ function matchBoard(){
    if(x.f.p)continue;
    const cand=planes.filter(p=>!p.fl&&p.cs&&x.pref.has(p.cs.slice(0,3))&&p.c.k===k&&placeMatch(x.f.place,p,k));
    if(cand.length===1){x.f.p=cand[0];cand[0].fl=x.f}
+  }
+  // Zweiter Versuch b: Rufzeichen einer Tochter-/Partner-Airline (z. B. BA-Flüge als „EFW…“ von BA Euroflyer):
+  // Route kommt aus bzw. geht nach dem Ort auf der Tafel, und die Zeit passt – eindeutig
+  for(const f of b[kind]){
+   if(f.p)continue;
+   const m=/(\d{1,2}:\d{2})/.exec(f.info||''),tt=tOf(m?m[1]:f.time),t0=data.generated*1000;
+   const cand=planes.filter(p=>!p.fl&&p.r&&p.c.k===k&&placeMatch(f.place,p,k)&&(()=>{
+    const e=p.ground?0:k==='arr'?etaMin(p):-(p.d/(Math.max(p.gs,60)*1.852)*60);
+    return e!=null&&Math.abs(t0+e*60000-tt)<45*60000})());
+   if(cand.length===1){f.p=cand[0];cand[0].fl=f}
   }
   // Dritter Versuch: gleiche Airline, und die Zeit passt (z. B. Landung in 3 min ↔ „erwartet 09:00“)
   const nowMs=data.generated*1000; // Zeitpunkt der Positionsdaten
