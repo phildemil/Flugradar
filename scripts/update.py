@@ -201,6 +201,9 @@ def main():
     airports = load_airports(codes)
 
     state = {
+        "_lizenz": "Zusammenstellung unter ODbL 1.0. Positionen: adsb.lol (ODbL 1.0, https://adsb.lol), "
+                   "ersatzweise adsb.fi (https://adsb.fi, nur private Nutzung). Routen/Flughäfen: VRS standing data (CC0). "
+                   "Flugtafel: Flughafen Innsbruck (https://www.innsbruck-airport.com).",
         "generated": int(time.time()),
         "airport": AIRPORT,
         "radius_nm": RADIUS_NM,

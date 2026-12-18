@@ -8,8 +8,16 @@
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#14171c" media="(prefers-color-scheme: dark)">
 <title>Check-in INN</title>
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=Patrick+Hand&display=swap" rel="stylesheet">
+<meta name="robots" content="noindex,nofollow">
+<style>/* Schriften liegen im Repo (SIL Open Font License) – keine Verbindung zu Google */
+@font-face{font-family:"Barlow";font-weight:400;font-style:normal;font-display:swap;src:url(fonts/barlow-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow";font-weight:500;font-style:normal;font-display:swap;src:url(fonts/barlow-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow";font-weight:600;font-style:normal;font-display:swap;src:url(fonts/barlow-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow";font-weight:700;font-style:normal;font-display:swap;src:url(fonts/barlow-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-weight:600;font-style:normal;font-display:swap;src:url(fonts/barlow-condensed-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-weight:700;font-style:normal;font-display:swap;src:url(fonts/barlow-condensed-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"Patrick Hand";font-weight:400;font-style:normal;font-display:swap;src:url(fonts/patrick-hand-latin-400-normal.woff2) format("woff2")}
+</style>
 <style>
 /* VOICE: Arbeitswerkzeug für die Gepäckannahme – ruhig, eindeutig, auf einen Blick lesbar
    IDEA: Schichtplan-Tafel: jede Abflug-Gepäckannahme als Balken auf einer Zeitachse mit Jetzt-Linie
@@ -206,6 +214,18 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;cursor:point
   </style>
   <section class="view" id="v-arr"><div class="wrap"><div id="arrList"></div></div></section>
   <section class="view" id="v-dep"><div class="wrap"><div id="depList"></div></div></section>
+  <style>
+  .credits{padding:6px max(16px,env(safe-area-inset-left)) calc(env(safe-area-inset-bottom) + 70px);max-width:1100px;font-size:12px;line-height:1.5;color:var(--mute)}
+  .credits a{color:inherit}
+  </style>
+  <footer class="credits">
+    Quellen: Flugtafel <a href="https://www.innsbruck-airport.com/" target="_blank" rel="noopener">Flughafen Innsbruck</a> ·
+    Flugzeugpositionen <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a>, Daten unter <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL 1.0</a>, ersatzweise <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a> ·
+    Routen <a href="https://github.com/vradarserver/standing-data" target="_blank" rel="noopener">VRS standing data</a> (CC0) ·
+    Karte <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener">Natural Earth</a> (gemeinfrei).
+    Check-in-Zeiten sind Startwerte aus öffentlichen Airline-Angaben bzw. eigene Einstellungen – ohne Gewähr.
+    Privates, nicht-kommerzielles Projekt. Die zusammengestellten Daten (<a href="data/state.json">data/state.json</a>) stehen unter der ODbL 1.0.
+  </footer>
 </div>
 
 <style>
@@ -308,6 +328,7 @@ function runTickers(){
   if(!b.offsetParent)return;            // gerade unsichtbar – später nochmal
   b.classList.add('ok');
   const sp=b.firstElementChild;if(!sp||sp.scrollWidth<=b.clientWidth+1)return;
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return; // dann bleibt es bei „…“
   const h=sp.innerHTML,len=sp.textContent.length;
   sp.innerHTML=h+'<i class="tsep"> · </i>'+h+'<i class="tsep"> · </i>';
   b.style.setProperty('--dur',Math.max(6,len*.45)+'s');b.classList.add('run');
@@ -317,8 +338,14 @@ let tkPending=false;
 new MutationObserver(()=>{if(!tkPending){tkPending=true;requestAnimationFrame(()=>{tkPending=false;runTickers()})}}).observe(document.body,{childList:true,subtree:true});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nf=n=>Math.round(n).toLocaleString('de-AT');
-const hm=t=>new Date(t*1000).toLocaleTimeString('de-AT',{hour:'2-digit',minute:'2-digit'});
-const hmMs=ms=>new Date(ms).toLocaleTimeString('de-AT',{hour:'2-digit',minute:'2-digit'});
+// Alle Zeiten in Wiener Zeit – auch wenn das Gerät in einer anderen Zeitzone steht
+const TZ='Europe/Vienna';
+const fmtHM=new Intl.DateTimeFormat('de-AT',{timeZone:TZ,hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const fmtParts=new Intl.DateTimeFormat('en-US',{timeZone:TZ,hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+const hmMs=ms=>fmtHM.format(new Date(ms));
+const hm=t=>hmMs(t*1000);
+function tzOff(ms){const p=fmtParts.formatToParts(new Date(ms)),g=t=>+p.find(x=>x.type===t).value;return Date.UTC(g('year'),g('month')-1,g('day'),g('hour'),g('minute'),g('second'))-ms}
+function viennaDay(ms=Date.now()){const p=fmtParts.formatToParts(new Date(ms)),g=t=>p.find(x=>x.type===t).value;return`${g('year')}-${g('month')}-${g('day')}`}
 const durS=ms=>{const m=Math.max(0,Math.round(ms/60000));return m<60?`${m} min`:`${Math.floor(m/60)}:${String(m%60).padStart(2,'0')} h`};
 const dur=ms=>{const m=Math.max(0,Math.round(ms/60000));return m<60?`${m} min`:`${Math.floor(m/60)} h ${String(m%60).padStart(2,'0')} min`};
 const store={get(k,d){try{const v=localStorage.getItem('flugradar_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('flugradar_'+k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem('flugradar_'+k)}catch(e){}}};
@@ -328,7 +355,7 @@ let RULES={default:{open:150,close:40,src:'Flughafen-Regel'},airlines:{},flights
 let OVR=store.get('rules_override',{airlines:{}});OVR.airlines=OVR.airlines||{};OVR.hidden=OVR.hidden||[];OVR.removed=OVR.removed||{};
 let SEEN=store.get('airlines_seen',{});   // {code:{name,first,last}} – jede Airline, die je auf der Abflugtafel stand
 let GEO=null,geoCache={};
-const today=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+const today=()=>viennaDay();
 
 const R=Math.PI/180;
 const dist=(a,b,c,d)=>{const x=Math.sin((c-a)*R/2)**2+Math.cos(a*R)*Math.cos(c*R)*Math.sin((d-b)*R/2)**2;return 12742*Math.asin(Math.sqrt(x))};
@@ -467,7 +494,12 @@ function matchBoard(){
 }
 
 // ---------- Texte ----------
-const tOf=t=>{const [h,mi]=t.split(':').map(Number),d=new Date();d.setHours(h,mi,0,0);return d.getTime()};
+const tOf=t=>{
+ const [h,mi]=String(t).split(':').map(Number),day=(data&&data.board&&data.board.day)||viennaDay();
+ const [y,mo,d]=day.split('-').map(Number);let ms=Date.UTC(y,mo-1,d,h||0,mi||0);
+ ms-=tzOff(ms);ms=Date.UTC(y,mo-1,d,h||0,mi||0)-tzOff(ms);   // zweimal: korrekt auch an Tagen mit Zeitumstellung
+ return ms;
+};
 // Text für den Status-Chip. Der Flughafen meldet „gelandet 09:10“ teils schon vor der Landung
 // (Uhrzeit in der Zukunft) – dann, oder wenn das Flugzeug sichtbar noch in der Luft ist, „landet ~09:10“.
 function shownInfo(f){
@@ -580,13 +612,13 @@ function renderGantt(){
  const pct=t=>Math.max(0,Math.min(100,(t-start)/span*100));
  const rows=deps().map(f=>({f,c:ciOf(f)})).filter(x=>x.c.close>Math.max(start,now-15*60000)&&x.c.open<end).sort((a,b)=>a.c.open-b.c.open);
  let h='';
- const h0=new Date(start);h0.setMinutes(0,0,0);
- for(let t=h0.getTime()+3600000;t<end;t+=3600000)h+=`<div class="gx" style="left:${pct(t)}%"><span>${hmMs(t)}</span></div>`;
+ // volle Stunden (Wien hat ganze Stunden Abstand zu UTC)
+ for(let t=Math.ceil(start/3600000)*3600000;t<end;t+=3600000)h+=`<div class="gx" style="left:${pct(t)}%"><span>${hmMs(t)}</span></div>`;
  h+=`<div class="gnow" style="left:${pct(now)}%"><span>${hmMs(now)}</span></div>`;
  if(!rows.length)h+=`<p class="empty" style="padding:8px 14px">Im angezeigten Zeitraum keine Gepäckannahme.</p>`;
  for(const {f,c} of rows){
   const l=pct(c.open),w=Math.max(.8,pct(c.close)-l);
-  h+=`<div class="grow"><div class="gbar ${c.s}${st.selF===fid(f)?' pick':''}" data-fid="${esc(fid(f))}" style="left:${l}%;width:${w}%" title="${esc(f.flights[0])} ${esc(f.place)}: ${hmMs(c.open)}–${hmMs(c.close)}">${esc(f.flights[0])} · ${esc(f.place)}</div>${c.std<end?`<div class="gstd" style="left:${pct(c.std)}%" title="Abflug ${esc(f.time)}"></div>`:''}</div>`;
+  h+=`<div class="grow"><div class="gbar ${c.s}${st.selF===fid(f)?' pick':''}" data-fid="${esc(fid(f))}" tabindex="0" role="button" style="left:${l}%;width:${w}%" title="${esc(f.flights[0])} ${esc(f.place)}: ${hmMs(c.open)}–${hmMs(c.close)}">${esc(f.flights[0])} · ${esc(f.place)}</div>${c.std<end?`<div class="gstd" style="left:${pct(c.std)}%" title="Abflug ${esc(f.time)}"></div>`:''}</div>`;
  }
  g.innerHTML=h;
 }
@@ -631,7 +663,7 @@ function renderTable(){
  const longest=list=>Math.max(4,...list.map(t=>Math.max(...String(t||'').split(/\s+/).map(w=>w.length))));
  const rowsAll=[...old,...cur];
  const wv=`--w-dest:${longest(rowsAll.map(x=>x.f.place))+1}ch;--w-airline:${longest(rowsAll.map(x=>x.f.airline))+1}ch;--w-info:${longest(rowsAll.map(x=>shownInfo(x.f).t))+1}ch`;
- const row=x=>{const id=fid(x.f);return `<tr class="${x.c.s}${st.selF===id?' pick':''}" data-row="1" data-fid="${esc(id)}">${cols.map(k=>COLS[k].cell(x)).join('')}</tr>`};
+ const row=x=>{const id=fid(x.f);return `<tr class="${x.c.s}${st.selF===id?' pick':''}" data-row="1" data-fid="${esc(id)}" tabindex="0">${cols.map(k=>COLS[k].cell(x)).join('')}</tr>`};
  $('#ciTableWrap').innerHTML=`<table class="ctab" style="${wv}"><thead><tr>${cols.map((k,i)=>`<th class="${COLS[k].r?'r':''}${i===0?' stick':''}">${COLS[k].t}</th>`).join('')}</tr></thead><tbody>${
   (st.showPast&&old.length?`<tr class="sep"><td colspan="${n}">Abgeschlossen</td></tr>`+old.map(row).join('')+`<tr class="sep"><td colspan="${n}">Aktuell</td></tr>`:'')+
   (cur.length?cur.map(row).join(''):`<tr><td colspan="${n}" class="empty">Heute keine offene Gepäckannahme mehr.</td></tr>`)
@@ -885,7 +917,7 @@ function updateStatus(){
  if(!data){s.className=loadErr?'err':'';t.textContent=loadErr?'Daten nicht erreichbar':'Lade Daten …';return}
  const age=Math.max(0,Math.round((Date.now()/1000-data.generated)/60));
  s.className=age>20||!data.source||loadErr?'warn':'';
- t.textContent=`Stand ${hm(data.generated)} · vor ${age} min`+(data.errors&&data.errors.length?' · Hinweis':'');
+ t.textContent=`Stand ${hm(data.generated)} · vor ${age} min`+(!data.source?' · keine Positionsdaten':'')+(!data.board?' · Flugtafel fehlt':'')+(data.errors&&data.errors.length&&data.source&&data.board?' · Hinweis':'');
  s.title=(data.errors||[]).join('; ');
 }
 function render(){
@@ -1005,6 +1037,7 @@ document.addEventListener('click',e=>{
  const t=e.target.closest('[data-hex]');if(t)selectHex(t.dataset.hex);
 });
 window.addEventListener('resize',()=>{if(data)renderGantt()});
+document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-fid]:not(button),[data-hex]:not(button)')){e.preventDefault();e.target.click()}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 setInterval(()=>{if(!document.hidden)load()},LOAD_MS);
 setInterval(()=>{if(!document.hidden)render()},30000);

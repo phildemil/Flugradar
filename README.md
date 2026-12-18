@@ -25,3 +25,15 @@ Einstellung: Settings → Pages → Source muss auf **GitHub Actions** stehen.
 - Positionen: [adsb.lol](https://adsb.lol) (ODbL), Ersatz [adsb.fi](https://adsb.fi)
 - Routen und Flughäfen: [VRS standing data](https://github.com/vradarserver/standing-data) (CC0), einmal täglich
 - Radar-Hintergrund (`geo.json`): [Natural Earth](https://www.naturalearthdata.com/) (gemeinfrei), erzeugt mit `scripts/build_geo.py`
+
+## Wichtig: Zeitplan
+
+GitHub startet den 5-Minuten-Zeitplan nur zuverlässig, wenn die `cron:`-Zeile in
+`.github/workflows/update.yml` zuletzt von einem echten Benutzer geändert wurde (nicht von einer App/einem Bot).
+Diese Zeile deshalb nur selbst im GitHub-Editor ändern.
+
+## Lizenzen
+
+- Code: privat, ohne Lizenz.
+- Zusammengestellte Daten (`data/state.json`): ODbL 1.0 (wegen der adsb.lol-Daten).
+- Schriften in `fonts/`: SIL Open Font License 1.1.
