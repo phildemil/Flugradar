@@ -403,7 +403,21 @@ function classify(p){
  return{k:null};
 }
 let lastSel=null,BOARD_PREF=new Set(); // letzter bekannter Stand des ausgewählten Fliegers
+// Flugspur: die letzten 25 min jedes Fliegers (solange die App offen ist). Zeigt Warteschleifen und Anflugbögen.
+const TRAIL=new Map();let trailGen=0;
+function addTrail(){
+ if(!data||data.generated===trailGen)return;trailGen=data.generated;
+ const t=data.generated*1000;
+ for(const a of data.aircraft||[]){
+  if(a.lat==null||a.ground)continue;
+  let tr=TRAIL.get(a.hex);if(!tr){tr=[];TRAIL.set(a.hex,tr)}
+  const last=tr[tr.length-1];
+  if(!last||dist(last[0],last[1],a.lat,a.lon)>.4)tr.push([a.lat,a.lon,t]);
+ }
+ for(const [h,tr] of TRAIL){while(tr.length&&t-tr[0][2]>25*60000)tr.shift();if(!tr.length)TRAIL.delete(h)}
+}
 function prepare(){
+ addTrail();
  const prevSel=st.sel?planes.find(x=>x.hex===st.sel&&!x.ghost):null;
  if(prevSel)lastSel=prevSel;
  // Rufzeichen-Präfixe der Airlines, die heute auf der Tafel stehen (für geschätzte An-/Abflüge)
@@ -1061,13 +1075,18 @@ function renderScope(){
   }
   items.sort((a,b)=>(b.k==='oth')-(a.k==='oth'));
   for(const {p,k,x,y,out} of items)if(k==='arr'&&!out&&!p.ground&&st.sel===p.hex)h+=`<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${ax.toFixed(1)}" y2="${ay.toFixed(1)}" stroke="var(--arr)" stroke-width="1.6" stroke-dasharray="3 4" stroke-linecap="round" opacity=".85"/>`;
+  for(const {p,k,out} of items){
+   const tr=TRAIL.get(p.hex);if(out||!tr||tr.length<2||p.ground)continue;
+   const d=tr.map(([la,lo])=>{const [kx,ky]=km(la,lo);return px(kx).toFixed(1)+' '+py(ky).toFixed(1)}).join(' L');
+   h+=`<path d="M${d}" fill="none" stroke="${COL[k]}" stroke-width="${st.sel===p.hex?3:2.2}" stroke-linejoin="round" stroke-linecap="round" opacity="${st.sel===p.hex?.7:.4}"/>`;
+  }
   const labels=[];BUBS=[[ax-19,ay-19,ax+19,ay+19],...RINGS]; // Flughafen-Symbol, Ringbeschriftung, Knöpfe freihalten
   for(const {x,y} of items)BUBS.push([x-11,y-11,x+11,y+11]);           // Flieger selbst nicht überdecken
   for(const {p,k,x,y,out,dx,dy} of items){
    const sel=st.sel===p.hex,c=COL[k],rot=out?Math.atan2(dx,-dy)/R:(p.trk||0);
    h+=`<g class="pt" data-hex="${esc(p.hex)}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" style="cursor:pointer"${p.ghost?' opacity=".45"':''}><circle r="18" fill="transparent"/>`;
    if(sel)h+=`<circle r="17" fill="none" stroke="var(--mapink)" stroke-width="2" stroke-dasharray="5 3"/>`;
-   if(!out&&k!=='oth'&&!p.ground&&p.trk!=null)h+=`<path d="M0 10V42" stroke="${c}" stroke-width="3" stroke-linecap="round" opacity=".35" transform="rotate(${rot.toFixed(0)})"/>`;   // Schweif: woher er kommt
+   if(!out&&k!=='oth'&&!p.ground&&p.trk!=null&&!((TRAIL.get(p.hex)||[]).length>=2))h+=`<path d="M0 10V42" stroke="${c}" stroke-width="3" stroke-linecap="round" opacity=".35" transform="rotate(${rot.toFixed(0)})"/>`;   // Schweif: woher er kommt
    h+=out?`<path d="M0 -9L7.5 6L-7.5 6Z" fill="${c}" stroke="var(--mapink)" stroke-width="1.4" stroke-linejoin="round" transform="rotate(${rot.toFixed(0)})"/>`
          :`<path d="${PLANE}" fill="${c}" stroke="#fff" stroke-width="1.1" stroke-linejoin="round" paint-order="stroke" transform="rotate(${rot.toFixed(0)}) scale(${k==='oth'?1.3:2.4})"/><path d="${PLANE}" fill="none" stroke="${k==='oth'?'var(--geotxt)':'var(--mapink)'}" stroke-width=".45" stroke-linejoin="round" transform="rotate(${rot.toFixed(0)}) scale(${k==='oth'?1.3:2.4})"/>`;
    h+=`</g>`;

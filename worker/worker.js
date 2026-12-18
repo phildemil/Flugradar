@@ -33,7 +33,7 @@ function slim(a) {
 }
 
 async function getJSON(url) {
-  const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, cf: { cacheTtl: 0 } });
+  const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(6000) });
   if (!r.ok) throw new Error('HTTP ' + r.status);
   return r.json();
 }
@@ -58,7 +58,7 @@ async function positions(errors) {
 async function board(errors) {
   let res;
   try {
-    res = await fetch(BOARD_URL, { headers: { 'User-Agent': UA, Accept: 'text/html' }, cf: { cacheTtl: 0 } });
+    res = await fetch(BOARD_URL, { headers: { 'User-Agent': UA, Accept: 'text/html' }, signal: AbortSignal.timeout(7000) });
     if (!res.ok) throw new Error('HTTP ' + res.status);
   } catch (e) { errors.push('Flugtafel: ' + e.message); return null; }
   const b = { fetched: Math.floor(Date.now() / 1000), updated: null, day: null, arrivals: [], departures: [] };
@@ -106,14 +106,14 @@ async function board(errors) {
 }
 
 // Kleiner Zwischenspeicher im Speicher des Workers (die Cache-API wirkt auf workers.dev nicht).
-// Gleichzeitige Anfragen teilen sich denselben laufenden Abruf.
 const MEM = new Map();
-function cached(key, ttl, make) {
+// Nur fertige Werte zwischenspeichern – Workers erlauben nicht, einen laufenden Abruf mit anderen Anfragen zu teilen.
+async function cached(key, ttl, make) {
   const e = MEM.get(key), now = Date.now();
-  if (e && now - e.at < ttl * 1000) return e.p;
-  const p = make().catch(err => { MEM.delete(key); throw err; });
-  MEM.set(key, { at: now, p });
-  return p;
+  if (e && now - e.at < ttl * 1000) return e.val;
+  const val = await make();
+  MEM.set(key, { at: Date.now(), val });
+  return val;
 }
 
 export default {
