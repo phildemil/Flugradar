@@ -252,14 +252,21 @@ function matchBoard(){
    const cand=planes.filter(p=>!p.fl&&p.cs&&x.pref.has(p.cs.slice(0,3))&&p.c.k===k&&placeMatch(x.f.place,p,k));
    if(cand.length===1){x.f.p=cand[0];cand[0].fl=x.f}
   }
-  // Rest: genau ein Flug und genau ein Flugzeug derselben Airline in dieser Richtung
-  const groups=new Map();
-  for(const x of rest){if(x.f.p)continue;if(x.f.past&&k==='arr'&&/gelandet/i.test(x.f.info))continue;const key=[...x.pref].sort().join();(groups.get(key)||groups.set(key,[]).get(key)).push(x)}
-  for(const [key,fs] of groups){
-   if(fs.length!==1)continue;
-   const pre=key.split(',');
-   const cand=planes.filter(p=>!p.fl&&p.cs&&pre.includes(p.cs.slice(0,3))&&p.c.k===k&&(k==='arr'?!p.ground||p.d<6:p.d<60));
-   if(cand.length===1){fs[0].f.p=cand[0];cand[0].fl=fs[0].f}
+  // Dritter Versuch: gleiche Airline, und die Zeit passt (z. B. Landung in 3 min ↔ „erwartet 09:00“)
+  const nowMs=Date.now();
+  const tOf=t=>{const [h,mi]=t.split(':').map(Number),d=new Date();d.setHours(h,mi,0,0);return d.getTime()};
+  const fTime=f=>{const m=/(\d{1,2}:\d{2})/.exec(f.info||'');return tOf(m?m[1]:f.time)};
+  const pTime=p=>{
+   if(p.ground)return p.d<6?nowMs:null;
+   if(k==='arr'){const e=etaMin(p);return e==null?null:nowMs+e*60000}
+   return p.gs>60?nowMs-p.d/(p.gs*1.852)*3600000:null;
+  };
+  const cands=planes.filter(p=>!p.fl&&p.cs&&p.c.k===k).map(p=>({p,t:pTime(p)})).filter(c=>c.t!=null).sort((a,b)=>a.p.d-b.p.d);
+  for(const c of cands){
+   const opts=rest.filter(x=>!x.f.p&&x.pref.has(c.p.cs.slice(0,3))).map(x=>({x,diff:Math.abs(fTime(x.f)-c.t)})).sort((a,b)=>a.diff-b.diff);
+   if(!opts.length||opts[0].diff>20*60000)continue;
+   if(opts.length>1&&opts[1].diff-opts[0].diff<5*60000)continue;
+   opts[0].x.f.p=c.p;c.p.fl=opts[0].x.f;
   }
  }
  // Flugzeug ohne Routeninfo, aber auf der Tafel → Richtung von der Tafel übernehmen
