@@ -655,12 +655,44 @@ async function load(){
   const r=await fetch(DATA_URL+'?t='+Date.now(),{cache:'no-store'});
   if(!r.ok)throw new Error('HTTP '+r.status);
   data=await r.json();loadErr='';
+  baseAc=data.aircraft||[];
+  // Live-Positionen (falls vorhanden und frisch) haben Vorrang vor dem Stand aus GitHub
+  if(LIVE.ac&&Date.now()-LIVE.at<90000){data.aircraft=LIVE.ac;data.generated=LIVE.gen;data.source='adsb.lol (live)'}
   apt=data.airport||apt;$('#aptName').textContent=`${apt.iata} · ${apt.name}`;
   prepare();
   rememberAirlines();
  }catch(e){loadErr=e.message||String(e)}
  if(!GEO){try{const g=await fetch('geo.json');if(g.ok){GEO=await g.json();geoCache={}}}catch(e){}}
  render();
+}
+
+// ---------- Live-Positionen direkt vom Browser ----------
+// Der Browser holt die Flugzeugpositionen alle 15 s selbst bei adsb.lol – unabhängig davon, wie oft GitHub
+// die Datei aktualisiert. Flugtafel und Routen kommen weiter aus data/state.json. Klappt der direkte Abruf
+// nicht (z. B. gesperrt), bleibt alles wie bisher.
+let baseAc=[];const LIVE={ac:null,at:0,gen:0,ok:null};
+const nn=v=>typeof v==='number'&&isFinite(v)?v:null;
+function slimLive(a){
+ const lat=nn(a.lat),lon=nn(a.lon);if(lat==null||lon==null)return null;
+ const ground=a.alt_baro==='ground',alt=ground?0:(nn(a.alt_baro)??nn(a.alt_geom));
+ const trk=[a.track,a.true_heading,a.mag_heading].map(nn).find(v=>v!=null)??null;
+ const vr=nn(a.baro_rate)??nn(a.geom_rate)??0;
+ return{hex:a.hex||'',cs:(a.flight||'').trim().toUpperCase(),reg:a.r||'',type:a.t||'',desc:a.desc||'',lat:+lat.toFixed(4),lon:+lon.toFixed(4),
+  alt:alt==null?null:Math.round(alt),ground,gs:Math.round(nn(a.gs)||0),trk:trk==null?null:Math.round(trk),vr:Math.round(vr),seen:Math.round(nn(a.seen_pos)??nn(a.seen)??0)};
+}
+async function loadLive(){
+ if(!data||document.hidden)return;
+ try{
+  const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),10000);
+  const r=await fetch(`https://api.adsb.lol/v2/point/${apt.lat}/${apt.lon}/250`,{cache:'no-store',signal:ctl.signal});clearTimeout(to);
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  const j=await r.json(),routes=new Map(baseAc.filter(a=>a.cs&&a.route).map(a=>[a.cs,a.route]));
+  const ac=(j.ac||[]).map(slimLive).filter(Boolean);if(!ac.length)throw new Error('leer');
+  for(const a of ac)a.route=routes.get(a.cs)||null;      // Routen aus der letzten GitHub-Datei übernehmen
+  LIVE.ac=ac;LIVE.at=Date.now();LIVE.gen=Math.floor((nn(j.now)||Date.now())/1000);LIVE.ok=true;
+  data.aircraft=ac;data.generated=LIVE.gen;data.source='adsb.lol (live)';
+  prepare();render();
+ }catch(e){LIVE.ok=false}
 }
 
 // ---------- Airlines automatisch übernehmen ----------
@@ -1065,14 +1097,15 @@ function updateStatus(){
  const s=$('#status'),t=s.querySelector('span');
  if(!data){s.className=loadErr?'err':'';t.textContent=loadErr?'Daten nicht erreichbar':'Lade Daten …';return}
  const age=Math.max(0,Math.round((Date.now()/1000-data.generated)/60));
- s.className=age>20||!data.source||loadErr?'warn':'';
- t.textContent=`Stand ${hm(data.generated)} · vor ${age} min`+(!data.source?' · keine Positionsdaten':'')+(!data.board?' · Flugtafel fehlt':'')+(data.errors&&data.errors.length&&data.source&&data.board?' · Hinweis':'');
+ const tb=data.board&&data.board.fetched?Math.max(0,Math.round((Date.now()/1000-data.board.fetched)/60)):null;
+ s.className=age>20||!data.source||loadErr||(tb!=null&&tb>30)?'warn':'';
+ t.textContent=(LIVE.ok&&Date.now()-LIVE.at<60000?`Flieger live · Tafel vor ${tb??'–'} min`:`Stand ${hm(data.generated)} · vor ${age} min`)+(!data.source?' · keine Positionsdaten':'')+(!data.board?' · Flugtafel fehlt':'')+(data.errors&&data.errors.length&&data.source&&data.board?' · Hinweis':'');
  s.title=(data.errors||[]).join('; ');
 }
 function render(){
  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.t===st.tab)));
  document.body.className='t-'+st.tab+(st.sel?' hassel':'');
- {const p=st.sel&&planes.find(x=>x.hex===st.sel);$('#toMap').textContent=p?`✈ ${p.fl?p.fl.flights[0]:(p.cs||'Flieger')} auf der Karte zeigen`:''}
+ {const p=st.sel&&planes.find(x=>x.hex===st.sel);$('#toMap').textContent=p?`✈ ${pLabel(p)} auf der Karte zeigen`:''}
  for(const v of ['ci','arr','dep'])$('#v-'+v).classList.toggle('on',st.tab===v||(st.tab==='radar'&&v==='ci'));
  if(st.tab==='ci'||st.tab==='radar')renderCheckin();
  if(st.tab==='arr')renderBoard('arr');
@@ -1222,6 +1255,8 @@ let rzT=0;window.addEventListener('resize',()=>{clearTimeout(rzT);rzT=setTimeout
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-fid]:not(button),[data-hex]:not(button)')){e.preventDefault();e.target.click()}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 setInterval(()=>{if(!document.hidden)load()},LOAD_MS);
+setInterval(loadLive,15000);setTimeout(loadLive,2500);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadLive()});
 setInterval(()=>{if(!document.hidden)render()},30000);
 requestAnimationFrame(()=>{setRange(st.range||100);render()});load();
 }
