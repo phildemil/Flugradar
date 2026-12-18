@@ -409,7 +409,11 @@ function prepare(){
   const d=dist(x.lat,x.lon,apt.lat,apt.lon);
   const bd=x.trk!=null?adiff(x.trk,bearing(x.lat,x.lon,apt.lat,apt.lon)):null;
   const toward=bd!=null&&d>3&&bd<70;
-  const p={...x,d,toward,bd,r:routeOf(x.route),fl:null,guess:false};
+  // Bei Buchstaben-Rufzeichen (EZY58JX, EWG73C) ist die Route aus der freien Datenbank oft von gestern oder
+  // falsch. Nur verwenden, wenn sie INN enthält – sonst gilt der Flieger als „Route unbekannt“.
+  let r=routeOf(x.route);
+  if(r&&x.cs&&/[A-Z]/.test(x.cs.slice(3))&&!r.codes.includes(apt.icao))r=null;
+  const p={...x,d,toward,bd,r,fl:null,guess:false};
   p.c=classify(p);
   return p;
  });
@@ -499,14 +503,22 @@ function matchBoard(){
    return T>=nowMs+p.d/12*60000-slack;   // Ankunft: kann nicht früher landen als physikalisch möglich
   };
   // Kandidaten: Route passt, oder Route unbekannt und das Flugzeug verhält sich passend
+  // Kandidaten großzügig: nur ausschließen, was sicher nicht passt. Den Rest entscheiden Zeit, Richtung
+  // und Eindeutigkeit beim Paaren (unten) – lieber ein „?“ mehr als ein Flieger, der fehlt.
   const fits=p=>{
    if(p.r)return p.c.k===k;
    if(p.ground)return p.d<6;
-   const low=p.alt!=null&&p.alt<20000;
-   if(k==='arr'&&p.d>=250)return p.bd!=null&&p.bd<15;   // weit draußen: nur wenn genau auf INN zu
-   // Anflüge nach INN warten oft auf FL200 und kurven um München/Garmisch – Höhe bis 24 000 ft im Umkreis von 150 km zählt
-   return k==='arr'?p.d<250&&(p.toward||p.d<30)&&(p.vr<-200||low||(p.d<150&&p.alt!=null&&p.alt<=24000&&p.vr<300))
-                   :p.d<200&&!p.toward&&(p.vr>200||low);
+   if(p.d<30)return k==='arr'?p.vr<300:p.vr>-300;              // ganz nah: sinkend = Ankunft, steigend = Abflug
+   if(k==='arr'){
+    if(p.d>=250)return p.bd!=null&&p.bd<15;                     // weit draußen: nur wenn genau auf INN zu
+    if(p.d<80&&p.alt!=null&&p.alt<=22000&&p.vr<300)return true;   // Anflugbogen/Warteschleife: Kurs egal
+    if(p.bd!=null&&p.bd>110)return false;                         // fliegt deutlich weg
+    if(p.d<200&&p.alt!=null&&p.alt>28000&&p.vr>-1000)return false; // so nah noch auf Reiseflughöhe ohne Sinkflug: Überflug
+    return p.vr<300;                                              // steigt nicht
+   }
+   if(p.d>=200)return false;
+   if(p.bd!=null&&p.bd<50&&p.vr<300)return false;                 // fliegt auf INN zu: kein Abflug
+   return p.vr>-300||p.alt<15000;                                  // sinkt nicht stark
   };
   const cands=planes.filter(p=>!p.fl&&p.cs&&fits(p)).map(p=>({p,t:pTime(p)})).filter(c=>c.t!=null).sort((a,b)=>a.p.d-b.p.d);
   // Alle Paare Flugzeug↔Flug bewerten, beste zuerst; nur eindeutige Paare übernehmen.
@@ -517,11 +529,22 @@ function matchBoard(){
    const diff=Math.abs(fTime(x.f)-c.t),tol=(/\d{1,2}:\d{2}/.test(x.f.info||'')?12:30)*60000;
    if(diff<=tol&&possible(c.p,x.f))pairs.push({c,x,diff});
   }
-  pairs.sort((a,b)=>a.diff-b.diff);
-  for(const pr of pairs){
-   if(pr.c.p.fl||pr.x.f.p)continue;
-   const unclear=pairs.some(q=>q!==pr&&q.diff-pr.diff<5*60000&&((q.c===pr.c&&!q.x.f.p)||(q.x===pr.x&&!q.c.p.fl)));
-   if(unclear)continue;
+  // Beste Gesamtzuordnung: möglichst viele Flüge, dann kleinste Zeitabweichung in Summe. Ein Paar wird nur
+  // übernommen, wenn es ohne dieses Paar keine fast gleich gute Lösung gibt (Abstand ≥ 4 min) – sonst unklar.
+  const best=ps=>{
+   const fl=[...new Set(ps.map(q=>q.x))];let b=null,n=0;const used=new Set(),ch=[];
+   const rec=(i,cost)=>{
+    if(++n>50000)return;
+    if(i===fl.length){if(!b||ch.length>b.cnt||(ch.length===b.cnt&&cost<b.cost))b={cnt:ch.length,cost,ch:[...ch]};return}
+    for(const q of ps)if(q.x===fl[i]&&!used.has(q.c)){used.add(q.c);ch.push(q);rec(i+1,cost+q.diff);ch.pop();used.delete(q.c)}
+    rec(i+1,cost);
+   };
+   rec(0,0);return n>50000?null:b;
+  };
+  const opt=best(pairs);
+  if(opt)for(const pr of opt.ch){
+   const alt=best(pairs.filter(q=>q!==pr));
+   if(!alt||(alt.cnt===opt.cnt&&alt.cost-opt.cost<4*60000))continue;   // gleich gute andere Lösung → unklar
    pr.x.f.p=pr.c.p;pr.c.p.fl=pr.x.f;pr.c.p.guess=!pr.c.p.r;
   }
  }
