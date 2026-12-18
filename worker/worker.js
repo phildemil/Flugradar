@@ -33,24 +33,32 @@ function slim(a) {
 }
 
 async function getJSON(url) {
-  const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(6000) });
-  if (!r.ok) throw new Error('HTTP ' + r.status);
+  // cf.cacheTtl: Cloudflare merkt sich die Antwort pro Standort kurz – weniger Abfragen bei der Quelle
+  const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(6000), cf: { cacheTtl: 10, cacheEverything: true } });
+  if (!r.ok) { const e = new Error('HTTP ' + r.status); e.status = r.status; e.retry = +r.headers.get('retry-after') || 0; throw e; }
   return r.json();
 }
 
+// Nach HTTP 429/403 die Quelle eine Weile in Ruhe lassen und den letzten guten Stand (höchstens 3 min alt) weiterreichen
+const PS = { good: null, goodAt: 0, wait: { 'adsb.lol': 0, 'adsb.fi': 0 } };
 async function positions(errors) {
   const src = [
     ['adsb.lol', `https://api.adsb.lol/v2/point/${APT.lat}/${APT.lon}/${RADIUS_NM}`],
     ['adsb.fi', `https://opendata.adsb.fi/api/v2/lat/${APT.lat}/lon/${APT.lon}/dist/${RADIUS_NM}`],
   ];
   for (const [name, url] of src) {
+    if (Date.now() < PS.wait[name]) { errors.push(name + ': Pause nach Sperre (noch ' + Math.ceil((PS.wait[name] - Date.now()) / 1000) + ' s)'); continue; }
     try {
       const j = await getJSON(url);
       const ac = (j.ac || j.aircraft || []).map(slim).filter(Boolean);
-      if (ac.length) return { source: name, aircraft: ac, at: Math.floor((num(j.now) || Date.now()) / 1000) };
+      if (ac.length) { const v = { source: name, aircraft: ac, at: Math.floor((num(j.now) || Date.now()) / 1000) }; PS.good = v; PS.goodAt = Date.now(); return v; }
       errors.push(name + ': leere Antwort');
-    } catch (e) { errors.push(name + ': ' + e.message); }
+    } catch (e) {
+      errors.push(name + ': ' + e.message + (e.status === 429 || e.status === 403 ? ' (Pause 60 s)' : ''));
+      if (e.status === 429 || e.status === 403) PS.wait[name] = Date.now() + Math.max(60, e.retry || 0) * 1000;
+    }
   }
+  if (PS.good && Date.now() - PS.goodAt < 180000) return { ...PS.good, stale: true };
   return { source: null, aircraft: [], at: Math.floor(Date.now() / 1000) };
 }
 
