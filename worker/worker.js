@@ -138,17 +138,35 @@ async function openSky(errors) {
   try { await loadAirports(); } catch (e) { errors.push(e.message); }
   await Promise.all([['arrival', 'a'], ['departure', 'd']].map(async ([kind, k]) => {
     try {
-      const r = await fetch(`https://opensky-network.org/api/flights/${kind}?airport=LOWI&begin=${now - 10 * 3600}&end=${now}`, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(7000) });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const r = await fetch(`https://opensky-network.org/api/flights/${kind}?airport=LOWI&begin=${now - 10 * 3600}&end=${now}`, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(25000) });
+      if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + (await r.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 120));
       for (const f of await r.json()) {
         const o = k === 'a' ? f.estDepartureAirport : f.estArrivalAirport;
         if (!o || o === 'LOWI') continue;
         const a = AIRPORTS.find(x => x[0] === o);
         out.push({ k, hex: f.icao24, cs: (f.callsign || '').trim(), t1: f.firstSeen, t2: f.lastSeen, o, i: a ? a[1] : '', p: a ? a[5] : '', n: a ? a[4] : '', la: a ? a[2] : null, lo: a ? a[3] : null });
       }
-    } catch (e) { errors.push('OpenSky ' + kind + ': ' + e.message); }
+    } catch (e) { errors.push('OpenSky ' + kind + ': ' + (e.name === 'TimeoutError' ? 'Zeitüberschreitung (25 s)' : e.message)); }
   }));
   return out;
+}
+
+// OpenSky ist langsam: nie darauf warten. Letzten Stand sofort liefern, im Hintergrund neu holen
+// (alle 15 min, nach einem Fehler schon nach 2 min).
+function osCached(ctx) {
+  const e = MEM.get('os'), now = Date.now();
+  const ttl = e && e.val.errs.length ? 120000 : 900000;
+  if ((!e || now - e.at >= ttl) && !(e && e.busy && now - e.busyAt < 40000)) {
+    const cur = e || { at: 0, val: { v: [], errs: [] } };
+    cur.busy = true; cur.busyAt = now; MEM.set('os', cur);
+    ctx.waitUntil((async () => {
+      const errs = []; const v = await openSky(errs);
+      // Bei Fehler alten Stand behalten, falls es einen gab
+      const old = MEM.get('os');
+      MEM.set('os', { at: Date.now(), busy: false, val: { v: v.length || !old || !old.val.v.length ? v : old.val.v, errs } });
+    })().catch(() => { const o = MEM.get('os'); if (o) o.busy = false; }));
+  }
+  return (MEM.get('os') || { val: { v: [], errs: [] } }).val;
 }
 
 export default {
@@ -161,7 +179,7 @@ export default {
     }
     const [pos, osW, brdW] = await Promise.all([
       cached('pos', 12, () => { const e = []; return positions(e).then(v => ({ ...v, errs: e })); }, ctx),
-      cached('os', 900, () => { const e = []; return openSky(e).then(v => ({ v, errs: e })); }, ctx),
+      osCached(ctx),
       cached('board', 45, () => { const e = []; return board(e).then(b => ({ b, errs: e })); }, ctx),
     ]);
     const brd = brdW.b, errors = [...pos.errs, ...brdW.errs, ...osW.errs];
