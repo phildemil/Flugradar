@@ -219,10 +219,12 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
   <section class="view" id="v-dep"><div class="wrap"><div id="depList"></div></div></section>
   <style>
   .over{display:none!important}
-  .more{display:block;width:100%;margin:2px 0 10px;border:1px dashed var(--line);background:none;color:var(--dep);font-weight:600;border-radius:10px;height:42px;cursor:pointer}
-  .moretr td{padding:6px!important;background:var(--panel)!important}.moretr .more{margin:0}
+  /* „N weitere anzeigen“ sieht aus wie „N vergangene/abgeschlossene anzeigen“: blauer Text, rechtsbündig */
+  .more{display:block;width:100%;margin:0 0 10px;border:0;background:none;color:var(--dep);font-weight:600;font-size:14px;text-align:right;padding:6px 0;cursor:pointer}
+  .gantt .more{box-sizing:border-box;padding:6px 14px 0;margin:0}
+  .moretr td{padding:2px 14px!important;background:var(--panel)!important}.moretr .more{margin:0}
   /* Knöpfe in der Tabelle bleiben im sichtbaren Bereich, auch wenn die Tabelle seitlich scrollt */
-  #ciTableWrap .moretr .more{position:sticky;left:6px;width:calc(var(--ww,100%) - 14px)}
+  #ciTableWrap .moretr .more{position:sticky;left:14px;width:calc(var(--ww,100%) - 30px)}
   @media(max-width:900px){body.hassel .credits{padding-bottom:80px}}
   .credits{padding:6px max(16px,env(safe-area-inset-left)) calc(env(safe-area-inset-bottom) + 16px);max-width:1100px;font-size:12px;line-height:1.5;color:var(--mute)}
   .credits a{color:inherit}
