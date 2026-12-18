@@ -125,7 +125,8 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
     .gstd::after{content:"";position:absolute;top:-3px;left:-3px;width:8px;height:8px;border-radius:50%;background:inherit}
     .glegend{font-size:13px;color:var(--mute);margin-top:6px}
     .scroll{overflow-x:auto}
-    .ctl{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;color:var(--mute);min-height:30px;margin-bottom:6px}
+    .ctl{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;color:var(--mute);margin-bottom:6px}
+    .ctl:not(:has(#togglePast:not(:empty))):not(:has(#hiddenNote:not(:empty))){display:none}   /* nichts anzuzeigen → keine leere Zeile */
     .ctl button{border:0;background:none;color:var(--dep);font-weight:600;cursor:pointer;padding:6px 0;margin-left:auto;font-size:14px}
     .ctab tr.sep td{background:var(--bg);font-size:13px;color:var(--mute);font-weight:600;padding:6px 14px}
     .ctab{width:100%;border-collapse:separate;border-spacing:0;background:var(--panel);font-size:15px}
@@ -135,7 +136,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
     .ctab th{position:sticky;top:0;background:var(--panel);text-align:left;font-size:13px;color:var(--mute);font-weight:600;padding:9px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
     .ctab td{padding:8px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
     .ctab tr:last-child td{border-bottom:0}
-    .ctab tbody tr[data-fid] td{height:53px;vertical-align:middle}
+    .ctab tbody tr[data-fid] td,.ctab tbody tr[data-hex] td{height:53px;vertical-align:middle}
     .ctab td.bags{color:var(--mute);text-align:center}
     .ctab .n{font:700 20px "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
     .ctab td:first-child,.ctab th:first-child{padding-left:14px}   /* Text beginnt wie in den Listen */
@@ -170,6 +171,8 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
     .cpr .btn:disabled{opacity:.35}
     .cpf{display:flex;justify-content:space-between;margin-top:10px;gap:8px}
     .ctl .btn{margin-left:8px;color:var(--ink);border:1px solid var(--line);background:var(--panel);padding:0 12px}
+    .ctf{display:flex;justify-content:flex-end;margin-top:8px}.ctf .btn{color:var(--ink);border:1px solid var(--line);background:var(--panel);padding:0 12px}
+    #colPanel{margin-top:8px}
     .ctab .sm{display:none;font:500 12px Barlow,sans-serif;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:90px}
     .ctab .sm2{display:none}.ctab .n{white-space:nowrap}
     @media(max-width:600px){.ctab .stx{white-space:nowrap}.ctab td,.ctab th{padding:7px 4px}.ctab .n{font-size:18px}.ctab{font-size:14px}.ctab th{font-size:12px}.ctab td,.ctab th{padding:7px 6px;white-space:normal}.ctab th{white-space:normal}}
@@ -177,9 +180,10 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
     h2 .seg button{color:var(--mute);font-size:14px;padding:0 12px}
     </style>
     <h2><span>Gepäckannahme</span><span class="seg" id="ciView" role="group" aria-label="Ansicht"><button data-v="gantt">Zeitleiste</button><button data-v="table">Tabelle</button></span></h2>
-    <div class="ctl"><span id="hiddenNote"></span><button id="togglePast"></button><button id="colBtn" class="btn sm" style="display:none">Spalten</button></div>
-    <div id="colPanel" hidden></div>
+    <div class="ctl"><span id="hiddenNote"></span><button id="togglePast"></button></div>
     <div id="ciTableWrap" class="scroll"></div>
+    <div class="ctf"><button id="colBtn" class="btn sm" style="display:none">Spalten</button></div>
+    <div id="colPanel" hidden></div>
     <div id="ciGanttWrap">
     <div class="gantt" id="gantt"></div>
     <div class="glegend">Balken = Annahme offen bis letzte Annahme · Punkt = planmäßiger Abflug · Zeiten laut Check-in-Regeln (anpassbar)</div>
@@ -228,6 +232,15 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
   <section class="view" id="v-arr"><div class="wrap"><div id="arrList"></div></div></section>
   <section class="view" id="v-dep"><div class="wrap"><div id="depList"></div></div></section>
   <style>
+  .tw{border:1px solid var(--line);border-radius:12px;background:var(--panel);margin-bottom:12px}
+  .btab tr.live.arr td:first-child{box-shadow:inset 5px 0 var(--arr)}.btab tr.live.dep td:first-child{box-shadow:inset 5px 0 var(--dep)}.btab tr.live.oth td:first-child{box-shadow:inset 5px 0 var(--oth)}
+  .btab tr.past td{color:var(--mute)}
+  .btab .mt{color:var(--mute)}
+  .btab td small{display:block;color:var(--mute);font:500 12px Barlow,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .btab .stc .chip{margin-right:6px}.btab .stc small{display:inline;margin-left:0}
+  .btab .sbm{display:none;width:0;min-width:100%}
+  .btab .tk{max-width:260px}
+  @media(max-width:600px){.btab .hm{display:none}.btab .sbm{display:block}.btab .stc{width:40%}.btab .stc small{display:block;margin-top:3px}.btab .stc .chip{margin-right:0;white-space:normal}}
   .over{display:none!important}
   /* „N weitere anzeigen“ sieht aus wie „N vergangene/abgeschlossene anzeigen“: blauer Text, rechtsbündig */
   .more{display:block;width:100%;margin:0 0 10px;border:0;background:none;color:var(--dep);font-weight:600;font-size:14px;text-align:right;padding:6px 0;cursor:pointer}
@@ -351,7 +364,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='1.15 · 18.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='1.17 · 19.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -1022,6 +1035,12 @@ function fitRows(key,rows,isTable,min=1,reserve=0){
   if(h&&h.tagName==='H2')h.appendChild(b);else{b.className='more';rows[0].before(b)}return}
  mk(`${rows.length-cut} weitere anzeigen`,rows[cut-1]);
 }
+function runCs2(){
+ requestAnimationFrame(()=>document.querySelectorAll('.ctab .cs2').forEach(b=>{
+  const sp=b.firstElementChild;if(!sp||b.classList.contains('run'))return;
+  if(sp.scrollWidth>b.clientWidth+1){const t=sp.textContent;sp.textContent=t+'   ·   '+t+'   ·   ';b.style.setProperty('--dur',Math.max(6,t.length*.45)+'s');b.classList.add('run')}
+ }));
+}
 function renderTable(){
  const all=deps().map(f=>({f,c:ciOf(f)})).sort((a,b)=>a.c.std-b.c.std),old=all.filter(isOld),cur=all.filter(x=>!isOld(x));
  const rowsAll=[...old,...cur],cols=visCols().filter(k=>colHasData(k,rowsAll)),n=cols.length;
@@ -1039,10 +1058,7 @@ function renderTable(){
  fitRows('ci-table',[...document.querySelectorAll('.ctab tbody tr[data-fid]')],true);
  $('#colBtn').style.display='';
  // Zusatz-Flugnummern, die nicht hineinpassen, langsam durchlaufen lassen
- requestAnimationFrame(()=>document.querySelectorAll('.ctab .cs2').forEach(b=>{
-  const sp=b.firstElementChild;if(!sp||b.classList.contains('run'))return;
-  if(sp.scrollWidth>b.clientWidth+1){const t=sp.textContent;sp.textContent=t+'   ·   '+t+'   ·   ';b.style.setProperty('--dur',Math.max(6,t.length*.45)+'s');b.classList.add('run')}
- }));
+ runCs2();
 }
 function renderColPanel(){
  $('#colPanel').innerHTML=`<div class="cph"><b>Spalten</b><small>Reihenfolge mit den Pfeilen, Häkchen = anzeigen. Gilt für dieses Gerät.</small></div>`+
@@ -1070,24 +1086,31 @@ function renderCheckin(){
 }
 
 // ---------- Ankünfte / Abflüge (Tafel + Live) ----------
+const thead=cols=>`<thead><tr>${cols.map((c,i)=>`<th class="${c[1]||''}${i===0?' stick':''}">${c[0]}</th>`).join('')}</tr></thead>`;
 function flightRow(f){
  const p=f.p,live=!!p,k=f.kind,i=shownInfo(f);
- const sub=[f.airline,f.type].filter(Boolean).join(' · ')+(f.flights.length>1?' · '+f.flights.slice(1).join(', '):'');
  const alt=live&&!p.ground&&p.alt!=null?`${nf(p.alt)} ft`:'';
- return `<button class="row ${k}${live?' live':''}${f.past?' past':''}${st.selF===fid(f)?' sel':''}" data-fid="${esc(fid(f))}">
-  <div class="tm">${esc(f.time)}</div>
-  <div><div class="cs">${esc(f.flights[0]||'')}</div><small>${tkH(`<span class="plc">${esc(f.place)} · </span>${esc(sub)}`)}</small></div>
-  <div class="pl3"><div class="rt">${tk(f.place)}</div><small>${live?`<span class="livedot"></span>${esc([alt,nf(p.d)+' km',p.guess?'vermutet':''].filter(Boolean).join(' · '))}`:''}</small></div>
-  <div class="eta">${i.t?`<span class="chip ${i.c}" title="${esc(i.note||f.info)}">${esc(i.t)}</span>`:''}${live?`<small>${esc((i.note?i.note+' · ':'')+liveText(p,k))}</small>`:''}</div>
- </button>`;
+ const liveTx=live?`<span class="livedot"></span>${esc([alt,nf(p.d)+' km',p.guess?'vermutet':''].filter(Boolean).join(' · '))}`:'';
+ const sub=[f.place,f.airline,f.type].filter(Boolean).join(' · ');
+ return `<tr class="${k}${live?' live':''}${f.past?' past':''}${st.selF===fid(f)?' pick':''}" data-fid="${esc(fid(f))}" tabindex="0">
+  <td class="n stick">${esc(f.time)}</td>
+  <td class="n">${esc(f.flights[0]||'')}${f.flights.length>1?`<small class="cs2"><span>${esc(f.flights.slice(1).join(' · '))}</span></small>`:''}<small class="sbm">${esc(sub)}</small></td>
+  <td class="hm">${esc(f.place)}</td>
+  <td class="hm">${esc(f.airline)}</td>
+  <td class="hm mt">${esc(f.type)}</td>
+  <td class="hm mt">${liveTx}</td>
+  <td class="stc">${i.t?`<span class="chip ${i.c}" title="${esc(i.note||f.info)}">${esc(i.t)}</span>`:''}${live?`<small>${esc((i.note?i.note+' · ':'')+liveText(p,k))}</small>`:''}</td>
+ </tr>`;
 }
 function radarRow(p){
  const k=p.c.k||'oth',alt=p.ground?'am Boden':p.alt!=null?`${nf(p.alt)} ft`:'';
- return `<button class="row radarrow live ${k}${st.sel===p.hex?' sel':''}" data-hex="${esc(p.hex)}">
-  <div><div class="cs">${esc(pName(p))}</div><small>${esc([p.type,p.reg].filter(Boolean).join(' · ')||'—')}</small></div>
-  <div class="rcol"><div class="rt">${tkH(routeText(p))}</div><small>${esc(alt)}</small></div>
-  <div class="eta"><b>${esc(liveText(p,k))}</b></div>
- </button>`;
+ return `<tr class="live ${k}${st.sel===p.hex?' pick':''}" data-hex="${esc(p.hex)}" tabindex="0">
+  <td class="n stick">${esc(pName(p))}<small class="sbm">${esc([p.type,p.reg].filter(Boolean).join(' · ')||'—')}</small></td>
+  <td class="hm mt">${esc([p.type,p.reg].filter(Boolean).join(' · ')||'—')}</td>
+  <td>${tkH(routeText(p),'w-info')}<small class="sbm">${esc(alt)}</small></td>
+  <td class="hm mt">${esc(alt)}</td>
+  <td class="stc"><b>${esc(liveText(p,k))}</b></td>
+ </tr>`;
 }
 const pastOpen={arr:false,dep:false};
 function renderBoard(kind){
@@ -1099,12 +1122,17 @@ function renderBoard(kind){
  const isPast=f=>f.past&&now-t(f)>GRACE&&!(f.p&&!f.p.ground);
  const past=all.filter(isPast),fl=all.filter(f=>!isPast(f));
  const extra=planes.filter(p=>p.c.k===kind&&!p.fl).sort((a,b)=>kind==='arr'?(arrEta(a)??etaNow(a)??999)-(arrEta(b)??etaNow(b)??999):a.d-b.d);
+ const head=thead([['Zeit'],['Flug'],[kind==='arr'?'Von':'Nach','hm'],['Airline','hm'],['Typ','hm'],['Im Flug','hm'],['Status']]);
+ const sep=t=>`<tr class="sep"><td colspan="7">${t}</td></tr>`;
  let h=`<h2><span>${kind==='arr'?'Ankünfte':'Abflüge'} heute laut Flughafen</span>${past.length?`<button data-past="${kind}">${pastOpen[kind]?'vergangene ausblenden':`${past.length} vergangene anzeigen`}</button>`:''}</h2>`;
- if(pastOpen[kind])h+=past.map(flightRow).join('');
- h+=fl.length?fl.map(flightRow).join(''):`<p class="empty">Heute keine weiteren ${kind==='arr'?'Ankünfte':'Abflüge'} mehr.</p>`;
- if(extra.length)h+=`<h2><span>Weitere im Radar (nicht auf der Tafel)</span></h2>`+extra.map(radarRow).join('');
+ h+=`<div class="tw scroll"><table class="ctab btab">${head}<tbody>`+
+  (pastOpen[kind]&&past.length?sep('Vergangen')+past.map(flightRow).join('')+sep('Aktuell'):'')+
+  (fl.length?fl.map(flightRow).join(''):`<tr><td colspan="7" class="empty">Heute keine weiteren ${kind==='arr'?'Ankünfte':'Abflüge'} mehr.</td></tr>`)+
+  `</tbody></table></div>`;
+ if(extra.length)h+=`<h2><span>Weitere im Radar (nicht auf der Tafel)</span></h2><div class="tw scroll"><table class="ctab btab">${thead([['Kennung'],['Typ · Kennzeichen','hm'],['Strecke'],['Höhe','hm'],['Status']])}<tbody>${extra.map(radarRow).join('')}</tbody></table></div>`;
  el.innerHTML=h;
- fitRows(kind,[...el.querySelectorAll(':scope > .row')]);
+ fitRows(kind,[...el.querySelectorAll('.btab tbody tr[data-fid],.btab tbody tr[data-hex]')],true);
+ runCs2();
 }
 
 // ---------- Radar ----------
@@ -1461,7 +1489,7 @@ $('#content').addEventListener('scroll',e=>{if(e.target.scrollLeft)e.target.scro
 $('#togglePast').addEventListener('click',()=>{st.showPast=!st.showPast;renderCheckin()});
 document.addEventListener('click',e=>{const m=e.target.closest('[data-more]');if(!m)return;moreOpen[m.dataset.more]=!moreOpen[m.dataset.more];render()});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-past]');if(!b)return;pastOpen[b.dataset.past]=!pastOpen[b.dataset.past];renderBoard(b.dataset.past)});
-$('#colBtn').addEventListener('click',()=>{const p=$('#colPanel');p.hidden=!p.hidden;if(!p.hidden)renderColPanel()});
+$('#colBtn').addEventListener('click',()=>{const p=$('#colPanel');p.hidden=!p.hidden;if(!p.hidden){renderColPanel();p.scrollIntoView({block:'nearest',behavior:'smooth'})}});
 $('#colPanel').addEventListener('click',e=>{
  const mv=e.target.closest('[data-colmv]');
  if(mv){const k=mv.dataset.colmv,o=colCfg.order,i=o.indexOf(k),j=i+(+mv.dataset.d);if(j>=0&&j<o.length){[o[i],o[j]]=[o[j],o[i]];store.set('cols',colCfg);renderColPanel();renderTable()}return}
