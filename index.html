@@ -40,7 +40,7 @@ button,input{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--dep);outline-offset:2px}
 .tk{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%}
 .tk>span{display:inline-block;white-space:nowrap}
-.tk.run{text-overflow:clip}
+.tk.run{text-overflow:clip;margin-left:-6px;padding-left:6px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 6px,#000 calc(100% - 14px),transparent);mask-image:linear-gradient(90deg,transparent,#000 6px,#000 calc(100% - 14px),transparent)}
 .tk.run>span{animation:tick var(--dur,8s) linear infinite}
 .tk .tsep{font-style:normal;padding:0 .6em;opacity:.6}
 @keyframes tick{0%,14%{transform:translateX(0)}100%{transform:translateX(-50%)}}
@@ -128,6 +128,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;cursor:point
     .ctab th{position:sticky;top:0;background:var(--panel);text-align:left;font-size:13px;color:var(--mute);font-weight:600;padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
     .ctab td{padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
     .ctab tr:last-child td{border-bottom:0}
+    .ctab tbody tr[data-fid] td{height:53px;vertical-align:middle}
     .ctab .n{font:700 18px "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
     .ctab td.r,.ctab th.r{text-align:right}
     .ctab tr.open td:first-child{box-shadow:inset 5px 0 var(--open)}.ctab tr.soon td:first-child{box-shadow:inset 5px 0 var(--arr)}
@@ -147,7 +148,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;cursor:point
     .ctab .cs2{display:block;width:0;min-width:100%;overflow:hidden;font:500 12px Barlow,sans-serif;color:var(--mute);white-space:nowrap;text-overflow:ellipsis}
     .ctab .cs2 span{display:inline-block}
     .ctab .w-dest{width:var(--w-dest)}.ctab .w-airline{width:var(--w-airline)}.ctab .w-info{width:var(--w-info)}
-    .ctab .cs2.run{text-overflow:clip}
+    .ctab .cs2.run{text-overflow:clip;margin-left:-6px;padding-left:6px;box-sizing:content-box;-webkit-mask-image:linear-gradient(90deg,transparent,#000 6px,#000 calc(100% - 14px),transparent);mask-image:linear-gradient(90deg,transparent,#000 6px,#000 calc(100% - 14px),transparent)}
     .ctab .cs2.run span{animation:tick var(--dur,8s) linear infinite;padding-right:0}
     @keyframes tick{0%,12%{transform:translateX(0)}100%{transform:translateX(-50%)}}
     #colPanel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px;max-width:420px}
@@ -218,6 +219,8 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;cursor:point
   .over{display:none!important}
   .more{display:block;width:100%;margin:2px 0 10px;border:1px dashed var(--line);background:none;color:var(--dep);font-weight:600;border-radius:10px;height:42px;cursor:pointer}
   .moretr td{padding:6px!important;background:var(--panel)!important}.moretr .more{margin:0}
+  /* Knöpfe in der Tabelle bleiben im sichtbaren Bereich, auch wenn die Tabelle seitlich scrollt */
+  #ciTableWrap .moretr .more{position:sticky;left:6px;width:calc(var(--ww,100%) - 14px)}
   @media(max-width:900px){body.hassel .credits{padding-bottom:80px}}
   .credits{padding:6px max(16px,env(safe-area-inset-left)) calc(env(safe-area-inset-bottom) + 16px);max-width:1100px;font-size:12px;line-height:1.5;color:var(--mute)}
   .credits a{color:inherit}
@@ -462,11 +465,19 @@ function matchBoard(){
   }
   // Dritter Versuch: gleiche Airline, und die Zeit passt (z. B. Landung in 3 min ↔ „erwartet 09:00“)
   const nowMs=data.generated*1000; // Zeitpunkt der Positionsdaten
-  const fTime=f=>{const m=/(\d{1,2}:\d{2})/.exec(f.info||'');return tOf(m?m[1]:f.time)};
   const pTime=p=>{
    if(p.ground)return p.d<6?nowMs:null;
    if(k==='arr'){const e=etaMin(p);return e==null?null:nowMs+e*60000}
    return p.gs>60?nowMs-p.d/(p.gs*1.852)*3600000:null;
+  };
+  // Physikalisch möglich? Ein Flieger braucht für Strecke und Steigflug Zeit (höchstens ~720 km/h im Schnitt,
+  // ~4000 ft/min Steigen). Spielraum: 5 min bei gemeldeter Start-/Landezeit, 15 min bei geschätzter.
+  const possible=(p,f)=>{
+   if(p.ground)return true;
+   const m=/(gestartet|gelandet|erwartet)\s*(\d{1,2}:\d{2})/i.exec(f.info||'');if(!m)return true;
+   const T=tOf(m[2]),done=!/erwartet/i.test(m[1]),slack=(done?5:15)*60000;
+   if(k==='dep'){const need=Math.max((p.alt||0)/4000,p.d/12)*60000;return nowMs-T>=need-slack}
+   return T>=nowMs+p.d/12*60000-slack;   // Ankunft: kann nicht früher landen als physikalisch möglich
   };
   // Kandidaten: Route passt, oder Route unbekannt und das Flugzeug verhält sich passend
   const fits=p=>{
@@ -484,7 +495,7 @@ function matchBoard(){
   for(const c of cands)for(const x of rest){
    if(x.f.p||!x.pref.has(c.p.cs.slice(0,3)))continue;
    const diff=Math.abs(fTime(x.f)-c.t),tol=(/\d{1,2}:\d{2}/.test(x.f.info||'')?12:30)*60000;
-   if(diff<=tol)pairs.push({c,x,diff});
+   if(diff<=tol&&possible(c.p,x.f))pairs.push({c,x,diff});
   }
   pairs.sort((a,b)=>a.diff-b.diff);
   for(const pr of pairs){
@@ -516,15 +527,28 @@ function shownInfo(f){
  if(future||stillAir)return{t:(landed?'landet':'startet')+(future?' ~'+m[2]:''),c:''};
  return{t:f.info,c:chipClass(f)};
 }
-const etaMin=p=>p.gs>60?p.d/(p.gs*1.852)*60:null;          // ab Datenstand
+// Schätzung bis zur Landung ab Datenstand: Strecke mit aktueller Geschwindigkeit plus Zuschlag für Sinkflug
+// und den langsamen Anflug durchs Tal (bis 10 min). Nur intern für die Zuordnung und als Rückfall.
+const etaMin=p=>p.gs>60?p.d/(p.gs*1.852)*60+Math.min(10,p.d/10):null;
+// Zeit laut Tafel: „erwartet 10:50“ / „gelandet 10:52“, sonst Planzeit
+const fTime=f=>{const m=/(\d{1,2}:\d{2})/.exec(f.info||'');return tOf(m?m[1]:f.time)};
 const ageMin=()=>data?Math.max(0,(Date.now()/1000-data.generated)/60):0;
-const etaNow=p=>{const e=etaMin(p);return e==null?null:e-ageMin()}; // ab jetzt
+const etaNow=p=>{const e=etaMin(p);return e==null?null:e-ageMin()}; // ab jetzt (nur Sortierung)
+// Angezeigte Minuten bis zur Landung: nur für Flüge auf der Tafel. Die Tafelzeit gilt, solange sie physikalisch
+// möglich ist (im Schnitt schneller als ~600 km/h geht es im Anflug nicht) und nicht weit hinter der Schätzung liegt; sonst die Schätzung.
+// Flieger ohne Tafel-Eintrag: keine Minuten, nur Kilometer.
+function arrEta(p){
+ if(!p||!p.fl||p.ground||p.ghost)return null;
+ const be=(fTime(p.fl)-Date.now())/60000,lb=p.d/10-ageMin(),m=etaNow(p);
+ if(be>=lb&&(m==null||be<=m+15))return be;
+ return m;
+}
 function liveText(p,k){
  if(p.ground){
   if(p.d<6)return k==='dep'?(p.gs>5?'rollt':'am Boden'):(p.gs>40?'landet':'am Boden');
   return 'am Boden, '+nf(p.d)+' km';
  }
- if(k==='arr'){const e=etaNow(p);return e==null?nf(p.d)+' km':e<1.5?'Landung':`~${Math.round(e)} min`}
+ if(k==='arr'){const e=arrEta(p);return e==null?nf(p.d)+' km':e<1.5?'Landung':`~${Math.round(e)} min`}
  return `${nf(p.d)} km`;
 }
 function chipClass(f){
@@ -646,17 +670,17 @@ const isOld=x=>x.c.s==='done'&&x.c.now-x.c.close>GRACE;
 const doneText=c=>`geschlossen seit ${dur(c.now-c.close)}`;
 // Spalten der Tabelle – Reihenfolge und Sichtbarkeit pro Gerät einstellbar
 const COLS={
- flight:{t:'Flug',cell:({f})=>`<td class="n stick">${f.p&&!f.p.ground&&!f.p.ghost?'<span class="air" title="in der Luft – auf der Karte"></span>':''}${esc(f.flights[0])}<small class="cs2"><span>${f.flights.length>1?esc(f.flights.slice(1).join(' · ')):'&nbsp;'}</span></small></td>`},
+ flight:{t:'Flug',cell:({f})=>`<td class="n stick">${f.p&&!f.p.ground&&!f.p.ghost?'<span class="air" title="in der Luft – auf der Karte"></span>':''}${esc(f.flights[0])}${f.flights.length>1?`<small class="cs2"><span>${esc(f.flights.slice(1).join(' · '))}</span></small>`:''}</td>`},
  dest:{t:'Ziel',cell:({f})=>`<td>${tk(f.place,'w-dest')}</td>`},
  open:{t:'Annahme ab',r:1,cell:({c})=>`<td class="n r">${hmMs(c.open)}</td>`},
  close:{t:'Letzte Annahme',r:1,cell:({c})=>`<td class="n r">${hmMs(c.close)}</td>`},
- status:{t:'Status',cell:({c})=>{
+ status:{t:'Annahme-Status',cell:({c})=>{
    const narrow=innerWidth<600;
    const t=c.s==='todo'?(narrow?`in ${durS(c.open-c.now)}`:`öffnet in ${dur(c.open-c.now)}`):c.s==='done'?(narrow?'zu':doneText(c)):(narrow?`noch ${durS(c.close-c.now)}`:`offen, noch ${dur(c.close-c.now)}`);
    return `<td class="stx">${esc(t)}</td>`}},
  std:{t:'Abflug',cell:({f})=>`<td class="n">${esc(f.time)}</td>`},
  airline:{t:'Airline',cell:({f,c})=>`<td>${tkH(esc(f.airline)+(isNewAirline(c.r.code)?' <span class="tag">NEU</span>':''),'w-airline')}</td>`},
- info:{t:'Flughafen',cell:({f})=>`<td>${tk(shownInfo(f).t,'w-info')}</td>`}
+ info:{t:'Tafel',cell:({f})=>`<td>${tk(shownInfo(f).t,'w-info')}</td>`}
 };
 const COL_DEFAULT=['flight','dest','open','close','status','std','airline','info'];
 let colCfg=store.get('cols',{order:COL_DEFAULT,hidden:[]});
@@ -691,9 +715,11 @@ function renderTable(){
  const wv=`--w-dest:${longest(rowsAll.map(x=>x.f.place))+1}ch;--w-airline:${longest(rowsAll.map(x=>x.f.airline))+1}ch;--w-info:${longest(rowsAll.map(x=>shownInfo(x.f).t))+1}ch`;
  const row=x=>{const id=fid(x.f);return `<tr class="${x.c.s}${st.selF===id?' pick':''}" data-row="1" data-fid="${esc(id)}" tabindex="0">${cols.map(k=>COLS[k].cell(x)).join('')}</tr>`};
  $('#ciTableWrap').innerHTML=`<table class="ctab" style="${wv}"><thead><tr>${cols.map((k,i)=>`<th class="${COLS[k].r?'r':''}${i===0?' stick':''}">${COLS[k].t}</th>`).join('')}</tr></thead><tbody>${
+  (old.length?`<tr class="moretr"><td colspan="${n}"><button class="more" id="ciPastRow">${st.showPast?'abgeschlossene ausblenden':`${old.length} abgeschlossene anzeigen`}</button></td></tr>`:'')+
   (st.showPast&&old.length?`<tr class="sep"><td colspan="${n}">Abgeschlossen</td></tr>`+old.map(row).join('')+`<tr class="sep"><td colspan="${n}">Aktuell</td></tr>`:'')+
   (cur.length?cur.map(row).join(''):`<tr><td colspan="${n}" class="empty">Heute keine offene Gepäckannahme mehr.</td></tr>`)
  }</tbody></table>`;
+ $('#ciTableWrap').style.setProperty('--ww',$('#ciTableWrap').clientWidth+'px');
  fitRows('ci-table',[...document.querySelectorAll('.ctab tbody tr[data-fid]')],true);
  $('#colBtn').style.display='';
  // Zusatz-Flugnummern, die nicht hineinpassen, langsam durchlaufen lassen
@@ -716,7 +742,8 @@ function renderCheckin(){
  document.querySelectorAll('#ciView button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===st.ciView)));
  $('#ciTableWrap').style.display=st.ciView==='table'?'':'none';$('#ciGanttWrap').style.display=st.ciView==='table'?'none':'';
  const all=deps().map(f=>({f,c:ciOf(f)})).sort((a,b)=>a.c.std-b.c.std),old=all.filter(isOld),cur=all.filter(x=>!isOld(x));
- $('#togglePast').textContent=old.length?(st.showPast?'abgeschlossene ausblenden':`${old.length} abgeschlossene anzeigen`):'';
+ // in der Tabelle sitzt der Knopf als eigene Zeile oben, gleich wie „N weitere anzeigen“ unten
+ $('#togglePast').textContent=old.length&&st.ciView!=='table'?(st.showPast?'abgeschlossene ausblenden':`${old.length} abgeschlossene anzeigen`):'';
  $('#colBtn').style.display='none';if(st.ciView!=='table')$('#colPanel').hidden=true;
  if(st.ciView==='table'){renderTable();return}
  renderGantt();
@@ -756,7 +783,7 @@ function renderBoard(kind){
  const t=f=>{const m=/(\d{1,2}:\d{2})/.exec(f.info||'');return tOf(m?m[1]:f.time)};
  const isPast=f=>f.past&&now-t(f)>GRACE&&!(f.p&&!f.p.ground);
  const past=all.filter(isPast),fl=all.filter(f=>!isPast(f));
- const extra=planes.filter(p=>p.c.k===kind&&!p.fl).sort((a,b)=>kind==='arr'?(etaNow(a)??999)-(etaNow(b)??999):a.d-b.d);
+ const extra=planes.filter(p=>p.c.k===kind&&!p.fl).sort((a,b)=>kind==='arr'?(arrEta(a)??etaNow(a)??999)-(arrEta(b)??etaNow(b)??999):a.d-b.d);
  let h=`<h2><span>${kind==='arr'?'Ankünfte':'Abflüge'} heute laut Flughafen</span>${past.length?`<button data-past="${kind}">${pastOpen[kind]?'vergangene ausblenden':`${past.length} vergangene anzeigen`}</button>`:''}</h2>`;
  if(pastOpen[kind])h+=past.map(flightRow).join('');
  h+=fl.length?fl.map(flightRow).join(''):`<p class="empty">Heute keine weiteren ${kind==='arr'?'Ankünfte':'Abflüge'} mehr.</p>`;
@@ -799,14 +826,18 @@ function clampView(){
 }
 function setRange(r){const s=$('#scopeBox');VW=s.clientWidth||400;VH=s.clientHeight||400;view.cx=0;view.cy=0;view.u=r/(Math.min(VW,VH)/2-14)}
 let BUBS=[];
-function bubble(x,y,anc,l1,l2,col,tag){
- const tw=tag?24:0,w=Math.max(l1.length*7.3,l2.length*6.1)+12+tw,hgt=31;let bx=anc==='end'?x-w:x;
- bx=Math.max(4,Math.min(VW-w-4,bx));
- for(const dy of [0,-34,34,-68,68,-102,102]){const r=[bx,y+dy-18,bx+w,y+dy+13];if(!BUBS.some(b=>!(r[2]<b[0]||r[0]>b[2]||r[3]<b[1]||r[1]>b[3]))){y+=dy;BUBS.push(r);break}}
- return `<rect x="${bx.toFixed(1)}" y="${(y-18).toFixed(1)}" width="${w.toFixed(1)}" height="${hgt}" rx="7" fill="var(--panel)" stroke="${tag?col:'var(--mapink)'}" stroke-width="${tag?2.4:1.3}"/>`+
-  (tag?`<rect x="${(bx+3).toFixed(1)}" y="${(y-15).toFixed(1)}" width="20" height="25" rx="5" fill="${col}"/><text x="${(bx+13).toFixed(1)}" y="${(y+1.5).toFixed(1)}" font-size="10" font-weight="700" fill="#fff" text-anchor="middle" class="lab">${tag}</text>`:'')+
-  `<text x="${(bx+6+tw).toFixed(1)}" y="${(y-3.5).toFixed(1)}" font-size="14" font-weight="700" fill="var(--ink)" class="lab">${esc(l1)}</text>`+
-  `<text x="${(bx+6+tw).toFixed(1)}" y="${(y+9).toFixed(1)}" font-size="11.5" font-weight="700" fill="${col}" class="lab">${esc(l2)}</text>`;
+// Schlichte Beschriftung: nur die Flugnummer neben dem Flieger. Überlappt sie überall, bleibt sie weg
+// (außer beim ausgewählten Flieger). Die Beschriftung ist genauso anklickbar wie der Flieger.
+function label(x,y,anc,txt,force){
+ const w=txt.length*7.4+6,bx0=anc==='end'?x-w:x;
+ const bx=Math.max(4,Math.min(VW-w-4,bx0));
+ for(const dy of [0,-17,17,-34,34]){
+  const r=[bx,y+dy-11,bx+w,y+dy+6];
+  if(!force&&BUBS.some(b=>!(r[2]<b[0]||r[0]>b[2]||r[3]<b[1]||r[1]>b[3])))continue;
+  BUBS.push(r);
+  return `<rect x="${bx.toFixed(1)}" y="${(y+dy-12).toFixed(1)}" width="${w.toFixed(1)}" height="19" fill="transparent"/><text x="${(bx+3).toFixed(1)}" y="${(y+dy+3).toFixed(1)}" font-size="${force?14:13}" font-weight="700" fill="var(--mapink)" stroke="var(--land)" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke" class="lab">${esc(txt)}</text>`;
+ }
+ return '';
 }
 let rafPending=false;
 function renderScopeSoon(){if(!rafPending){rafPending=true;requestAnimationFrame(()=>{rafPending=false;renderScope()})}}
@@ -862,8 +893,9 @@ function renderScope(){
    items.push({p,k,x,y,out,dx:x-VW/2,dy:y-VH/2});
   }
   items.sort((a,b)=>(b.k==='oth')-(a.k==='oth'));
-  for(const {p,k,x,y,out} of items)if(k==='arr'&&!out&&!p.ground)h+=`<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${ax.toFixed(1)}" y2="${ay.toFixed(1)}" stroke="var(--arr)" stroke-width="1.6" stroke-dasharray="3 4" stroke-linecap="round" opacity=".85"/>`;
+  for(const {p,k,x,y,out} of items)if(k==='arr'&&!out&&!p.ground&&st.sel===p.hex)h+=`<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${ax.toFixed(1)}" y2="${ay.toFixed(1)}" stroke="var(--arr)" stroke-width="1.6" stroke-dasharray="3 4" stroke-linecap="round" opacity=".85"/>`;
   const labels=[];BUBS=[[ax-19,ay-19,ax+19,ay+19]]; // Flughafen-Symbol freihalten
+  for(const {x,y} of items)BUBS.push([x-11,y-11,x+11,y+11]);           // Flieger selbst nicht überdecken
   for(const {p,k,x,y,out,dx,dy} of items){
    const sel=st.sel===p.hex,c=COL[k],rot=out?Math.atan2(dx,-dy)/R:(p.trk||0);
    h+=`<g class="pt" data-hex="${esc(p.hex)}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" style="cursor:pointer"${p.ghost?' opacity=".45"':''}><circle r="18" fill="transparent"/>`;
@@ -873,13 +905,13 @@ function renderScope(){
    h+=`</g>`;
    if(k!=='oth'||sel){
     const l1=(p.fl?p.fl.flights[0]:(p.cs||p.reg||p.hex))+(p.guess?' ?':'');
-    const l2=p.ghost?`kein Signal seit ${hm(p.lastSeen||p.lostAt)}`:`${nf(p.d)} km${k==='arr'&&!p.ground&&etaNow(p)!=null?' · ~'+Math.max(0,Math.round(etaNow(p)))+' min':''}`;
     const anc=x>VW*.6?'end':'start';
-    // Sprechblase ist genauso anklickbar wie der Flieger
-    labels.push(`<g class="pt" data-hex="${esc(p.hex)}" style="cursor:pointer">${bubble(x+(anc==='end'?-20:20),y,anc,l1,l2,c,k==='arr'?'AN':k==='dep'?'AB':'')}</g>`);
+    labels.push({sel,p,s:()=>`<g class="pt" data-hex="${esc(p.hex)}" style="cursor:pointer"${p.ghost?' opacity=".55"':''}>${label(x+(anc==='end'?-16:16),y,anc,l1,sel)}</g>`});
    }
   }
-  h+=labels.join('');
+  // ausgewählter Flieger zuerst, damit seine Beschriftung sicher Platz bekommt
+  labels.sort((a,b)=>b.sel-a.sel);
+  h+=labels.map(l=>l.s()).join('');
  }
  h+=`<g transform="translate(${ax.toFixed(1)} ${ay.toFixed(1)})"><circle r="15" fill="var(--mapink)" stroke="var(--panel)" stroke-width="2.5"/><text y="4.5" font-size="12" text-anchor="middle" fill="var(--panel)" font-weight="700">${esc(apt.iata)}</text></g>`;
  svg.innerHTML=h;
@@ -919,10 +951,10 @@ function zoomAt(f,sx,sy){
  window.addEventListener('resize',renderScopeSoon);
 }
 function renderRadarSide(){
- const arr=planes.filter(p=>kindOf(p)==='arr'&&!p.ghost).sort((a,b)=>(a.ground-b.ground)||((etaNow(a)??999)-(etaNow(b)??999)));
+ const arr=planes.filter(p=>kindOf(p)==='arr'&&!p.ghost).sort((a,b)=>(a.ground-b.ground)||((arrEta(a)??etaNow(a)??999)-(arrEta(b)??etaNow(b)??999)));
  const dep=planes.filter(p=>kindOf(p)==='dep'&&!p.ghost).sort((a,b)=>a.d-b.d);
- const li=(p,k)=>{const lab=p.fl?p.fl.flights[0]:(p.cs||p.hex),pl=p.fl?p.fl.place:(p.r?p.r.names[k==='arr'?Math.max(0,p.r.codes.indexOf(apt.icao)-1):Math.min(p.r.codes.length-1,p.r.codes.indexOf(apt.icao)+1)]:'');
-  return `<button class="rl ${k}${st.sel===p.hex?' sel':''}" ${p.fl?`data-fid="${esc(fid(p.fl))}"`:`data-hex="${esc(p.hex)}"`}><div style="min-width:0">${tkH(`<b>${esc(lab)}</b> <span>${esc(pl||'')}${p.fl?'':' · Radar'}</span>`)}</div><div class="r">${nf(p.d)} km${k==='arr'&&!p.ground&&etaNow(p)!=null?' · ~'+Math.max(0,Math.round(etaNow(p)))+' min':''}</div></button>`};
+ const li=(p,k)=>{const lab=(p.fl?p.fl.flights[0]:(p.cs||p.hex))+(p.guess?' ?':''),pl=p.fl?p.fl.place:(p.r?p.r.names[k==='arr'?Math.max(0,p.r.codes.indexOf(apt.icao)-1):Math.min(p.r.codes.length-1,p.r.codes.indexOf(apt.icao)+1)]:'');
+  return `<button class="rl ${k}${st.sel===p.hex?' sel':''}" ${p.fl?`data-fid="${esc(fid(p.fl))}"`:`data-hex="${esc(p.hex)}"`}><div style="min-width:0">${tkH(`<b>${esc(lab)}</b> <span>${esc(pl||'')}${p.fl?'':' · Radar'}</span>`)}</div><div class="r">${nf(p.d)} km${k==='arr'&&arrEta(p)!=null?' · ~'+Math.max(0,Math.round(arrEta(p)))+' min':''}</div></button>`};
  $('#rlist').innerHTML=`<h4>Im Anflug auf ${esc(apt.iata)}</h4>${arr.length?arr.map(p=>li(p,'arr')).join(''):'<p class="empty">Gerade keine.</p>'}<h4>Abflüge von ${esc(apt.iata)} in der Luft</h4>${dep.length?dep.map(p=>li(p,'dep')).join(''):'<p class="empty">Gerade keine.</p>'}`;
  const p=st.sel&&planes.find(x=>x.hex===st.sel),box=$('#rinfo');
  if(!p){
@@ -936,10 +968,10 @@ function renderRadarSide(){
  const route=p.r?p.r.names.map((n,i)=>`${esc(n)} (${esc(p.r.iata[i])})`).join(' → '):(f?routeText(p):p.c.est?'Route unbekannt – Kurs/Sinkflug deutet auf INN':'Route unbekannt');
  box.className='on';
  box.innerHTML=`<h3><span>${esc(f?f.flights[0]:p.cs||p.hex)}</span><button id="rclose" aria-label="Schließen">×</button></h3><div style="font-weight:600;margin-bottom:4px">${route}</div>${p.ghost?`<p style="margin:0 0 6px;color:var(--warn);font-weight:600">Seit ${hm(p.lastSeen||p.lostAt)} nicht mehr empfangen – vermutlich gelandet, oder das Signal ist im Tal abgerissen. Angezeigt wird die letzte bekannte Position.</p>`:''}<dl>
-  ${f?`<dt>Tafel</dt><dd>${esc(f.time)} · ${esc(shownInfo(f).t)}${p.guess?' · <b>Zuordnung vermutet</b> (Airline + Zeit passen, Route unbekannt)':''}</dd>`:''}
+  ${f?`<dt>Tafel</dt><dd>${esc(f.time)} · ${esc(shownInfo(f).t)}${p.guess?' · <b>Zuordnung vermutet</b> (nur Airline + Zeit)':''}</dd>`:''}
   <dt>Rufzeichen</dt><dd>${esc(p.cs||'—')} · ${esc(p.type||'')} ${esc(p.reg||'')}</dd>
   <dt>Höhe</dt><dd>${p.ground?'am Boden':p.alt!=null?`${nf(p.alt)} ft (${nf(p.alt*0.3048)} m)`:'—'}${p.vr?` · ${p.vr>0?'+':''}${nf(p.vr)} ft/min`:''}</dd>
-  <dt>Distanz</dt><dd>${nf(p.d)} km${k==='arr'&&!p.ground&&etaNow(p)!=null?` · Landung ~${Math.max(0,Math.round(etaNow(p)))} min`:''}${p.gs?` · ${nf(p.gs*1.852)} km/h`:''}</dd>
+  <dt>Distanz</dt><dd>${nf(p.d)} km${k==='arr'&&arrEta(p)!=null?` · Landung ~${Math.max(0,Math.round(arrEta(p)))} min`:''}${p.gs?` · ${nf(p.gs*1.852)} km/h`:''}</dd>
   <dt>Stand</dt><dd>${hm(data.generated)} (vor ${Math.round(ageMin())} min)</dd>
  </dl><a href="https://adsb.lol/?icao=${encodeURIComponent(p.hex)}" target="_blank" rel="noopener">Live auf adsb.lol verfolgen</a>`;
 }
@@ -1028,6 +1060,7 @@ $('#range').addEventListener('click',e=>{const b=e.target.closest('button');if(!
 $('#others').checked=st.others;
 $('#others').addEventListener('change',e=>{st.others=e.target.checked;store.set('others',st.others);renderScope()});
 $('#togglePast').addEventListener('click',()=>{st.showPast=!st.showPast;renderCheckin()});
+document.addEventListener('click',e=>{if(e.target.closest('#ciPastRow')){st.showPast=!st.showPast;renderCheckin()}});
 document.addEventListener('click',e=>{const m=e.target.closest('[data-more]');if(!m)return;moreOpen[m.dataset.more]=!moreOpen[m.dataset.more];render()});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-past]');if(!b)return;pastOpen[b.dataset.past]=!pastOpen[b.dataset.past];renderBoard(b.dataset.past)});
 $('#colBtn').addEventListener('click',()=>{const p=$('#colPanel');p.hidden=!p.hidden;if(!p.hidden)renderColPanel()});
@@ -1067,7 +1100,7 @@ function ensureOnMap(p){
 }
 document.addEventListener('click',e=>{
  if(e.target.closest('#rclose')){st.sel=null;st.selF=null;render();return}
- if(e.target.closest('#settings,#scopeBox,button[data-past],[data-more],#togglePast,#colBtn,#colPanel'))return;
+ if(e.target.closest('#settings,#scopeBox,button[data-past],[data-more],#togglePast,#ciPastRow,#colBtn,#colPanel'))return;
  if(e.target.closest('#toMap')){st.tab='radar';store.set('tab',st.tab);render();if(!VW_init){VW_init=true;setRange(st.range||100)}const p=planes.find(x=>x.hex===st.sel);if(p){renderScope();ensureOnMap(p)}render();return}
  const fl=e.target.closest('[data-fid]');if(fl){selectFlight(fl.dataset.fid);return}
  const t=e.target.closest('[data-hex]');if(t)selectHex(t.dataset.hex);
