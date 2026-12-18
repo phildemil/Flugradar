@@ -314,7 +314,10 @@ function classify(p){
  }
  return{k:null};
 }
+let lastSel=null; // letzter bekannter Stand des ausgewählten Fliegers
 function prepare(){
+ const prevSel=st.sel?planes.find(x=>x.hex===st.sel&&!x.ghost):null;
+ if(prevSel)lastSel=prevSel;
  planes=(data.aircraft||[]).map(x=>{
   const d=dist(x.lat,x.lon,apt.lat,apt.lon);
   const bd=x.trk!=null?adiff(x.trk,bearing(x.lat,x.lon,apt.lat,apt.lon)):null;
@@ -324,6 +327,13 @@ function prepare(){
   return p;
  });
  matchBoard();
+ // Ausgewählter Flieger ist in den neuen Daten nicht mehr dabei (gelandet, Empfang im Tal abgerissen …):
+ // mit letzter Position stehen lassen statt kommentarlos verschwinden – höchstens 15 Minuten
+ if(st.sel&&!planes.some(x=>x.hex===st.sel)&&lastSel&&lastSel.hex===st.sel){
+  const lost=lastSel.lostAt||data.generated;
+  if(data.generated-lost<=15*60)planes.push({...lastSel,ghost:true,lostAt:lost,lastSeen:lastSel.lastSeen||lastSel.genAt});
+ }
+ for(const p of planes)if(!p.ghost)p.genAt=data.generated;
 }
 
 const fold=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
@@ -612,13 +622,19 @@ function radarRow(p){
   <div class="eta"><b>${esc(liveText(p,k))}</b></div>
  </button>`;
 }
+const pastOpen={arr:false,dep:false};
 function renderBoard(kind){
  const el=$(kind==='arr'?'#arrList':'#depList');
  if(!data){el.innerHTML=`<p class="empty">${esc(loadErr||'Lade Daten …')}</p>`;return}
- const fl=(data.board&&data.board[kind==='arr'?'arrivals':'departures'])||[];
+ const all=(data.board&&data.board[kind==='arr'?'arrivals':'departures'])||[],now=Date.now();
+ // vergangen = laut Flughafen erledigt, länger als 15 min her, und nicht mehr in der Luft
+ const t=f=>{const m=/(\d{1,2}:\d{2})/.exec(f.info||'');return tOf(m?m[1]:f.time)};
+ const isPast=f=>f.past&&now-t(f)>GRACE&&!(f.p&&!f.p.ground);
+ const past=all.filter(isPast),fl=all.filter(f=>!isPast(f));
  const extra=planes.filter(p=>p.c.k===kind&&!p.fl).sort((a,b)=>kind==='arr'?(etaNow(a)??999)-(etaNow(b)??999):a.d-b.d);
- let h=`<h2><span>${kind==='arr'?'Ankünfte':'Abflüge'} heute laut Flughafen</span></h2>`;
- h+=fl.length?fl.map(flightRow).join(''):'<p class="empty">Keine Flüge auf der Tafel.</p>';
+ let h=`<h2><span>${kind==='arr'?'Ankünfte':'Abflüge'} heute laut Flughafen</span>${past.length?`<button data-past="${kind}">${pastOpen[kind]?'vergangene ausblenden':`${past.length} vergangene anzeigen`}</button>`:''}</h2>`;
+ if(pastOpen[kind])h+=past.map(flightRow).join('');
+ h+=fl.length?fl.map(flightRow).join(''):`<p class="empty">Heute keine weiteren ${kind==='arr'?'Ankünfte':'Abflüge'} mehr.</p>`;
  if(extra.length)h+=`<h2><span>Weitere im Radar (nicht auf der Tafel)</span></h2>`+extra.map(radarRow).join('');
  el.innerHTML=h;
 }
@@ -634,7 +650,7 @@ function km(lat,lon){const d=dist(apt.lat,apt.lon,lat,lon),b=bearing(apt.lat,apt
 function buildKm(){
  if(!GEO)return;
  const conv=lines=>lines.map(ln=>{const a=new Float32Array(ln.length*2);let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;ln.forEach((p,i)=>{const [x,y]=km(p[1],p[0]);a[2*i]=x;a[2*i+1]=y;x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y)});return{a,bb:[x0,y0,x1,y1]}});
- KM={sea:conv(GEO.sea||[]),lakes:conv(GEO.lakes||[]),rivers:conv(GEO.rivers||[]),borders:conv(GEO.borders||[]),cities:(GEO.cities||[]).map(c=>{const [x,y]=km(c[2],c[1]);return{n:c[0],x,y,pop:c[3]}}),apt:apt.icao};
+ KM={land:conv(GEO.land||[]),coast:conv(GEO.coast||[]),lakes:conv(GEO.lakes||[]),rivers:conv(GEO.rivers||[]),borders:conv(GEO.borders||[]),cities:(GEO.cities||[]).map(c=>{const [x,y]=km(c[2],c[1]);return{n:c[0],x,y,pop:c[3]}}),apt:apt.icao};
 }
 const px=x=>(x-view.cx)/view.u+VW/2, py=y=>(y-view.cy)/view.u+VH/2;
 function geoPath(list,close){
@@ -648,7 +664,7 @@ function geoPath(list,close){
  return d;
 }
 // Nicht über den Kartenbereich hinaus (Daten reichen ~500 km um den Flughafen)
-const MAPLIM=480;
+const MAPLIM=2700; // ganz Europa (Kartendaten reichen etwa so weit)
 function clampView(){
  view.u=Math.min(view.u,MAPLIM/(Math.max(VW,VH)/2));
  const hx=VW/2*view.u,hy=VH/2*view.u;
@@ -675,16 +691,17 @@ function renderScope(){
  if(GEO&&(!KM||KM.apt!==apt.icao))buildKm();
  clampView();
  svg.setAttribute('viewBox',`0 0 ${VW} ${VH}`);
- let h=`<rect width="${VW}" height="${VH}" fill="var(--land)"/>`;
+ let h=`<rect width="${VW}" height="${VH}" fill="${KM?'var(--sea)':'var(--land)'}"/>`;
  if(KM){
-  h+=`<path d="${geoPath(KM.sea,true)}" fill="var(--sea)" fill-rule="evenodd" stroke="var(--mapink)" stroke-width="1.6" stroke-linejoin="round"/>`;
+  h+=`<path d="${geoPath(KM.land,true)}" fill="var(--land)" fill-rule="evenodd"/>`;
+  h+=`<path d="${geoPath(KM.coast,false)}" fill="none" stroke="var(--mapink)" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>`;
   h+=`<path d="${geoPath(KM.lakes,true)}" fill="var(--sea)" fill-rule="evenodd" stroke="var(--mapink)" stroke-width="1.1" stroke-linejoin="round"/>`;
   h+=`<path d="${geoPath(KM.rivers,false)}" fill="none" stroke="var(--river)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
   h+=`<path d="${geoPath(KM.borders,false)}" fill="none" stroke="var(--mapink)" stroke-width="1.3" stroke-dasharray="6 4" stroke-linecap="round" opacity=".6"/>`;
  }
  // Distanzringe um den Flughafen
  const ax=px(0),ay=py(0);
- for(const r of [25,50,100,200,400]){
+ for(const r of [25,50,100,200,400,800,1600]){
   const rp=r/view.u;if(rp<30||rp>Math.hypot(VW,VH))continue;
   h+=`<circle cx="${ax.toFixed(1)}" cy="${ay.toFixed(1)}" r="${rp.toFixed(1)}" fill="none" stroke="var(--mapink)" stroke-width="1.1" stroke-dasharray="3 5" opacity=".5"/>`;
   const ly=ay-rp;if(ly>12&&ly<VH-12&&ax>20&&ax<VW-20){const t=`${r} km`,w=t.length*6.4+10;h+=`<rect x="${(ax-w/2).toFixed(1)}" y="${(ly-9).toFixed(1)}" width="${w.toFixed(1)}" height="18" rx="9" fill="var(--panel)" stroke="var(--mapink)" stroke-width="1"/><text x="${ax.toFixed(1)}" y="${(ly+4.5).toFixed(1)}" font-size="12.5" text-anchor="middle" class="mapt" fill="var(--mapink)">${t}</text>`}
@@ -693,7 +710,7 @@ function renderScope(){
  if(KM){
   const placed=[[ax-20,ay-20,ax+20,ay+20]];let n=0;
   for(const c of KM.cities){
-   if(n>=28)break;
+   if(n>=30)break;
    const x=px(c.x),y=py(c.y);if(x<6||y<14||x>VW-60||y>VH-6)continue;
    if(Math.hypot(c.x,c.y)<4)continue;
    const w=c.n.length*7.4+10,bx=[x-4,y-18,x+w,y+6];
@@ -703,7 +720,7 @@ function renderScope(){
   }
  }
  // Maßstab + Nordpfeil
- const nice=[1,2,5,10,20,25,50,100,200,500],want=view.u*90,sb=nice.find(v=>v>=want)||500,sl=sb/view.u;
+ const nice=[1,2,5,10,20,25,50,100,200,500,1000,2000],want=view.u*90,sb=nice.find(v=>v>=want)||2000,sl=sb/view.u;
  h+=`<g transform="translate(12 ${VH-16})"><rect x="-4" y="-18" width="${(sl+50).toFixed(0)}" height="26" rx="6" fill="var(--panel)" opacity=".85"/><path d="M0 0H${sl.toFixed(1)}" stroke="var(--mapink)" stroke-width="3" stroke-linecap="round"/><path d="M0 -5V3M${sl.toFixed(1)} -5V3" stroke="var(--mapink)" stroke-width="2"/><text x="${(sl+6).toFixed(1)}" y="4" font-size="13" class="mapt" fill="var(--mapink)">${sb} km</text></g>`;
  h+=`<g transform="translate(24 26)"><circle r="15" fill="var(--panel)" stroke="var(--mapink)" stroke-width="1.6"/><path d="M0 -10L4.5 3L0 .5L-4.5 3Z" fill="var(--arr)" stroke="var(--mapink)" stroke-width="1"/><text y="11" font-size="8.5" text-anchor="middle" font-weight="700" fill="var(--mapink)">N</text></g>`;
  if(data){
@@ -723,14 +740,14 @@ function renderScope(){
   const labels=[];BUBS=[[ax-19,ay-19,ax+19,ay+19]]; // Flughafen-Symbol freihalten
   for(const {p,k,x,y,out,dx,dy} of items){
    const sel=st.sel===p.hex,c=COL[k],rot=out?Math.atan2(dx,-dy)/R:(p.trk||0);
-   h+=`<g class="pt" data-hex="${esc(p.hex)}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" style="cursor:pointer"><circle r="18" fill="transparent"/>`;
+   h+=`<g class="pt" data-hex="${esc(p.hex)}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" style="cursor:pointer"${p.ghost?' opacity=".45"':''}><circle r="18" fill="transparent"/>`;
    if(sel)h+=`<circle r="17" fill="none" stroke="var(--mapink)" stroke-width="2" stroke-dasharray="5 3"/>`;
    h+=out?`<path d="M0 -9L7.5 6L-7.5 6Z" fill="${c}" stroke="var(--mapink)" stroke-width="1.4" stroke-linejoin="round" transform="rotate(${rot.toFixed(0)})"/>`
          :`<path d="${PLANE}" fill="${c}" stroke="var(--mapink)" stroke-width=".7" stroke-linejoin="round" transform="rotate(${rot.toFixed(0)}) scale(${k==='oth'?1.3:2.2})"/>`;
    h+=`</g>`;
    if(k!=='oth'||sel){
     const l1=(p.fl?p.fl.flights[0]:(p.cs||p.reg||p.hex))+(p.guess?' ?':'');
-    const l2=`${nf(p.d)} km${k==='arr'&&!p.ground&&etaNow(p)!=null?' · ~'+Math.max(0,Math.round(etaNow(p)))+' min':''}`;
+    const l2=p.ghost?`kein Signal seit ${hm(p.lastSeen||p.lostAt)}`:`${nf(p.d)} km${k==='arr'&&!p.ground&&etaNow(p)!=null?' · ~'+Math.max(0,Math.round(etaNow(p)))+' min':''}`;
     const anc=x>VW*.6?'end':'start';
     labels.push(bubble(x+(anc==='end'?-20:20),y,anc,l1,l2,c,k==='arr'?'AN':k==='dep'?'AB':''));
    }
@@ -743,7 +760,7 @@ function renderScope(){
 }
 // Zoomen und Verschieben (Maus, Mausrad, Touch mit zwei Fingern)
 function zoomAt(f,sx,sy){
- const nu=Math.min(8,Math.max(.03,view.u*f));
+ const nu=Math.min(20,Math.max(.03,view.u*f));
  const kx=view.cx+(sx-VW/2)*view.u,ky=view.cy+(sy-VH/2)*view.u;
  view.u=nu;view.cx=kx-(sx-VW/2)*nu;view.cy=ky-(sy-VH/2)*nu;
  st.range=0;renderScopeSoon();
@@ -775,8 +792,8 @@ function zoomAt(f,sx,sy){
  window.addEventListener('resize',renderScopeSoon);
 }
 function renderRadarSide(){
- const arr=planes.filter(p=>kindOf(p)==='arr').sort((a,b)=>(a.ground-b.ground)||((etaNow(a)??999)-(etaNow(b)??999)));
- const dep=planes.filter(p=>kindOf(p)==='dep').sort((a,b)=>a.d-b.d);
+ const arr=planes.filter(p=>kindOf(p)==='arr'&&!p.ghost).sort((a,b)=>(a.ground-b.ground)||((etaNow(a)??999)-(etaNow(b)??999)));
+ const dep=planes.filter(p=>kindOf(p)==='dep'&&!p.ghost).sort((a,b)=>a.d-b.d);
  const li=(p,k)=>{const lab=p.fl?p.fl.flights[0]:(p.cs||p.hex),pl=p.fl?p.fl.place:(p.r?p.r.names[k==='arr'?Math.max(0,p.r.codes.indexOf(apt.icao)-1):Math.min(p.r.codes.length-1,p.r.codes.indexOf(apt.icao)+1)]:'');
   return `<button class="rl ${k}" data-hex="${esc(p.hex)}"><div><b>${esc(lab)}</b> <span>${esc(pl||'')}${p.fl?'':' · Radar'}</span></div><div class="r">${nf(p.d)} km${k==='arr'&&!p.ground&&etaNow(p)!=null?' · ~'+Math.max(0,Math.round(etaNow(p)))+' min':''}</div></button>`};
  $('#rlist').innerHTML=`<h4>Im Anflug auf ${esc(apt.iata)}</h4>${arr.length?arr.map(p=>li(p,'arr')).join(''):'<p class="empty">Gerade keine.</p>'}<h4>Abflüge von ${esc(apt.iata)} in der Luft</h4>${dep.length?dep.map(p=>li(p,'dep')).join(''):'<p class="empty">Gerade keine.</p>'}`;
@@ -785,7 +802,7 @@ function renderRadarSide(){
  const f=p.fl,k=kindOf(p);
  const route=p.r?p.r.names.map((n,i)=>`${esc(n)} (${esc(p.r.iata[i])})`).join(' → '):(f?routeText(p):p.c.est?'Route unbekannt – Kurs/Sinkflug deutet auf INN':'Route unbekannt');
  box.className='on';
- box.innerHTML=`<h3><span>${esc(f?f.flights[0]:p.cs||p.hex)}</span><button id="rclose" aria-label="Schließen">×</button></h3><div style="font-weight:600;margin-bottom:4px">${route}</div><dl>
+ box.innerHTML=`<h3><span>${esc(f?f.flights[0]:p.cs||p.hex)}</span><button id="rclose" aria-label="Schließen">×</button></h3><div style="font-weight:600;margin-bottom:4px">${route}</div>${p.ghost?`<p style="margin:0 0 6px;color:var(--warn);font-weight:600">Seit ${hm(p.lastSeen||p.lostAt)} nicht mehr empfangen – vermutlich gelandet, oder das Signal ist im Tal abgerissen. Angezeigt wird die letzte bekannte Position.</p>`:''}<dl>
   ${f?`<dt>Tafel</dt><dd>${esc(f.time)} · ${esc(shownInfo(f).t)}${p.guess?' · <b>Zuordnung vermutet</b> (Airline + Zeit passen, Route unbekannt)':''}</dd>`:''}
   <dt>Rufzeichen</dt><dd>${esc(p.cs||'—')} · ${esc(p.type||'')} ${esc(p.reg||'')}</dd>
   <dt>Höhe</dt><dd>${p.ground?'am Boden':p.alt!=null?`${nf(p.alt)} ft (${nf(p.alt*0.3048)} m)`:'—'}${p.vr?` · ${p.vr>0?'+':''}${nf(p.vr)} ft/min`:''}</dd>
@@ -877,6 +894,7 @@ $('#range').addEventListener('click',e=>{const b=e.target.closest('button');if(!
 $('#others').checked=st.others;
 $('#others').addEventListener('change',e=>{st.others=e.target.checked;store.set('others',st.others);renderScope()});
 $('#togglePast').addEventListener('click',()=>{st.showPast=!st.showPast;renderCheckin()});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-past]');if(!b)return;pastOpen[b.dataset.past]=!pastOpen[b.dataset.past];renderBoard(b.dataset.past)});
 $('#colBtn').addEventListener('click',()=>{const p=$('#colPanel');p.hidden=!p.hidden;if(!p.hidden)renderColPanel()});
 $('#colPanel').addEventListener('click',e=>{
  const mv=e.target.closest('[data-colmv]');
