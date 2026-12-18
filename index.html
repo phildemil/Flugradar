@@ -515,11 +515,11 @@ function matchBoard(){
     if(diff>(p.d<200?100:60))return false;
    }
    // Sagt die Tafel (noch) nicht „gestartet“, kann der Flieger nur so lange in der Luft sein, wie die Tafel alt ist,
-   // plus 10 min Spielraum (der Flughafen trägt „gestartet“ oft verspätet ein). Ein Flieger auf FL360, 200 km weg,
+   // plus 5 min Spielraum (der Flughafen trägt „gestartet“ oft verspätet ein). Ein Flieger auf FL360, 200 km weg,
    // passt also nicht zu „zum Gate bitte“ – einer kurz nach dem Start schon.
    if(k==='dep'&&!/gestartet|abgeflogen/i.test(f.info||'')&&b.fetched){
     const need=Math.max((p.alt||0)/4000,p.d/12),boardAge=Math.max(0,(nowMs-b.fetched*1000)/60000);
-    if(need>boardAge+10)return false;
+    if(need>boardAge+5)return false;
    }
    const m=/(gestartet|gelandet|erwartet)\s*(\d{1,2}:\d{2})/i.exec(f.info||'');if(!m)return true;
    const T=tOf(m[2]),done=!/erwartet/i.test(m[1]),slack=(done?5:15)*60000;
@@ -613,6 +613,10 @@ const etaMin=p=>p.gs>60?p.d/(p.gs*1.852)*60+Math.min(12,p.d/12+Math.min(4,p.d/4)
 const TIME_RE=/(erwartet|verspätet|gestartet|gelandet|abgeflogen|neue zeit|voraussichtlich)\s*(\d{1,2}:\d{2})/i;
 const fTime=f=>{const m=TIME_RE.exec(f.info||'');if(m)return tOf(m[2]);
  const b=/einsteigen\s*(\d{1,2}:\d{2})/i.exec(f.info||'');if(b)return tOf(b[1])+25*60000;
+ // Abflug noch am Gate („Gate geschlossen“, „einsteigen“ …), Planzeit aber schon vorbei: er ist verspätet und
+ // startet frühestens jetzt – also ab dem Zeitpunkt, zu dem die Tafel das zuletzt gesagt hat.
+ const bf=data&&data.board&&data.board.fetched?data.board.fetched*1000:0;
+ if(f.kind==='dep'&&bf&&/gate|einsteigen|boarding|check-in/i.test(f.info||'')&&tOf(f.time)<bf)return bf;
  return tOf(f.time)};
 const ageMin=()=>data?Math.max(0,(Date.now()/1000-data.generated)/60):0;
 const etaNow=p=>{const e=etaMin(p);return e==null?null:e-ageMin()}; // ab jetzt (nur Sortierung)
