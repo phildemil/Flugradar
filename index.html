@@ -61,6 +61,9 @@ header{padding:calc(env(safe-area-inset-top) + 8px) max(14px,env(safe-area-inset
 .hright{margin-left:auto;display:flex;align-items:center;gap:12px}
 #status{font-size:13px;color:var(--mute);display:flex;align-items:center;gap:6px;white-space:nowrap}
 #status i{width:8px;height:8px;border-radius:50%;background:var(--open);flex:none}
+#status{cursor:pointer}
+#srcInfo{display:none;position:fixed;right:12px;top:56px;z-index:50;max-width:min(380px,calc(100vw - 24px));background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:13px;line-height:1.45;box-shadow:0 6px 24px rgba(0,0,0,.18)}
+#srcInfo.on{display:block}#srcInfo b{display:block;margin-bottom:4px}#srcInfo div{margin-top:4px;display:grid;grid-template-columns:76px 1fr;column-gap:8px}#srcInfo span{color:var(--mute)}#srcInfo em{font-style:normal}
 #status.warn{color:var(--warn)}#status.warn i{background:var(--warn)}#status.err{color:var(--arr)}#status.err i{background:var(--arr)}
 .btn{border:1px solid var(--line);background:var(--panel);border-radius:9px;height:38px;padding:0 12px;font-weight:600;cursor:pointer}
 @media(max-width:900px){.tabs .tradar{display:block}.hright{width:100%;margin:0;justify-content:space-between;order:3}.tabs{order:2;flex:1 1 100%}.tabs button{flex:1;padding:0 6px}}
@@ -74,7 +77,8 @@ header{padding:calc(env(safe-area-inset-top) + 8px) max(14px,env(safe-area-inset
     <button role="tab" data-t="radar" class="tradar" aria-selected="false">Radar</button>
   </div>
   <div class="hright">
-    <div id="status"><i></i><span>Lade Daten …</span></div>
+    <div id="status" role="button" tabindex="0" aria-label="Woher die Daten kommen"><i></i><span>Lade Daten …</span></div>
+    
     <button class="btn" id="openSettings">Check-in-Zeiten</button>
   </div>
 </header>
@@ -235,6 +239,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
   .credits{padding:6px max(16px,env(safe-area-inset-left)) calc(env(safe-area-inset-bottom) + 16px);font-size:12px;line-height:1.5;color:var(--mute)}
   .credits a{color:inherit}
   </style>
+  <div id="srcInfo" role="status"></div>
   <footer class="credits">
     Quellen: Flugtafel <a href="https://www.innsbruck-airport.com/" target="_blank" rel="noopener">Flughafen Innsbruck</a> ·
     Flugzeugpositionen <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a>, Daten unter <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL 1.0</a>, ersatzweise <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a> ·
@@ -343,7 +348,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='1.11 · 18.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='1.12 · 18.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -1345,14 +1350,29 @@ function renderRadarSide(){
 }
 
 // ---------- Status, Render ----------
+document.addEventListener('click',e=>{const bx=document.getElementById('srcInfo');if(!bx)return;if(e.target.closest('#status')){bx.classList.toggle('on');srcInfo()}else if(!e.target.closest('#srcInfo'))bx.classList.remove('on')});
+const srcName=()=>!data||!data.source?'–':/direkt/.test(data.source)?'direkt':/live/.test(data.source)?'Worker':'GitHub';
+function srcInfo(){
+ const bx=document.getElementById('srcInfo');if(!bx||!data)return;
+ const age=m=>m==null?'':m<1?' · gerade eben':' · vor '+Math.round(m)+' min',pa=(Date.now()/1000-data.generated)/60;
+ const tb=data.board&&data.board.fetched?(Date.now()/1000-data.board.fetched)/60:null;
+ const live=LIVE.ok&&Date.now()-LIVE.at<60000;
+ const pos={Worker:'Cloudflare-Worker holt sie von adsb.lol',direkt:'dein Gerät holt sie selbst von adsb.lol (der Worker war gesperrt)',GitHub:'nur der Stand von GitHub (alle paar Minuten), kein Live'}[srcName()]||'keine';
+ bx.innerHTML=`<b>Woher die Daten kommen</b>
+<div><span>Positionen</span><em>${esc(pos)}${esc(age(pa))}</em></div>
+<div><span>Flugtafel</span><em>${data.board?'Worker holt sie vom Flughafen Innsbruck'+esc(age(tb)):'fehlt'}</em></div>
+<div><span>OpenSky</span><em>${data.os&&data.os.length?data.os.length+' Flüge (Herkunft/Ziel) vom Home-Assistant-Skript über GitHub':'keine Liste – Zuordnung ohne Herkunft/Ziel'}</em></div>
+<div><span>Zustand</span><em>${live?'live':'nicht live'+(LIVE.ok===false?' ('+esc(LIVE.err||'')+')':'')}</em></div>`;
+}
 function updateStatus(){
  const s=$('#status'),t=s.querySelector('span');
  if(!data){s.className=loadErr?'err':'';t.textContent=loadErr?'Daten nicht erreichbar':'Lade Daten …';return}
  const age=Math.max(0,Math.round((Date.now()/1000-data.generated)/60));
  const tb=data.board&&data.board.fetched?Math.max(0,Math.round((Date.now()/1000-data.board.fetched)/60)):null;
  s.className=age>20||!data.source||loadErr||(tb!=null&&tb>30)?'warn':'';
- t.textContent=(LIVE.ok&&Date.now()-LIVE.at<60000?`Live · ${hm(data.generated)}`:`Stand ${hm(data.generated)} · vor ${age} min`+(LIVE.ok===false?` · live: ${LIVE.err}`:''))+(!data.source?' · keine Positionsdaten':` · ${/direkt/.test(data.source)?'direkt':/live/.test(data.source)?'Worker':'GitHub'}`)+(!data.board?' · Flugtafel fehlt':'')+` · OpenSky ${data.os&&data.os.length?'✓':'–'}`;
+ t.textContent=(LIVE.ok&&Date.now()-LIVE.at<60000?`Live · ${hm(data.generated)}`:`Stand ${hm(data.generated)} · vor ${age} min`+(LIVE.ok===false?` · live: ${LIVE.err}`:''))+(!data.source?' · keine Positionsdaten':` · Pos: ${srcName()}`)+(!data.board?' · Flugtafel fehlt':'')+` · OpenSky ${data.os&&data.os.length?'✓':'–'}`;
  s.title=(data.errors||[]).join('; ');
+ srcInfo();
 }
 function render(){
  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.t===st.tab)));
