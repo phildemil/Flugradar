@@ -1,0 +1,28 @@
+name: Testlauf Datenquellen
+on:
+  push:
+    paths: ['.github/workflows/snapshot.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  snap:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Quellen abrufen
+        run: |
+          mkdir out && cd out
+          UA="Mozilla/5.0 (flugradar personal)"
+          curl -sS -A "$UA" -m 30 -o airport.html -w "airport %{http_code} %{size_download}\n" https://www.innsbruck-airport.com/ >> status.txt || echo "airport FAIL" >> status.txt
+          curl -sS -A "$UA" -m 30 -o adsblol.json -w "adsblol %{http_code} %{size_download}\n" https://api.adsb.lol/v2/point/47.2602/11.3439/250 >> status.txt || echo "adsblol FAIL" >> status.txt
+          curl -sS -A "$UA" -m 30 -o airplaneslive.json -w "airplaneslive %{http_code} %{size_download}\n" https://api.airplanes.live/v2/point/47.2602/11.3439/250 >> status.txt || echo "airplaneslive FAIL" >> status.txt
+          curl -sS -A "$UA" -m 30 -o adsbfi.json -w "adsbfi %{http_code} %{size_download}\n" https://opendata.adsb.fi/api/v2/lat/47.2602/lon/11.3439/dist/250 >> status.txt || echo "adsbfi FAIL" >> status.txt
+          curl -sS -A "$UA" -m 30 -X POST -H 'Content-Type: application/json' -d '{"planes":[{"callsign":"AUA915","lat":47.3,"lng":11.4},{"callsign":"TRA6833","lat":47.3,"lng":11.4}]}' -o routeset.json -w "routeset %{http_code} %{size_download}\n" https://api.adsb.lol/api/0/routeset >> status.txt || echo "routeset FAIL" >> status.txt
+          cat status.txt
+      - name: In Branch debug speichern
+        run: |
+          cd out
+          git init -q -b debug
+          git config user.name "flugradar-bot"; git config user.email "actions@users.noreply.github.com"
+          git add -A && git commit -qm "Testlauf $(date -u +%FT%TZ)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" debug
