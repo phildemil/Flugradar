@@ -254,7 +254,6 @@ function matchBoard(){
   }
   // Dritter Versuch: gleiche Airline, und die Zeit passt (z. B. Landung in 3 min ↔ „erwartet 09:00“)
   const nowMs=data.generated*1000; // Zeitpunkt der Positionsdaten
-  const tOf=t=>{const [h,mi]=t.split(':').map(Number),d=new Date();d.setHours(h,mi,0,0);return d.getTime()};
   const fTime=f=>{const m=/(\d{1,2}:\d{2})/.exec(f.info||'');return tOf(m?m[1]:f.time)};
   const pTime=p=>{
    if(p.ground)return p.d<6?nowMs:null;
@@ -291,6 +290,18 @@ function matchBoard(){
 }
 
 // ---------- Texte ----------
+const tOf=t=>{const [h,mi]=t.split(':').map(Number),d=new Date();d.setHours(h,mi,0,0);return d.getTime()};
+// Text für den Status-Chip. Der Flughafen meldet „gelandet 09:10“ teils schon vor der Landung
+// (Uhrzeit in der Zukunft) – dann, oder wenn das Flugzeug sichtbar noch in der Luft ist, „landet ~09:10“.
+function shownInfo(f){
+ const m=/^(gelandet|gestartet)\s*(\d{1,2}:\d{2})?/i.exec(f.info||'');
+ if(!m)return{t:f.info||'geplant',c:chipClass(f)};
+ const landed=/gelandet/i.test(m[1]);
+ const future=m[2]&&tOf(m[2])>Date.now()+60000;
+ const stillAir=landed&&f.p&&!f.p.ground&&f.p.d>5;
+ if(future||stillAir)return{t:(landed?'landet':'startet')+(m[2]?' ~'+m[2]:''),c:''};
+ return{t:f.info,c:chipClass(f)};
+}
 const etaMin=p=>p.gs>60?p.d/(p.gs*1.852)*60:null;          // ab Datenstand
 const ageMin=()=>data?Math.max(0,(Date.now()/1000-data.generated)/60):0;
 const etaNow=p=>{const e=etaMin(p);return e==null?null:e-ageMin()}; // ab jetzt
@@ -351,7 +362,7 @@ function flightRow(f){
   <div class="tm">${esc(f.time)}</div>
   <div><div class="cs">${esc(f.flights[0]||'')}</div><small><span class="plc">${esc(f.place)} · </span>${esc(sub)}</small></div>
   <div class="pl3"><div class="rt">${esc(f.place)}</div><small>${live?`<span class="livedot"></span>${esc([alt,nf(p.d)+' km'].filter(Boolean).join(' · '))}`:''}</small></div>
-  <div class="eta"><span class="chip ${chipClass(f)}">${esc(f.info||'geplant')}</span>${live?`<small>${esc(lt)}</small>`:''}</div>
+  <div class="eta">${(i=>`<span class="chip ${i.c}" title="${esc(f.info)}">${esc(i.t)}</span>`)(shownInfo(f))}${live?`<small>${esc(lt)}</small>`:''}</div>
  </button>`;
 }
 function radarRow(p){
@@ -410,7 +421,7 @@ function popHtml(p){
  const k=p.c.k,f=p.fl;
  const route=p.r?p.r.names.map((n,i)=>`${esc(n)} (${esc(p.r.iata[i])})`).join(' → '):(f?routeText(p):p.c.est?'Route unbekannt – Kurs/Sinkflug deutet darauf hin':'Route unbekannt');
  return `<div class="pop"><h3>${esc(f?f.flights[0]:p.cs||p.hex)}</h3><div class="r">${route}</div><dl>
-  ${f?`<dt>Tafel</dt><dd>${esc(f.time)} · ${esc(f.info||'geplant')}</dd>`:''}
+  ${f?`<dt>Tafel</dt><dd>${esc(f.time)} · ${esc(shownInfo(f).t)}${shownInfo(f).t!==(f.info||'geplant')?` <span style="color:var(--mute)">(Flughafen: „${esc(f.info)}“)</span>`:''}</dd>`:''}
   <dt>Rufzeichen</dt><dd>${esc(p.cs||'—')}</dd>
   <dt>Typ</dt><dd>${esc(p.desc||p.type||'—')}</dd>
   <dt>Kennz.</dt><dd>${esc(p.reg||'—')}</dd>
