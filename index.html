@@ -215,7 +215,11 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;cursor:point
   <section class="view" id="v-arr"><div class="wrap"><div id="arrList"></div></div></section>
   <section class="view" id="v-dep"><div class="wrap"><div id="depList"></div></div></section>
   <style>
-  .credits{padding:6px max(16px,env(safe-area-inset-left)) calc(env(safe-area-inset-bottom) + 70px);max-width:1100px;font-size:12px;line-height:1.5;color:var(--mute)}
+  .over{display:none!important}
+  .more{display:block;width:100%;margin:2px 0 10px;border:1px dashed var(--line);background:none;color:var(--dep);font-weight:600;border-radius:10px;height:42px;cursor:pointer}
+  .moretr td{padding:6px!important;background:var(--panel)!important}.moretr .more{margin:0}
+  @media(max-width:900px){body.hassel .credits{padding-bottom:80px}}
+  .credits{padding:6px max(16px,env(safe-area-inset-left)) calc(env(safe-area-inset-bottom) + 16px);max-width:1100px;font-size:12px;line-height:1.5;color:var(--mute)}
   .credits a{color:inherit}
   </style>
   <footer class="credits">
@@ -658,6 +662,27 @@ const COL_DEFAULT=['flight','dest','open','close','status','std','airline','info
 let colCfg=store.get('cols',{order:COL_DEFAULT,hidden:[]});
 colCfg.order=[...colCfg.order.filter(k=>COLS[k]),...COL_DEFAULT.filter(k=>!colCfg.order.includes(k))];
 const visCols=()=>colCfg.order.filter(k=>!colCfg.hidden.includes(k));
+// Nur so viele Zeilen zeigen, wie ohne Scrollen auf den Bildschirm passen; der Rest ist aufklappbar
+const moreOpen={};
+function fitRows(key,rows,isTable,min=1,reserve=0){
+ document.querySelectorAll(`[data-morewrap="${key}"]`).forEach(b=>b.remove());
+ rows.forEach(r=>r.classList.remove('over'));
+ const sc=$('#content');if(!rows.length||!sc||!sc.clientHeight)return;
+ const mk=(txt,after)=>{const b=document.createElement('button');b.className='more';b.dataset.more=key;b.textContent=txt;
+  if(isTable){const tr=document.createElement('tr');tr.dataset.morewrap=key;tr.className='moretr';const td=document.createElement('td');td.colSpan=20;td.appendChild(b);tr.appendChild(td);after.after(tr)}
+  else{b.dataset.morewrap=key;after.after(b)}};
+ if(moreOpen[key]){mk('weniger anzeigen',rows[rows.length-1]);return}
+ const top=sc.getBoundingClientRect().top-sc.scrollTop,foot=document.querySelector('.credits');
+ const limit=sc.clientHeight-(foot?foot.offsetHeight:0)-76-reserve;
+ let cut=rows.findIndex(r=>r.getBoundingClientRect().bottom-top>limit);
+ if(cut<0)return;
+ const selIdx=rows.findIndex(r=>r.matches('.pick,.sel'));
+ cut=Math.max(cut,min,selIdx+1);
+ if(cut>=rows.length)return;
+ rows.slice(cut).forEach(r=>r.classList.add('over'));
+ if(cut===0){const b=document.createElement('button');b.className='more';b.dataset.more=key;b.dataset.morewrap=key;b.textContent=`${rows.length} anzeigen`;rows[0].before(b);return}
+ mk(`${rows.length-cut} weitere anzeigen`,rows[cut-1]);
+}
 function renderTable(){
  const all=deps().map(f=>({f,c:ciOf(f)})).sort((a,b)=>a.c.std-b.c.std),old=all.filter(isOld),cur=all.filter(x=>!isOld(x));
  const cols=visCols(),n=cols.length;
@@ -669,6 +694,7 @@ function renderTable(){
   (st.showPast&&old.length?`<tr class="sep"><td colspan="${n}">Abgeschlossen</td></tr>`+old.map(row).join('')+`<tr class="sep"><td colspan="${n}">Aktuell</td></tr>`:'')+
   (cur.length?cur.map(row).join(''):`<tr><td colspan="${n}" class="empty">Heute keine offene Gepäckannahme mehr.</td></tr>`)
  }</tbody></table>`;
+ fitRows('ci-table',[...document.querySelectorAll('.ctab tbody tr[data-fid]')],true);
  $('#colBtn').style.display='';
  // Zusatz-Flugnummern, die nicht hineinpassen, langsam durchlaufen lassen
  requestAnimationFrame(()=>document.querySelectorAll('.ctab .cs2').forEach(b=>{
@@ -695,6 +721,10 @@ function renderCheckin(){
  if(st.ciView==='table'){renderTable();return}
  renderGantt();
  $('#ciList').innerHTML=(st.showPast?old.map(x=>ciRow(x.f)).join(''):'')+(cur.length?cur.map(x=>ciRow(x.f)).join(''):'<p class="empty">Heute keine offene Gepäckannahme mehr.</p>');
+ // Platz unter der Zeitleiste (Legende, Überschrift, Knopf der Liste) freihalten
+ const gReserve=Math.max(0,$('#ciList').getBoundingClientRect().top-$('#gantt').getBoundingClientRect().bottom)+50;
+ fitRows('gantt',[...document.querySelectorAll('#gantt > .grow')],false,3,gReserve);
+ fitRows('ci-list',[...document.querySelectorAll('#ciList > .ci')],false,0);
 }
 
 // ---------- Ankünfte / Abflüge (Tafel + Live) ----------
@@ -732,6 +762,7 @@ function renderBoard(kind){
  h+=fl.length?fl.map(flightRow).join(''):`<p class="empty">Heute keine weiteren ${kind==='arr'?'Ankünfte':'Abflüge'} mehr.</p>`;
  if(extra.length)h+=`<h2><span>Weitere im Radar (nicht auf der Tafel)</span></h2>`+extra.map(radarRow).join('');
  el.innerHTML=h;
+ fitRows(kind,[...el.querySelectorAll(':scope > .row')]);
 }
 
 // ---------- Radar ----------
@@ -844,7 +875,8 @@ function renderScope(){
     const l1=(p.fl?p.fl.flights[0]:(p.cs||p.reg||p.hex))+(p.guess?' ?':'');
     const l2=p.ghost?`kein Signal seit ${hm(p.lastSeen||p.lostAt)}`:`${nf(p.d)} km${k==='arr'&&!p.ground&&etaNow(p)!=null?' · ~'+Math.max(0,Math.round(etaNow(p)))+' min':''}`;
     const anc=x>VW*.6?'end':'start';
-    labels.push(bubble(x+(anc==='end'?-20:20),y,anc,l1,l2,c,k==='arr'?'AN':k==='dep'?'AB':''));
+    // Sprechblase ist genauso anklickbar wie der Flieger
+    labels.push(`<g class="pt" data-hex="${esc(p.hex)}" style="cursor:pointer">${bubble(x+(anc==='end'?-20:20),y,anc,l1,l2,c,k==='arr'?'AN':k==='dep'?'AB':'')}</g>`);
    }
   }
   h+=labels.join('');
@@ -996,6 +1028,7 @@ $('#range').addEventListener('click',e=>{const b=e.target.closest('button');if(!
 $('#others').checked=st.others;
 $('#others').addEventListener('change',e=>{st.others=e.target.checked;store.set('others',st.others);renderScope()});
 $('#togglePast').addEventListener('click',()=>{st.showPast=!st.showPast;renderCheckin()});
+document.addEventListener('click',e=>{const m=e.target.closest('[data-more]');if(!m)return;moreOpen[m.dataset.more]=!moreOpen[m.dataset.more];render()});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-past]');if(!b)return;pastOpen[b.dataset.past]=!pastOpen[b.dataset.past];renderBoard(b.dataset.past)});
 $('#colBtn').addEventListener('click',()=>{const p=$('#colPanel');p.hidden=!p.hidden;if(!p.hidden)renderColPanel()});
 $('#colPanel').addEventListener('click',e=>{
@@ -1034,12 +1067,12 @@ function ensureOnMap(p){
 }
 document.addEventListener('click',e=>{
  if(e.target.closest('#rclose')){st.sel=null;st.selF=null;render();return}
- if(e.target.closest('#settings,#scopeBox,button[data-past],#togglePast,#colBtn,#colPanel'))return;
+ if(e.target.closest('#settings,#scopeBox,button[data-past],[data-more],#togglePast,#colBtn,#colPanel'))return;
  if(e.target.closest('#toMap')){st.tab='radar';store.set('tab',st.tab);render();if(!VW_init){VW_init=true;setRange(st.range||100)}const p=planes.find(x=>x.hex===st.sel);if(p){renderScope();ensureOnMap(p)}render();return}
  const fl=e.target.closest('[data-fid]');if(fl){selectFlight(fl.dataset.fid);return}
  const t=e.target.closest('[data-hex]');if(t)selectHex(t.dataset.hex);
 });
-window.addEventListener('resize',()=>{if(data)renderGantt()});
+let rzT=0;window.addEventListener('resize',()=>{clearTimeout(rzT);rzT=setTimeout(()=>{if(data)render()},150)});
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-fid]:not(button),[data-hex]:not(button)')){e.preventDefault();e.target.click()}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 setInterval(()=>{if(!document.hidden)load()},LOAD_MS);
