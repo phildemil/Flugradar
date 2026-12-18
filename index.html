@@ -232,7 +232,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
   </style>
   <footer class="credits">
     Quellen: Flugtafel <a href="https://www.innsbruck-airport.com/" target="_blank" rel="noopener">Flughafen Innsbruck</a> ·
-    Flugzeugpositionen <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a>, Daten unter <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL 1.0</a>, ersatzweise <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a> bzw. <a href="https://airplanes.live" target="_blank" rel="noopener">airplanes.live</a> ·
+    Flugzeugpositionen <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a>, Daten unter <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL 1.0</a>, ersatzweise <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a> ·
     Routen <a href="https://github.com/vradarserver/standing-data" target="_blank" rel="noopener">VRS standing data</a> (CC0) ·
     Karte <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener">Natural Earth</a> (gemeinfrei).
     Check-in-Zeiten sind Startwerte aus öffentlichen Airline-Angaben bzw. eigene Einstellungen – ohne Gewähr.
@@ -691,8 +691,7 @@ async function load(){
   if(!r.ok)throw new Error('HTTP '+r.status);
   data=await r.json();loadErr='';
   baseAc=data.aircraft||[];
-  // Live-Positionen (falls vorhanden und frisch) haben Vorrang vor dem Stand aus GitHub
-  if(LIVE.ac&&Date.now()-LIVE.at<90000){data.aircraft=LIVE.ac;data.generated=LIVE.gen;data.source=LIVE.src+' (live)'}
+  applyLive();   // frische Daten vom Worker haben Vorrang vor dem Stand aus GitHub
   apt=data.airport||apt;$('#aptName').textContent=`${apt.iata} · ${apt.name}`;
   prepare();
   rememberAirlines();
@@ -701,45 +700,35 @@ async function load(){
  render();
 }
 
-// ---------- Live-Positionen direkt vom Browser ----------
-// Der Browser holt die Flugzeugpositionen alle 15 s selbst bei adsb.lol – unabhängig davon, wie oft GitHub
-// die Datei aktualisiert. Flugtafel und Routen kommen weiter aus data/state.json. Klappt der direkte Abruf
-// nicht (z. B. gesperrt), bleibt alles wie bisher.
-let baseAc=[];const LIVE={ac:null,at:0,gen:0,ok:null,src:null,fails:0};
+// ---------- Live-Daten über den eigenen Cloudflare-Worker ----------
+// Der Worker (worker/worker.js, läuft bei Cloudflare) holt Positionen und Flughafentafel frisch und darf vom
+// Browser abgerufen werden. Die App fragt ihn alle 15 s. Routen kommen weiter aus der GitHub-Datei.
+// Ist der Worker nicht erreichbar, bleibt alles beim Stand aus GitHub und die App versucht es jede Minute neu.
+const WORKER_URL='https://flugradar.phildemil.workers.dev/state';
+let baseAc=[];const LIVE={ac:null,board:null,at:0,gen:0,ok:null,src:null,nextTry:0};
 const nn=v=>typeof v==='number'&&isFinite(v)?v:null;
-function slimLive(a){
- const lat=nn(a.lat),lon=nn(a.lon);if(lat==null||lon==null)return null;
- const ground=a.alt_baro==='ground',alt=ground?0:(nn(a.alt_baro)??nn(a.alt_geom));
- const trk=[a.track,a.true_heading,a.mag_heading].map(nn).find(v=>v!=null)??null;
- const vr=nn(a.baro_rate)??nn(a.geom_rate)??0;
- return{hex:a.hex||'',cs:(a.flight||'').trim().toUpperCase(),reg:a.r||'',type:a.t||'',desc:a.desc||'',lat:+lat.toFixed(4),lon:+lon.toFixed(4),
-  alt:alt==null?null:Math.round(alt),ground,gs:Math.round(nn(a.gs)||0),trk:trk==null?null:Math.round(trk),vr:Math.round(vr),seen:Math.round(nn(a.seen_pos)??nn(a.seen)??0)};
+function applyLive(){
+ if(!LIVE.ac||Date.now()-LIVE.at>90000)return false;
+ data.aircraft=LIVE.ac;data.generated=LIVE.gen;data.source=LIVE.src;
+ if(LIVE.board)data.board=LIVE.board;
+ return true;
 }
 async function loadLive(){
- if(!data||document.hidden||LIVE.off)return;
+ if(!data||document.hidden||Date.now()<LIVE.nextTry)return;
  try{
-  // Quellen der Reihe nach probieren; die erste, die der Browser abrufen darf, wird gemerkt
-  const SRC=[['adsb.lol',`https://api.adsb.lol/v2/point/${apt.lat}/${apt.lon}/250`],['airplanes.live',`https://api.airplanes.live/v2/point/${apt.lat}/${apt.lon}/250`]];
-  let j=null,name='',lastErr=null;
-  for(const [n,u] of (LIVE.src?SRC.filter(x=>x[0]===LIVE.src):SRC)){
-   try{
-    const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),10000);
-    const r=await fetch(u,{cache:'no-store',signal:ctl.signal});clearTimeout(to);
-    if(!r.ok)throw new Error('HTTP '+r.status);
-    const jj=await r.json();if(!(jj.ac||[]).length)throw new Error('leer');
-    j=jj;name=n;break;
-   }catch(e){lastErr=e}
-  }
-  if(!j){if(LIVE.src&&LIVE.fails++>3)LIVE.src=null;if(!LIVE.src&&!LIVE.everOk)LIVE.off=true;throw lastErr||new Error('keine Quelle')}
-  LIVE.everOk=true;
-  LIVE.src=name;LIVE.fails=0;
+  const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),12000);
+  const r=await fetch(WORKER_URL+'?t='+Date.now(),{cache:'no-store',signal:ctl.signal});clearTimeout(to);
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  const j=await r.json();
+  if(!(j.aircraft||[]).length&&!(j.board&&(j.board.arrivals||[]).length))throw new Error('leer');
   const routes=new Map(baseAc.filter(a=>a.cs&&a.route).map(a=>[a.cs,a.route]));
-  const ac=(j.ac||[]).map(slimLive).filter(Boolean);if(!ac.length)throw new Error('leer');
-  for(const a of ac)a.route=routes.get(a.cs)||null;      // Routen aus der letzten GitHub-Datei übernehmen
-  LIVE.ac=ac;LIVE.at=Date.now();LIVE.gen=Math.floor((nn(j.now)||Date.now())/1000);LIVE.ok=true;
-  data.aircraft=ac;data.generated=LIVE.gen;data.source=name+' (live)';
-  prepare();render();
- }catch(e){LIVE.ok=false;LIVE.err=e.name==='TypeError'?'blockiert':(e.message||String(e));updateStatus()}
+  for(const a of j.aircraft||[])a.route=routes.get(a.cs)||null;   // Routen aus der letzten GitHub-Datei übernehmen
+  LIVE.ac=(j.aircraft||[]).length?j.aircraft:(data.aircraft||[]);
+  LIVE.board=j.board&&((j.board.arrivals||[]).length||(j.board.departures||[]).length)?j.board:null;
+  LIVE.at=Date.now();LIVE.gen=nn(j.generated)||Math.floor(Date.now()/1000);LIVE.src=(j.source||'?')+' (live)';LIVE.ok=true;
+  data.errors=j.errors||[];
+  applyLive();prepare();rememberAirlines();render();
+ }catch(e){LIVE.ok=false;LIVE.err=e.name==='TypeError'||e.name==='AbortError'?'nicht erreichbar':(e.message||String(e));LIVE.nextTry=Date.now()+60000;updateStatus()}
 }
 
 // ---------- Airlines automatisch übernehmen ----------
@@ -1161,7 +1150,7 @@ function updateStatus(){
  const age=Math.max(0,Math.round((Date.now()/1000-data.generated)/60));
  const tb=data.board&&data.board.fetched?Math.max(0,Math.round((Date.now()/1000-data.board.fetched)/60)):null;
  s.className=age>20||!data.source||loadErr||(tb!=null&&tb>30)?'warn':'';
- t.textContent=(LIVE.ok&&Date.now()-LIVE.at<60000?`Flieger live (${LIVE.src}) · Tafel vor ${tb??'–'} min`:`Stand ${hm(data.generated)} · vor ${age} min`+(LIVE.ok===false&&!LIVE.off?` · live: ${LIVE.err}`:''))+(!data.source?' · keine Positionsdaten':'')+(!data.board?' · Flugtafel fehlt':'')+(data.errors&&data.errors.length&&data.source&&data.board?' · Hinweis':'');
+ t.textContent=(LIVE.ok&&Date.now()-LIVE.at<60000?`Live · Stand ${hm(data.generated)}`:`Stand ${hm(data.generated)} · vor ${age} min`+(LIVE.ok===false?` · live: ${LIVE.err}`:''))+(!data.source?' · keine Positionsdaten':'')+(!data.board?' · Flugtafel fehlt':'')+(data.errors&&data.errors.length&&data.source&&data.board?' · Hinweis':'');
  s.title=(data.errors||[]).join('; ');
 }
 function render(){

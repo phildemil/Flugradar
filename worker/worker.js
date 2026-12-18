@@ -1,0 +1,138 @@
+// Flugradar INN – Cloudflare Worker
+// Holt bei Bedarf frische Flugzeugpositionen (adsb.lol, ersatzweise adsb.fi) und die Innsbrucker Flughafentafel
+// und gibt beides als JSON an die App. Zwischenspeicher: Positionen 15 s, Tafel 60 s – so werden die Quellen
+// höchstens alle paar Sekunden gefragt, egal wie viele Geräte die App offen haben.
+// Daten: adsb.lol unter ODbL 1.0, adsb.fi nur privat/nicht-kommerziell, Tafel © Flughafen Innsbruck.
+
+const APT = { icao: 'LOWI', iata: 'INN', name: 'Innsbruck', lat: 47.2602, lon: 11.3439 };
+const RADIUS_NM = 250;
+const BOARD_URL = 'https://www.innsbruck-airport.com/';
+const UA = 'Mozilla/5.0 (compatible; flugradar; +https://github.com/phildemil/Flugradar)';
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, OPTIONS',
+  'Content-Type': 'application/json; charset=utf-8',
+};
+
+const ws = s => (s || '').replace(/\s+/g, ' ').trim();
+const num = v => (typeof v === 'number' && isFinite(v) ? v : null);
+
+function slim(a) {
+  const lat = num(a.lat), lon = num(a.lon);
+  if (lat == null || lon == null) return null;
+  const ground = a.alt_baro === 'ground';
+  const alt = ground ? 0 : (num(a.alt_baro) ?? num(a.alt_geom));
+  const trk = [a.track, a.true_heading, a.mag_heading].map(num).find(v => v != null) ?? null;
+  const vr = num(a.baro_rate) ?? num(a.geom_rate) ?? 0;
+  return {
+    hex: a.hex || '', cs: (a.flight || '').trim().toUpperCase(), reg: a.r || '', type: a.t || '', desc: a.desc || '',
+    lat: +lat.toFixed(4), lon: +lon.toFixed(4), alt: alt == null ? null : Math.round(alt), ground,
+    gs: Math.round(num(a.gs) || 0), trk: trk == null ? null : Math.round(trk), vr: Math.round(vr),
+    seen: Math.round(num(a.seen_pos) ?? num(a.seen) ?? 0),
+  };
+}
+
+async function getJSON(url) {
+  const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, cf: { cacheTtl: 0 } });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+
+async function positions(errors) {
+  const src = [
+    ['adsb.lol', `https://api.adsb.lol/v2/point/${APT.lat}/${APT.lon}/${RADIUS_NM}`],
+    ['adsb.fi', `https://opendata.adsb.fi/api/v2/lat/${APT.lat}/lon/${APT.lon}/dist/${RADIUS_NM}`],
+  ];
+  for (const [name, url] of src) {
+    try {
+      const j = await getJSON(url);
+      const ac = (j.ac || j.aircraft || []).map(slim).filter(Boolean);
+      if (ac.length) return { source: name, aircraft: ac, at: Math.floor((num(j.now) || Date.now()) / 1000) };
+      errors.push(name + ': leere Antwort');
+    } catch (e) { errors.push(name + ': ' + e.message); }
+  }
+  return { source: null, aircraft: [], at: Math.floor(Date.now() / 1000) };
+}
+
+// Flughafentafel mit HTMLRewriter lesen – gleiche Felder wie scripts/update.py
+async function board(errors) {
+  let res;
+  try {
+    res = await fetch(BOARD_URL, { headers: { 'User-Agent': UA, Accept: 'text/html' }, cf: { cacheTtl: 0 } });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+  } catch (e) { errors.push('Flugtafel: ' + e.message); return null; }
+  const b = { fetched: Math.floor(Date.now() / 1000), updated: null, day: null, arrivals: [], departures: [] };
+  let cur = null, firstDay = null;
+  const rw = new HTMLRewriter()
+    .on('.flights-overview', { element(e) { const u = e.getAttribute('data-updated'); if (u && /^\d+$/.test(u)) b.updated = +u; } })
+    .on('select.flight_plan_day option', { element(e) {
+      const v = e.getAttribute('value'); if (firstDay == null) firstDay = v;
+      if (e.hasAttribute('selected')) b.day = v;
+    } });
+  for (const kind of ['arrivals', 'departures']) {
+    const base = `.flights-lines.${kind} .flights-line`;
+    rw.on(base, { element(e) {
+      cur = { kind, cls: (e.getAttribute('class') || '').split(/\s+/), time: '', status: '', nums: [], al: '', place: '', info: '' };
+      b[kind].push(cur);
+    } })
+      .on(`${base} .flights-time`, { text(t) { if (cur) cur.time += t.text; } })
+      .on(`${base} .flights-status`, { element(e) {
+        if (cur) cur.status = (e.getAttribute('class') || '').split(/\s+/).filter(c => c && c !== 'flights-status' && c !== 'ps-1').join(' ');
+      } })
+      .on(`${base} .flights-flightnumber-text`, {
+        element(e) { if (cur) cur.nums.push({ n: (e.getAttribute('class') || '').split(/\s+/).filter(Boolean).length, t: '' }); },
+        text(t) { if (cur && cur.nums.length) cur.nums[cur.nums.length - 1].t += t.text; },
+      })
+      .on(`${base} .flight-airline`, { text(t) { if (cur) cur.al += t.text; } })
+      .on(`${base} .flights-airport`, { text(t) { if (cur) cur.place += ' ' + t.text; } })
+      .on(`${base} .flights-info`, { text(t) { if (cur) cur.info += ' ' + t.text; } });
+  }
+  await rw.transform(res).arrayBuffer();
+  if (!b.day) b.day = firstDay;
+  for (const kind of ['arrivals', 'departures']) {
+    b[kind] = b[kind].map(x => {
+      const m = /\d{1,2}:\d{2}/.exec(ws(x.time)); if (!m) return null;
+      const nums = x.nums.slice().sort((a, c) => a.n - c.n).map(n => ws(n.t)).filter(Boolean);
+      const al = ws(x.al), mm = /^(.*?)\s*\(([^)]*)\)\s*$/.exec(al);
+      return {
+        time: m[0].padStart(5, '0'), status: x.status, flights: nums,
+        airline: mm ? mm[1] : al, type: mm ? mm[2] : '',
+        place: ws(x.place), info: ws(x.info), past: x.cls.includes('flights-line-old'),
+      };
+    }).filter(Boolean);
+  }
+  if (!b.arrivals.length && !b.departures.length) errors.push('Flugtafel: keine Flüge gefunden (Seitenaufbau geändert?)');
+  return b;
+}
+
+// Kleiner Zwischenspeicher im Speicher des Workers (die Cache-API wirkt auf workers.dev nicht).
+// Gleichzeitige Anfragen teilen sich denselben laufenden Abruf.
+const MEM = new Map();
+function cached(key, ttl, make) {
+  const e = MEM.get(key), now = Date.now();
+  if (e && now - e.at < ttl * 1000) return e.p;
+  const p = make().catch(err => { MEM.delete(key); throw err; });
+  MEM.set(key, { at: now, p });
+  return p;
+}
+
+export default {
+  async fetch(request) {
+    if (request.method === 'OPTIONS') return new Response(null, { headers: CORS });
+    const url = new URL(request.url);
+    if (url.pathname === '/robots.txt') return new Response('User-agent: *\nAllow: /state\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain' } });
+    if (url.pathname !== '/state') {
+      return new Response(JSON.stringify({ ok: true, hint: '/state liefert Positionen und Flughafentafel für INN' }), { headers: CORS });
+    }
+    const [pos, brdW] = await Promise.all([
+      cached('pos', 15, () => { const e = []; return positions(e).then(v => ({ ...v, errs: e })); }),
+      cached('board', 60, () => { const e = []; return board(e).then(b => ({ b, errs: e })); }),
+    ]);
+    const brd = brdW.b, errors = [...pos.errs, ...brdW.errs];
+    const out = {
+      _lizenz: 'Positionen: adsb.lol (ODbL 1.0) bzw. adsb.fi (privat, nicht-kommerziell). Flugtafel: Flughafen Innsbruck.',
+      generated: pos.at, source: pos.source, airport: APT, aircraft: pos.aircraft, board: brd, errors,
+    };
+    return new Response(JSON.stringify(out), { headers: { ...CORS, 'Cache-Control': 'no-store' } });
+  },
+};
