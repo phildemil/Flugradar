@@ -130,6 +130,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
     .ctab td{padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
     .ctab tr:last-child td{border-bottom:0}
     .ctab tbody tr[data-fid] td{height:53px;vertical-align:middle}
+    .ctab td.bags{color:var(--mute);text-align:center}
     .ctab .n{font:700 20px "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
     .ctab td:first-child,.ctab th:first-child{padding-left:14px}   /* Text beginnt wie in den Listen */
     .ctab td.r,.ctab th.r{text-align:right}
@@ -839,11 +840,15 @@ const COLS={
    return `<td class="stx">${esc(t)}</td>`}},
  std:{t:'Abflug',cell:({f})=>`<td class="n">${esc(f.time)}</td>`},
  airline:{t:'Airline',cell:({f,c})=>`<td>${tkH(esc(f.airline)+(isNewAirline(c.r.code)?' <span class="tag">NEU</span>':''),'w-airline')}</td>`},
- info:{t:'Tafel',cell:({f})=>`<td>${tk(shownInfo(f).t,'w-info')}</td>`}
+ info:{t:'Tafel',cell:({f})=>`<td>${tk(shownInfo(f).t,'w-info')}</td>`},
+ // Platzhalter: eingecheckte Gepäckstücke. Dafür gibt es noch keine Datenquelle (käme aus dem Check-in-System).
+ bags:{t:'Gepäck',cell:({f})=>{const n=f.bags;return `<td class="n bags" title="${n==null?'Noch keine Datenquelle – kommt, sobald das Check-in-System angebunden ist':'eingecheckte Gepäckstücke'}">${n==null?'–':esc(String(n))}</td>`}}
 };
-const COL_DEFAULT=['flight','dest','open','close','status','std','airline','info'];
+const COL_DEFAULT=['flight','dest','open','close','status','bags','std','airline','info'];
 let colCfg=store.get('cols',{order:COL_DEFAULT,hidden:[]});
-colCfg.order=[...colCfg.order.filter(k=>COLS[k]),...COL_DEFAULT.filter(k=>!colCfg.order.includes(k))];
+colCfg.order=colCfg.order.filter(k=>COLS[k]);
+// neue Spalten an ihrer Standardstelle einfügen (hinter ihrem Vorgänger), nicht einfach ans Ende
+for(const [i,k] of COL_DEFAULT.entries())if(!colCfg.order.includes(k)){const prev=COL_DEFAULT[i-1],j=colCfg.order.indexOf(prev);colCfg.order.splice(j<0?colCfg.order.length:j+1,0,k)}
 const visCols=()=>colCfg.order.filter(k=>!colCfg.hidden.includes(k));
 // Nur so viele Zeilen zeigen, wie ohne Scrollen auf den Bildschirm passen; der Rest ist aufklappbar
 const moreOpen={};
@@ -1169,7 +1174,7 @@ function updateStatus(){
  const age=Math.max(0,Math.round((Date.now()/1000-data.generated)/60));
  const tb=data.board&&data.board.fetched?Math.max(0,Math.round((Date.now()/1000-data.board.fetched)/60)):null;
  s.className=age>20||!data.source||loadErr||(tb!=null&&tb>30)?'warn':'';
- t.textContent=(LIVE.ok&&Date.now()-LIVE.at<60000?`Live · Stand ${hm(data.generated)}`:`Stand ${hm(data.generated)} · vor ${age} min`+(LIVE.ok===false?` · live: ${LIVE.err}`:''))+(!data.source?' · keine Positionsdaten':'')+(!data.board?' · Flugtafel fehlt':'')+(data.errors&&data.errors.length&&data.source&&data.board?' · Hinweis':'');
+ t.textContent=(LIVE.ok&&Date.now()-LIVE.at<60000?`Live · Stand ${hm(data.generated)}`:`Stand ${hm(data.generated)} · vor ${age} min`+(LIVE.ok===false?` · live: ${LIVE.err}`:''))+(!data.source?' · keine Positionsdaten':'')+(!data.board?' · Flugtafel fehlt':'');
  s.title=(data.errors||[]).join('; ');
 }
 function render(){
