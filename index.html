@@ -260,11 +260,15 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;cursor:point
 /* Infofenster schwebt unten in der Karte – die Seite wird dadurch nicht höher */
 #rinfo{position:absolute;left:10px;right:58px;bottom:10px;z-index:3;max-height:58%;overflow:auto;font-size:14px;background:var(--panel);color:var(--ink);border:2px solid var(--mapink);border-radius:12px;padding:10px 12px;display:none;box-shadow:0 6px 18px rgba(0,0,0,.25);cursor:default;touch-action:auto}
 #rinfo.on{display:block}
+#rinfo.top{top:10px;bottom:auto}
+#rinfo.sl,#rinfo.sr{top:10px;bottom:auto;width:min(290px,46%);max-height:calc(100% - 20px)}
+#rinfo.sl{left:10px;right:auto}#rinfo.sr{left:auto;right:58px}
 #rinfo h3{margin:0 0 4px;font:700 20px "Barlow Condensed",sans-serif;display:flex;justify-content:space-between}
 #rinfo h3 button{border:0;background:none;color:var(--mute);font-size:20px;cursor:pointer;line-height:1}
 #rinfo dl{display:grid;grid-template-columns:auto 1fr;gap:1px 10px;margin:0}
 #rinfo dt{color:var(--mute)}#rinfo dd{margin:0;font-variant-numeric:tabular-nums}
 #rinfo a{color:var(--dep)}
+#rinfo .rfoot{margin-top:4px;font-size:12.5px;color:var(--mute)}
 .rlist{padding:0 14px 14px}
 .rlist h4{margin:10px 0 4px;font-size:13px;color:var(--mute)}
 .rl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line);cursor:pointer;width:100%;text-align:left;background:none;border-left:0;border-right:0;border-top:0}
@@ -880,6 +884,8 @@ function renderScope(){
  const nice=[1,2,5,10,20,25,50,100,200,500,1000,2000],want=view.u*90,sb=nice.find(v=>v>=want)||2000,sl=sb/view.u;
  h+=`<g transform="translate(12 ${VH-16})"><rect x="-4" y="-18" width="${(sl+50).toFixed(0)}" height="26" rx="6" fill="var(--panel)" opacity=".85"/><path d="M0 0H${sl.toFixed(1)}" stroke="var(--mapink)" stroke-width="3" stroke-linecap="round"/><path d="M0 -5V3M${sl.toFixed(1)} -5V3" stroke="var(--mapink)" stroke-width="2"/><text x="${(sl+6).toFixed(1)}" y="4" font-size="13" class="mapt" fill="var(--mapink)">${sb} km</text></g>`;
  h+=`<g transform="translate(24 26)"><circle r="15" fill="var(--panel)" stroke="var(--mapink)" stroke-width="1.6"/><path d="M0 -10L4.5 3L0 .5L-4.5 3Z" fill="var(--arr)" stroke="var(--mapink)" stroke-width="1"/><text y="11" font-size="8.5" text-anchor="middle" font-weight="700" fill="var(--mapink)">N</text></g>`;
+ // Flughafen unter die Flieger zeichnen, damit Flieger direkt nach dem Start anklickbar bleiben
+ h+=`<g transform="translate(${ax.toFixed(1)} ${ay.toFixed(1)})"><circle r="15" fill="var(--mapink)" stroke="var(--panel)" stroke-width="2.5"/><text y="4.5" font-size="12" text-anchor="middle" fill="var(--panel)" font-weight="700">${esc(apt.iata)}</text></g>`;
  if(data){
   const items=[],m=22;
   for(const p of planes){
@@ -913,7 +919,6 @@ function renderScope(){
   labels.sort((a,b)=>b.sel-a.sel);
   h+=labels.map(l=>l.s()).join('');
  }
- h+=`<g transform="translate(${ax.toFixed(1)} ${ay.toFixed(1)})"><circle r="15" fill="var(--mapink)" stroke="var(--panel)" stroke-width="2.5"/><text y="4.5" font-size="12" text-anchor="middle" fill="var(--panel)" font-weight="700">${esc(apt.iata)}</text></g>`;
  svg.innerHTML=h;
  document.querySelectorAll('#range button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.r===st.range)));
 }
@@ -942,7 +947,7 @@ function zoomAt(f,sx,sy){
  const end=e=>{pts.delete(e.pointerId);last=null;if(!pts.size)box.classList.remove('drag')};
  box.addEventListener('pointerup',e=>{
   const wasClick=moved<6&&pts.size===1;end(e);
-  if(wasClick){const t=document.elementFromPoint(e.clientX,e.clientY)?.closest('.pt');if(t)selectHex(t.dataset.hex);else if(st.sel||st.selF){st.sel=null;st.selF=null;render()}}
+  if(wasClick){const t=document.elementFromPoint(e.clientX,e.clientY)?.closest('.pt');if(t)selectHex(t.dataset.hex,true);else if(st.sel||st.selF){st.sel=null;st.selF=null;render()}}
  });
  box.addEventListener('pointercancel',end);
  $('#zin').addEventListener('click',()=>zoomAt(1/1.5,VW/2,VH/2));
@@ -969,11 +974,11 @@ function renderRadarSide(){
  box.className='on';
  box.innerHTML=`<h3><span>${esc(f?f.flights[0]:p.cs||p.hex)}</span><button id="rclose" aria-label="Schließen">×</button></h3><div style="font-weight:600;margin-bottom:4px">${route}</div>${p.ghost?`<p style="margin:0 0 6px;color:var(--warn);font-weight:600">Seit ${hm(p.lastSeen||p.lostAt)} nicht mehr empfangen – vermutlich gelandet, oder das Signal ist im Tal abgerissen. Angezeigt wird die letzte bekannte Position.</p>`:''}<dl>
   ${f?`<dt>Tafel</dt><dd>${esc(f.time)} · ${esc(shownInfo(f).t)}${p.guess?' · <b>Zuordnung vermutet</b> (nur Airline + Zeit)':''}</dd>`:''}
-  <dt>Rufzeichen</dt><dd>${esc(p.cs||'—')} · ${esc(p.type||'')} ${esc(p.reg||'')}</dd>
-  <dt>Höhe</dt><dd>${p.ground?'am Boden':p.alt!=null?`${nf(p.alt)} ft (${nf(p.alt*0.3048)} m)`:'—'}${p.vr?` · ${p.vr>0?'+':''}${nf(p.vr)} ft/min`:''}</dd>
-  <dt>Distanz</dt><dd>${nf(p.d)} km${k==='arr'&&arrEta(p)!=null?` · Landung ~${Math.max(0,Math.round(arrEta(p)))} min`:''}${p.gs?` · ${nf(p.gs*1.852)} km/h`:''}</dd>
-  <dt>Stand</dt><dd>${hm(data.generated)} (vor ${Math.round(ageMin())} min)</dd>
- </dl><a href="https://adsb.lol/?icao=${encodeURIComponent(p.hex)}" target="_blank" rel="noopener">Live auf adsb.lol verfolgen</a>`;
+  <dt>Distanz</dt><dd>${nf(p.d)} km${k==='arr'&&arrEta(p)!=null?` · Landung ~${Math.max(0,Math.round(arrEta(p)))} min`:''}</dd>
+  <dt>Höhe</dt><dd>${p.ground?'am Boden':p.alt!=null?`${nf(p.alt*0.3048)} m`:'—'}${!p.ground&&Math.abs(p.vr||0)>300?(p.vr>0?' · steigt':' · sinkt'):''}${p.gs&&!p.ground?` · ${nf(p.gs*1.852)} km/h`:''}</dd>
+  <dt>Flieger</dt><dd>${esc([p.cs,p.type,p.reg].filter(Boolean).join(' · ')||'—')}</dd>
+ </dl><div class="rfoot">Stand ${hm(data.generated)} (vor ${Math.round(ageMin())} min) · <a href="https://adsb.lol/?icao=${encodeURIComponent(p.hex)}" target="_blank" rel="noopener">live auf adsb.lol</a></div>`;
+ placeInfo(p);
 }
 
 // ---------- Status, Render ----------
@@ -1076,27 +1081,50 @@ $('#ciView').addEventListener('click',e=>{const b=e.target.closest('button');if(
 // Eine gemeinsame Auswahl für alle Ansichten: st.selF = Flug (Tafel), st.sel = Flugzeug (Karte)
 const fid=f=>f?`${f.kind}:${f.flights[0]}@${f.time}`:null;
 function findFlight(id){const b=data&&data.board;if(!b||!id)return null;return[...b.arrivals,...b.departures].find(f=>fid(f)===id)||null}
-function selectHex(hex){
+function selectHex(hex,fromMap){
  if(st.sel===hex){st.sel=null;st.selF=null}
- else{st.sel=hex;const p=planes.find(x=>x.hex===hex);st.selF=p&&p.fl?fid(p.fl):null;if(p)ensureOnMap(p)}
- render();revealSelection();
+ else{st.sel=hex;const p=planes.find(x=>x.hex===hex);st.selF=p&&p.fl?fid(p.fl):null;if(p){ensureOnMap(p);justSel=true}}
+ render();revealSelection(fromMap);
 }
 function selectFlight(id){
  if(st.selF===id){st.selF=null;st.sel=null}
- else{const f=findFlight(id);st.selF=id;st.sel=f&&f.p?f.p.hex:null;if(st.sel)ensureOnMap(f.p)}
+ else{const f=findFlight(id);st.selF=id;st.sel=f&&f.p?f.p.hex:null;if(st.sel){ensureOnMap(f.p);justSel=true}}
  render();revealSelection();
 }
 // Ausgewählten Flug in der sichtbaren Liste/Tabelle ins Bild holen
-function revealSelection(){
+// Kam die Auswahl aus der Karte, wird nichts gescrollt, was die Karte mitverschieben würde
+// (z. B. am Handy, wo Karte und Liste untereinander stehen).
+function scrollerOf(el){for(let e=el&&el.parentElement;e;e=e.parentElement){const o=getComputedStyle(e).overflowY;if((o==='auto'||o==='scroll')&&e.scrollHeight>e.clientHeight)return e}return document.scrollingElement}
+function revealSelection(fromMap){
  if(!st.selF)return;
- requestAnimationFrame(()=>{const el=[...document.querySelectorAll(`[data-fid="${CSS.escape(st.selF)}"]`)].find(e=>e.offsetParent);if(el)el.scrollIntoView({block:'nearest',behavior:'smooth'})});
+ requestAnimationFrame(()=>{
+  const ms=fromMap?scrollerOf($('#scopeBox')):null;
+  const el=[...document.querySelectorAll(`[data-fid="${CSS.escape(st.selF)}"]`)].find(e=>e.offsetParent&&!(ms&&ms.contains(e)));
+  if(el)el.scrollIntoView({block:'nearest',behavior:'smooth'});
+ });
 }
 // Flieger auf der Karte sichtbar machen, falls er außerhalb des Ausschnitts ist
 function ensureOnMap(p){
  if(!p||!VW)return;const [kx,ky]=km(p.lat,p.lon),x=px(kx),y=py(ky);
  if(x<40||y<40||x>VW-70||y>VH-40){view.cx=kx;view.cy=ky;st.range=0}
- // Infofenster liegt unten in der Karte – Flieger darüber halten
- const y2=py(ky);if(y2>VH*.4){view.cy+=(y2-VH*.3)*view.u;st.range=0}
+}
+// Infofenster auf die Seite legen, auf der der Flieger nicht ist – die Karte bleibt dabei stehen.
+// Nur wenn die Karte zu klein ist und das Fenster den Flieger auf beiden Seiten verdecken würde,
+// wird sie direkt nach dem Antippen ein kleines Stück verschoben.
+let justSel=false;
+function placeInfo(p){
+ const box=$('#rinfo');box.classList.remove('top','sl','sr');
+ if(!p||!VW)return;
+ const [kx,ky]=km(p.lat,p.lon),x=px(kx),y=py(ky);
+ // breite Karte: Fenster seitlich neben den Flieger; schmale Karte (Handy): oben oder unten
+ if(VW>=520)box.classList.add(x>VW/2?'sl':'sr');else box.classList.toggle('top',y>VH/2);
+ if(!justSel)return;justSel=false;
+ const sb=$('#scopeBox').getBoundingClientRect(),r=box.getBoundingClientRect(),pad=26;
+ const L=r.left-sb.left-pad,Rr=r.right-sb.left+pad,T=r.top-sb.top-pad,B=r.bottom-sb.top+pad;
+ if(x<L||x>Rr||y<T||y>B)return;                       // Flieger frei – Karte bleibt stehen
+ if(VW>=520){const dx=box.classList.contains('sl')?Rr-x:L-x;view.cx-=dx*view.u}  // ein Stück zur Seite
+ else{const dy=box.classList.contains('top')?B-y:T-y;view.cy-=dy*view.u}       // ein Stück nach oben/unten
+ st.range=0;renderScopeSoon();
 }
 document.addEventListener('click',e=>{
  if(e.target.closest('#rclose')){st.sel=null;st.selF=null;render();return}
