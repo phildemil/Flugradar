@@ -162,6 +162,24 @@ async function traceFor(hex, ttl) {
   catch (err) { const v = { at: now, legs: null, err: String(err.message || err) }; TR.set(hex, v); return v; }
 }
 
+// ---------- OpenSky: Landungen/Abflüge von LOWI mit Herkunft/Ziel (ohne Konto, höchstens alle 15 min) ----------
+async function openSky(errors) {
+  const now = Math.floor(Date.now() / 1000), out = [];
+  for (const [kind, k] of [['arrival', 'a'], ['departure', 'd']]) {
+    try {
+      const r = await fetch(`https://opensky-network.org/api/flights/${kind}?airport=LOWI&begin=${now - 10 * 3600}&end=${now}`, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(9000) });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      for (const f of await r.json()) {
+        const o = k === 'a' ? f.estDepartureAirport : f.estArrivalAirport;
+        if (!o || o === 'LOWI') continue;
+        const a = AIRPORTS.find(x => x[0] === o);
+        out.push({ k, hex: f.icao24, cs: (f.callsign || '').trim(), t1: f.firstSeen, t2: f.lastSeen, o, i: a ? a[1] : '', p: a ? a[5] : '', n: a ? a[4] : '', la: a ? a[2] : null, lo: a ? a[3] : null });
+      }
+    } catch (e) { errors.push('OpenSky ' + kind + ': ' + e.message); }
+  }
+  return out;
+}
+
 export default {
   async fetch(request, env, ctx) {
     if (request.method === 'OPTIONS') return new Response(null, { headers: CORS });
@@ -175,18 +193,19 @@ export default {
     if (url.pathname !== '/state') {
       return new Response(JSON.stringify({ ok: true, hint: '/state liefert Positionen und Flughafentafel für INN' }), { headers: CORS });
     }
-    const [pos, brdW] = await Promise.all([
+    const [pos, osW, brdW] = await Promise.all([
       cached('pos', 12, () => { const e = []; return positions(e).then(v => ({ ...v, errs: e })); }, ctx),
+      cached('os', 900, () => { const e = []; return openSky(e).then(v => ({ v, errs: e })); }, ctx),
       cached('board', 45, () => { const e = []; return board(e).then(b => ({ b, errs: e })); }, ctx),
     ]);
     // Bahnen: höchstens 8 neue pro Anfrage, nur Flieger im Umfeld (<150 km), Ergebnis 15 min gemerkt
     const near = pos.aircraft.filter(a => a.cs && hav(APT.lat, APT.lon, a.lat, a.lon) < 150 && (!TR.has(a.hex) || Date.now() - TR.get(a.hex).at > 900000)).slice(0, 8);
     if (near.length) ctx.waitUntil(Promise.all(near.map(a => traceFor(a.hex, 900))));
     for (const a of pos.aircraft) { const t = TR.get(a.hex); if (t && t.legs) a.legs = t.legs.map(l => ({ k: l.kind[0], t: l.t, s: l.sure ? 1 : 0, i: l.apt && l.apt.icao, a: l.apt && l.apt.iata })); }
-    const brd = brdW.b, errors = [...pos.errs, ...brdW.errs];
+    const brd = brdW.b, errors = [...pos.errs, ...brdW.errs, ...osW.errs];
     const out = {
       _lizenz: 'Positionen: adsb.lol (ODbL 1.0) bzw. adsb.fi (privat, nicht-kommerziell). Flugtafel: Flughafen Innsbruck.',
-      generated: pos.at, source: pos.source, airport: APT, aircraft: pos.aircraft, board: brd, errors,
+      generated: pos.at, source: pos.source, airport: APT, aircraft: pos.aircraft, os: osW.v, board: brd, errors,
     };
     return new Response(JSON.stringify(out), { headers: { ...CORS, 'Cache-Control': 'no-store' } });
   },
