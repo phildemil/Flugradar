@@ -647,6 +647,14 @@ function geoPath(list,close){
  }
  return d;
 }
+// Nicht über den Kartenbereich hinaus (Daten reichen ~500 km um den Flughafen)
+const MAPLIM=480;
+function clampView(){
+ view.u=Math.min(view.u,MAPLIM/(Math.max(VW,VH)/2));
+ const hx=VW/2*view.u,hy=VH/2*view.u;
+ view.cx=Math.max(-MAPLIM+hx,Math.min(MAPLIM-hx,view.cx));
+ view.cy=Math.max(-MAPLIM+hy,Math.min(MAPLIM-hy,view.cy));
+}
 function setRange(r){const s=$('#scopeBox');VW=s.clientWidth||400;VH=s.clientHeight||400;view.cx=0;view.cy=0;view.u=r/(Math.min(VW,VH)/2-14)}
 let BUBS=[];
 function bubble(x,y,anc,l1,l2,col,tag){
@@ -665,6 +673,7 @@ function renderScope(){
  if(!box.clientWidth)return;
  if(box.clientWidth!==VW||box.clientHeight!==VH){const c=[view.cx,view.cy],keep=view.u*Math.min(VW,VH);VW=box.clientWidth;VH=box.clientHeight;view.u=keep/Math.min(VW,VH);[view.cx,view.cy]=c}
  if(GEO&&(!KM||KM.apt!==apt.icao))buildKm();
+ clampView();
  svg.setAttribute('viewBox',`0 0 ${VW} ${VH}`);
  let h=`<rect width="${VW}" height="${VH}" fill="var(--land)"/>`;
  if(KM){
