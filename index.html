@@ -237,7 +237,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;cursor:point
 .seg button[aria-pressed=true]{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.15)}
 .oth{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--mute);cursor:pointer}
 .oth input{width:18px;height:18px;accent-color:var(--dep)}
-.scope{--land:#fdf8ea;--sea:#bfe6f7;--river:#3f9fd6;--mapink:#262522;--mapink2:#3d3a35;--panel:#ffffff;--ink:#121418;--arr:#ff4a1c;--dep:#1d6fff;--oth:#8a9099;
+.scope{--land:#fdf8ea;--sea:#bfe6f7;--river:#3f9fd6;--mapink:#262522;--mapink2:#3d3a35;--panel:#ffffff;--ink:#121418;--mute:#5f656d;--line:#dcdcd6;--arr:#ff4a1c;--dep:#1d6fff;--oth:#8a9099;
   position:relative;margin:0 14px;flex:none;height:min(58vh,520px);border:2.5px solid var(--mapink);border-radius:14px;overflow:hidden;touch-action:none;cursor:grab;background:var(--land)}
 .scope.drag{cursor:grabbing}
 .scope svg{position:absolute;inset:0;width:100%;height:100%;display:block;user-select:none;-webkit-user-select:none}
@@ -250,7 +250,8 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;cursor:point
 .scope .lab{font-family:"Barlow Condensed",Barlow,sans-serif}
 .legend{display:flex;gap:14px;font-size:13px;color:var(--mute);padding:0 14px 6px;flex-wrap:wrap}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
-#rinfo{margin:4px 14px 8px;font-size:14px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:none}
+/* Infofenster schwebt unten in der Karte – die Seite wird dadurch nicht höher */
+#rinfo{position:absolute;left:10px;right:58px;bottom:10px;z-index:3;max-height:58%;overflow:auto;font-size:14px;background:var(--panel);color:var(--ink);border:2px solid var(--mapink);border-radius:12px;padding:10px 12px;display:none;box-shadow:0 6px 18px rgba(0,0,0,.25);cursor:default;touch-action:auto}
 #rinfo.on{display:block}
 #rinfo h3{margin:0 0 4px;font:700 20px "Barlow Condensed",sans-serif;display:flex;justify-content:space-between}
 #rinfo h3 button{border:0;background:none;color:var(--mute);font-size:20px;cursor:pointer;line-height:1}
@@ -273,9 +274,9 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;cursor:point
   </div>
   <div class="legend"><span><i style="background:var(--arr)"></i>AN = Ankunft INN</span><span><i style="background:var(--dep)"></i>AB = Abflug INN</span><span><i style="background:var(--oth)"></i>Überflug</span></div>
   <div class="scope" id="scopeBox"><svg id="scope" aria-label="Radarkarte – mit Mausrad oder zwei Fingern zoomen, ziehen zum Verschieben"></svg>
+     <div id="rinfo"></div>
     <div class="mctl"><button id="zin" aria-label="Hineinzoomen">+</button><button id="zout" aria-label="Herauszoomen">−</button><button id="zhome" aria-label="Auf Innsbruck zentrieren"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="10" r="2" fill="currentColor"/><path d="M10 1v4M10 15v4M1 10h4M15 10h4" stroke="currentColor" stroke-width="2"/></svg></button></div>
   </div>
-  <div id="rinfo"></div>
   <div class="rlist" id="rlist"></div>
 </aside>
 </main>
@@ -862,8 +863,8 @@ function zoomAt(f,sx,sy){
 {
  const box=$('#scopeBox'),pts=new Map();let moved=0,last=null;
  const pos=e=>{const r=box.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
- box.addEventListener('wheel',e=>{e.preventDefault();zoomAt(Math.exp(e.deltaY*.0015),VW/2,VH/2)},{passive:false}); // Mitte bleibt fix
- box.addEventListener('pointerdown',e=>{if(e.target.closest('.mctl'))return;box.setPointerCapture(e.pointerId);pts.set(e.pointerId,pos(e));moved=0;last=null;box.classList.add('drag')});
+ box.addEventListener('wheel',e=>{if(e.target.closest('#rinfo'))return;e.preventDefault();zoomAt(Math.exp(e.deltaY*.0015),VW/2,VH/2)},{passive:false}); // Mitte bleibt fix
+ box.addEventListener('pointerdown',e=>{if(e.target.closest('.mctl,#rinfo'))return;box.setPointerCapture(e.pointerId);pts.set(e.pointerId,pos(e));moved=0;last=null;box.classList.add('drag')});
  box.addEventListener('pointermove',e=>{
   if(!pts.has(e.pointerId))return;
   const prev=pts.get(e.pointerId),cur=pos(e);pts.set(e.pointerId,cur);
@@ -1011,7 +1012,7 @@ const fid=f=>f?`${f.kind}:${f.flights[0]}@${f.time}`:null;
 function findFlight(id){const b=data&&data.board;if(!b||!id)return null;return[...b.arrivals,...b.departures].find(f=>fid(f)===id)||null}
 function selectHex(hex){
  if(st.sel===hex){st.sel=null;st.selF=null}
- else{st.sel=hex;const p=planes.find(x=>x.hex===hex);st.selF=p&&p.fl?fid(p.fl):null}
+ else{st.sel=hex;const p=planes.find(x=>x.hex===hex);st.selF=p&&p.fl?fid(p.fl):null;if(p)ensureOnMap(p)}
  render();revealSelection();
 }
 function selectFlight(id){
@@ -1028,6 +1029,8 @@ function revealSelection(){
 function ensureOnMap(p){
  if(!p||!VW)return;const [kx,ky]=km(p.lat,p.lon),x=px(kx),y=py(ky);
  if(x<40||y<40||x>VW-70||y>VH-40){view.cx=kx;view.cy=ky;st.range=0}
+ // Infofenster liegt unten in der Karte – Flieger darüber halten
+ const y2=py(ky);if(y2>VH*.4){view.cy+=(y2-VH*.3)*view.u;st.range=0}
 }
 document.addEventListener('click',e=>{
  if(e.target.closest('#rclose')){st.sel=null;st.selF=null;render();return}
