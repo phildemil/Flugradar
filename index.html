@@ -16,8 +16,8 @@
    PICTURE: Zeitleiste der Check-in-Fenster; daneben ein schlichtes Radar mit Distanzringen
    COLOUR+TYPE: weiß/graphit; Grün = offen, Signalorange = Ankunft/bald zu, Blau = Abflug; Barlow Condensed für Zeiten
    LAYOUT: Kopfzeile mit Tabs, Inhalt links, Radar rechts (am Handy eigener Tab) */
-:root{--land:#f8f1dc;--sea:#a9dbf1;--river:#5aaedb;--mapink:#2b2a28;--mapink2:#55514a;--bg:#f3f3f0;--panel:#fff;--ink:#121418;--mute:#686e77;--line:#e4e4df;--soft:#eceee9;--arr:#ff4a1c;--dep:#1d6fff;--open:#12924f;--openbg:#d9f2e3;--warn:#c77700;--hl:#fff3ee;--oth:#9aa0a8}
-@media (prefers-color-scheme:dark){:root{--land:#2a3036;--sea:#1d4763;--river:#3f8cbd;--mapink:#d9dde2;--mapink2:#b4bac2;--bg:#0e1013;--panel:#15181d;--ink:#eef0f3;--mute:#8d949e;--line:#262a31;--soft:#1d2127;--open:#3ec27a;--openbg:#173326;--warn:#f0a53a;--hl:#2a1a14;--oth:#5c636d}}
+:root{--land:#f8f1dc;--sea:#a9dbf1;--river:#5aaedb;--mapink:#2b2a28;--mapink2:#55514a;--bg:#f3f3f0;--panel:#fff;--ink:#121418;--mute:#686e77;--line:#e4e4df;--soft:#eceee9;--arr:#ff4a1c;--dep:#1d6fff;--open:#12924f;--openbg:#d9f2e3;--warn:#c77700;--hl:#fff3ee;--oth:#9aa0a8;--zebra:#f6f7f3;--pick:#fff0b8}
+@media (prefers-color-scheme:dark){:root{--land:#2a3036;--sea:#1d4763;--river:#3f8cbd;--mapink:#d9dde2;--mapink2:#b4bac2;--bg:#0e1013;--panel:#15181d;--ink:#eef0f3;--mute:#8d949e;--line:#262a31;--soft:#1d2127;--open:#3ec27a;--openbg:#173326;--warn:#f0a53a;--hl:#2a1a14;--oth:#5c636d;--zebra:#1a1d22;--pick:#3a3214}}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--ink);font:15px/1.4 Barlow,system-ui,sans-serif;display:flex;flex-direction:column;height:100dvh;overflow:hidden}
@@ -101,7 +101,9 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;cursor:point
     .ctl{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;color:var(--mute);min-height:30px;margin-bottom:6px}
     .ctl button{border:0;background:none;color:var(--dep);font-weight:600;cursor:pointer;padding:6px 0;margin-left:auto;font-size:14px}
     .ctab tr.sep td{background:var(--bg);font-size:13px;color:var(--mute);font-weight:600;padding:6px 10px}
-    .ctab{width:100%;border-collapse:separate;border-spacing:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:15px}
+    .ctab{width:100%;border-collapse:separate;border-spacing:0;background:var(--panel);font-size:15px}
+    #ciTableWrap{border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+    .ctab td,.ctab th{white-space:nowrap}
     .ctab th{position:sticky;top:0;background:var(--panel);text-align:left;font-size:13px;color:var(--mute);font-weight:600;padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
     .ctab td{padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
     .ctab tr:last-child td{border-bottom:0}
@@ -110,13 +112,29 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;cursor:point
     .ctab tr.open td:first-child{box-shadow:inset 5px 0 var(--open)}.ctab tr.soon td:first-child{box-shadow:inset 5px 0 var(--arr)}
     .ctab tr.open .stx{color:var(--open);font-weight:600}.ctab tr.soon .stx{color:var(--arr);font-weight:600}
     .ctab tr.done td{color:var(--mute)}
+    .ctab tbody tr:nth-child(even):not(.sep) td{background:var(--zebra)}
+    .ctab tbody tr:hover td{background:var(--hl)}
+    .ctab tbody tr.pick td{background:var(--pick)!important}
+    .ctab tbody tr{cursor:pointer}
+    .ctab .stick{position:sticky;left:0;z-index:1;background:var(--panel)}
+    .ctab thead .stick{z-index:2}
+    .ctab .cs2{display:block;font:500 12px Barlow,sans-serif;color:var(--mute);white-space:nowrap}
+    #colPanel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px;max-width:420px}
+    .cph b{display:block;font-size:16px}.cph small{color:var(--mute);font-size:13px}
+    .cpr{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+    .cpr label{display:flex;gap:8px;align-items:center;cursor:pointer}.cpr input{width:20px;height:20px;accent-color:var(--open)}
+    .cpr span{display:flex;gap:6px}.cpr .btn{width:40px}
+    .cpr .btn:disabled{opacity:.35}
+    .cpf{display:flex;justify-content:space-between;margin-top:10px;gap:8px}
+    .ctl .btn{margin-left:8px;color:var(--ink);border:1px solid var(--line);background:var(--panel);padding:0 12px}
     .ctab .sm{display:none;font:500 12px Barlow,sans-serif;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:90px}
     .ctab .sm2{display:none}.ctab .n{white-space:nowrap}
-    @media(max-width:600px){.ctab .hm{display:none}.ctab .sm,.ctab .sm2{display:block}.ctab .stx{white-space:nowrap}.ctab td,.ctab th{padding:7px 4px}.ctab td:first-child,.ctab th:first-child{padding-left:8px}.ctab .n{font-size:15px}.ctab{font-size:14px}.ctab th{font-size:12px}.ctab td,.ctab th{padding:7px 6px;white-space:normal}.ctab th{white-space:normal}}
+    @media(max-width:600px){.ctab .stx{white-space:nowrap}.ctab td,.ctab th{padding:7px 4px}.ctab td:first-child,.ctab th:first-child{padding-left:8px}.ctab .n{font-size:15px}.ctab{font-size:14px}.ctab th{font-size:12px}.ctab td,.ctab th{padding:7px 6px;white-space:normal}.ctab th{white-space:normal}}
     h2 .seg button{color:var(--mute);font-size:14px;padding:0 12px}
     </style>
     <h2><span>Gepäckannahme</span><span class="seg" id="ciView" role="group" aria-label="Ansicht"><button data-v="gantt">Zeitleiste</button><button data-v="table">Tabelle</button></span></h2>
-    <div class="ctl"><span id="hiddenNote"></span><button id="togglePast"></button></div>
+    <div class="ctl"><span id="hiddenNote"></span><button id="togglePast"></button><button id="colBtn" class="btn sm" style="display:none">Spalten</button></div>
+    <div id="colPanel" hidden></div>
     <div id="ciTableWrap" class="scroll"></div>
     <div id="ciGanttWrap">
     <div class="gantt" id="gantt"></div>
@@ -516,7 +534,7 @@ function ciRow(f){
  else{stx=`offen · letzte Annahme in ${dur(c.close-c.now)}`;prog=(c.now-c.open)/(c.close-c.open)*100}
  return `<div class="ci ${c.s}">
   <div class="t">${esc(f.time)}</div>
-  <div><div class="f">${esc(f.flights[0])}</div><small>${esc(f.place)} · ${esc(f.airline)}${f.type?' · '+esc(f.type):''}</small></div>
+  <div><div class="f">${esc(f.flights[0])}${f.flights.length>1?` <span style="font:500 13px Barlow,sans-serif;color:var(--mute)">auch ${esc(f.flights.slice(1).join(', '))}</span>`:''}</div><small>${esc(f.place)} · ${esc(f.airline)}${f.type?' · '+esc(f.type):''}</small></div>
   <div class="c4"><div class="w">${hmMs(c.open)} – ${hmMs(c.close)}${isNewAirline(c.r.code)?'<span class="tag">NEUE AIRLINE</span>':c.r.isDefault?'<span class="tag">STANDARD</span>':''}</div><div class="st">${esc(stx)}</div>${c.s==='open'||c.s==='soon'?`<div class="bar"><i style="width:${prog.toFixed(1)}%"></i></div>`:''}</div>
   <div style="text-align:right"><span class="chip ${i.c}" title="${esc(f.info)}">${esc(i.t)}</span></div>
  </div>`;
@@ -524,16 +542,39 @@ function ciRow(f){
 const GRACE=15*60000; // so lange bleibt ein abgeschlossener Flug noch sichtbar
 const isOld=x=>x.c.s==='done'&&x.c.now-x.c.close>GRACE;
 const doneText=c=>`geschlossen seit ${dur(c.now-c.close)}`;
+// Spalten der Tabelle – Reihenfolge und Sichtbarkeit pro Gerät einstellbar
+const COLS={
+ flight:{t:'Flug',cell:({f})=>`<td class="n stick">${esc(f.flights[0])}${f.flights.length>1?`<small class="cs2">${esc(f.flights.slice(1).join(' · '))}</small>`:''}</td>`},
+ dest:{t:'Ziel',cell:({f})=>`<td>${esc(f.place)}</td>`},
+ open:{t:'Annahme ab',r:1,cell:({c})=>`<td class="n r">${hmMs(c.open)}</td>`},
+ close:{t:'Letzte Annahme',r:1,cell:({c})=>`<td class="n r">${hmMs(c.close)}</td>`},
+ status:{t:'Status',cell:({c})=>{
+   const narrow=innerWidth<600;
+   const t=c.s==='todo'?(narrow?`in ${durS(c.open-c.now)}`:`öffnet in ${dur(c.open-c.now)}`):c.s==='done'?(narrow?'zu':doneText(c)):(narrow?`noch ${durS(c.close-c.now)}`:`offen, noch ${dur(c.close-c.now)}`);
+   return `<td class="stx">${esc(t)}</td>`}},
+ std:{t:'Abflug',cell:({f})=>`<td class="n">${esc(f.time)}</td>`},
+ airline:{t:'Airline',cell:({f,c})=>`<td>${esc(f.airline)}${isNewAirline(c.r.code)?' <span class="tag">NEU</span>':''}</td>`},
+ info:{t:'Flughafen',cell:({f})=>`<td>${esc(shownInfo(f).t)}</td>`}
+};
+const COL_DEFAULT=['flight','dest','open','close','status','std','airline','info'];
+let colCfg=store.get('cols',{order:COL_DEFAULT,hidden:[]});
+colCfg.order=[...colCfg.order.filter(k=>COLS[k]),...COL_DEFAULT.filter(k=>!colCfg.order.includes(k))];
+const visCols=()=>colCfg.order.filter(k=>!colCfg.hidden.includes(k));
+let pickRow=null;
 function renderTable(){
  const all=deps().map(f=>({f,c:ciOf(f)})).sort((a,b)=>a.c.std-b.c.std),old=all.filter(isOld),cur=all.filter(x=>!isOld(x));
- const row=({f,c})=>{
-   const stx=c.s==='todo'?`öffnet in ${dur(c.open-c.now)}`:c.s==='done'?doneText(c):`offen, noch ${dur(c.close-c.now)}`;
-   const sh=c.s==='todo'?`in ${durS(c.open-c.now)}`:c.s==='done'?'zu':`noch ${durS(c.close-c.now)}`;
-   return `<tr class="${c.s}"><td class="n">${esc(f.time)}</td><td class="n">${esc(f.flights[0])}<small class="sm">${esc(f.place)}</small></td><td class="hm">${esc(f.place)}</td><td class="n r">${hmMs(c.open)}</td><td class="n r">${hmMs(c.close)}</td><td class="stx"><span class="hm">${esc(stx)}</span><span class="sm2">${esc(sh)}</span></td><td class="hm">${esc(f.airline)}${isNewAirline(c.r.code)?' <span class="tag">NEU</span>':''}</td><td class="hm">${esc(shownInfo(f).t)}</td></tr>`};
- $('#ciTableWrap').innerHTML=`<table class="ctab"><thead><tr><th>Abflug</th><th>Flug</th><th class="hm">Ziel</th><th class="r">Annahme ab</th><th class="r">Letzte Annahme</th><th>Status</th><th class="hm">Airline</th><th class="hm">Flughafen</th></tr></thead><tbody>${
-  (st.showPast&&old.length?`<tr class="sep"><td colspan="8">Abgeschlossen</td></tr>`+old.map(row).join('')+`<tr class="sep"><td colspan="8">Aktuell</td></tr>`:'')+
-  (cur.length?cur.map(row).join(''):`<tr><td colspan="8" class="empty">Heute keine offene Gepäckannahme mehr.</td></tr>`)
+ const cols=visCols(),n=cols.length;
+ const row=x=>{const id=x.f.flights[0]+x.f.time;return `<tr class="${x.c.s}${pickRow===id?' pick':''}" data-row="${esc(id)}">${cols.map(k=>COLS[k].cell(x)).join('')}</tr>`};
+ $('#ciTableWrap').innerHTML=`<table class="ctab"><thead><tr>${cols.map((k,i)=>`<th class="${COLS[k].r?'r':''}${i===0?' stick':''}">${COLS[k].t}</th>`).join('')}</tr></thead><tbody>${
+  (st.showPast&&old.length?`<tr class="sep"><td colspan="${n}">Abgeschlossen</td></tr>`+old.map(row).join('')+`<tr class="sep"><td colspan="${n}">Aktuell</td></tr>`:'')+
+  (cur.length?cur.map(row).join(''):`<tr><td colspan="${n}" class="empty">Heute keine offene Gepäckannahme mehr.</td></tr>`)
  }</tbody></table>`;
+ $('#colBtn').style.display='';
+}
+function renderColPanel(){
+ $('#colPanel').innerHTML=`<div class="cph"><b>Spalten</b><small>Reihenfolge mit den Pfeilen, Häkchen = anzeigen. Gilt für dieses Gerät.</small></div>`+
+  colCfg.order.map((k,i)=>`<div class="cpr"><label><input type="checkbox" data-colvis="${k}"${colCfg.hidden.includes(k)?'':' checked'}> ${COLS[k].t}</label><span><button class="btn sm" data-colmv="${k}" data-d="-1" ${i===0?'disabled':''} aria-label="${COLS[k].t} nach vorne">↑</button><button class="btn sm" data-colmv="${k}" data-d="1" ${i===colCfg.order.length-1?'disabled':''} aria-label="${COLS[k].t} nach hinten">↓</button></span></div>`).join('')+
+  `<div class="cpf"><button class="btn sm" id="colReset">Standard-Reihenfolge</button><button class="btn sm pri" id="colDone">Fertig</button></div>`;
 }
 function renderCheckin(){
  if(!data){$('#tiles').innerHTML='';$('#gantt').innerHTML='';$('#ciList').innerHTML=`<p class="empty">${esc(loadErr?'Daten nicht erreichbar: '+loadErr:'Lade Daten …')}</p>`;$('#togglePast').textContent='';return}
@@ -545,6 +586,7 @@ function renderCheckin(){
  $('#ciTableWrap').style.display=st.ciView==='table'?'':'none';$('#ciGanttWrap').style.display=st.ciView==='table'?'none':'';
  const all=deps().map(f=>({f,c:ciOf(f)})).sort((a,b)=>a.c.std-b.c.std),old=all.filter(isOld),cur=all.filter(x=>!isOld(x));
  $('#togglePast').textContent=old.length?(st.showPast?'abgeschlossene ausblenden':`${old.length} abgeschlossene anzeigen`):'';
+ $('#colBtn').style.display='none';if(st.ciView!=='table')$('#colPanel').hidden=true;
  if(st.ciView==='table'){renderTable();return}
  renderGantt();
  $('#ciList').innerHTML=(st.showPast?old.map(x=>ciRow(x.f)).join(''):'')+(cur.length?cur.map(x=>ciRow(x.f)).join(''):'<p class="empty">Heute keine offene Gepäckannahme mehr.</p>');
@@ -825,6 +867,15 @@ $('#range').addEventListener('click',e=>{const b=e.target.closest('button');if(!
 $('#others').checked=st.others;
 $('#others').addEventListener('change',e=>{st.others=e.target.checked;store.set('others',st.others);renderScope()});
 $('#togglePast').addEventListener('click',()=>{st.showPast=!st.showPast;renderCheckin()});
+$('#colBtn').addEventListener('click',()=>{const p=$('#colPanel');p.hidden=!p.hidden;if(!p.hidden)renderColPanel()});
+$('#colPanel').addEventListener('click',e=>{
+ const mv=e.target.closest('[data-colmv]');
+ if(mv){const k=mv.dataset.colmv,o=colCfg.order,i=o.indexOf(k),j=i+(+mv.dataset.d);if(j>=0&&j<o.length){[o[i],o[j]]=[o[j],o[i]];store.set('cols',colCfg);renderColPanel();renderTable()}return}
+ if(e.target.id==='colReset'){colCfg={order:[...COL_DEFAULT],hidden:[]};store.set('cols',colCfg);renderColPanel();renderTable();return}
+ if(e.target.id==='colDone')$('#colPanel').hidden=true;
+});
+$('#colPanel').addEventListener('change',e=>{const k=e.target.dataset.colvis;if(!k)return;colCfg.hidden=e.target.checked?colCfg.hidden.filter(x=>x!==k):[...colCfg.hidden,k];if(visCols().length===0){colCfg.hidden=[];e.target.checked=true}store.set('cols',colCfg);renderTable()});
+$('#ciTableWrap').addEventListener('click',e=>{const tr=e.target.closest('tr[data-row]');if(!tr)return;pickRow=pickRow===tr.dataset.row?null:tr.dataset.row;renderTable()});
 $('#ciView').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.ciView=b.dataset.v;store.set('ciView',st.ciView);renderCheckin()});
 function selectHex(hex){
  st.sel=st.sel===hex?null:hex;
