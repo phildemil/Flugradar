@@ -253,7 +253,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 .seg button[aria-pressed=true]{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.15)}
 .oth{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--mute);cursor:pointer}
 .oth input{width:18px;height:18px;accent-color:var(--dep)}
-.scope{--land:#ffffff;--sea:#dcedf8;--river:#b3d4ea;--geo:#b4b8bf;--geotxt:#7d838c;--mapink:#1c1d20;--mapink2:#3d3a35;--panel:#ffffff;--ink:#121418;--mute:#5f656d;--line:#dcdcd6;--arr:#ff4a1c;--dep:#1d6fff;--oth:#8a9099;
+.scope{--ctry:#c3c7cd;--land:#ffffff;--sea:#dcedf8;--river:#b3d4ea;--geo:#b4b8bf;--geotxt:#7d838c;--mapink:#1c1d20;--mapink2:#3d3a35;--panel:#ffffff;--ink:#121418;--mute:#5f656d;--line:#dcdcd6;--arr:#ff4a1c;--dep:#1d6fff;--oth:#8a9099;
   position:relative;margin:0 14px;flex:none;height:min(58vh,520px);border:1.5px solid var(--line);border-radius:14px;overflow:hidden;touch-action:none;cursor:grab;background:var(--land)}
 .scope.drag{cursor:grabbing}
 .scope svg{position:absolute;inset:0;width:100%;height:100%;display:block;user-select:none;-webkit-user-select:none}
@@ -286,6 +286,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 .rl .r{font:700 17px "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
 .rl.arr .r{color:var(--arr)}.rl.dep .r{color:var(--dep)}
 @media(max-width:900px){body:not(.t-radar) #radar{display:none}#radar{border-left:0}}
+@media (prefers-color-scheme:dark){.scope{--ctry:#3d4757;--land:#1b212b;--sea:#12161d;--river:#2a3442;--geo:#3d4757;--geotxt:#8b94a3;--mapink:#f0f2f5;--mapink2:#c9ced6;--panel:#1b212b;--ink:#f0f2f5;--mute:#8b94a3;--line:#303846}}
 </style>
 <aside id="radar">
   <div class="rhead"><b>Radar INN</b>
@@ -339,7 +340,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='1.3 · 18.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='1.4 · 18.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -1086,7 +1087,7 @@ function renderScope(){
   if(x-w/2<8||x+w/2>VW-8||y<30||y>VH-40)continue;          // nur ganz sichtbar
   const r=[x-w/2,y-fs,x+w/2,y+3];if(RINGS.some(b=>!(r[2]<b[0]||r[0]>b[2]||r[3]<b[1]||r[1]>b[3])))continue;
   CTRY.push(r);
-  h+=`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" font-size="${VW<500?13:15}" font-weight="600" letter-spacing="3" fill="#c3c7cd" class="mapt" style="font-weight:600">${n}</text>`;
+  h+=`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" font-size="${VW<500?13:15}" font-weight="600" letter-spacing="3" fill="var(--ctry)" class="mapt" style="font-weight:600">${n}</text>`;
  }
  // Orte: die größten zuerst, ohne Überlappung – beim Hineinzoomen erscheinen mehr
  if(KM){
@@ -1128,7 +1129,40 @@ function renderScope(){
    const d=tr.map(([la,lo])=>{const [kx,ky]=km(la,lo);return px(kx).toFixed(1)+' '+py(ky).toFixed(1)}).join(' L');
    h+=`<path d="M${d}" fill="none" stroke="${COL[k]}" stroke-width="${st.sel===p.hex?3:2.2}" stroke-linejoin="round" stroke-linecap="round" opacity="${st.sel===p.hex?.7:.4}"/>`;
   }
+  // Herkunft (Ankunft) bzw. Ziel (Abflug) am Kartenrand, in der Himmelsrichtung des Ortes; gestrichelt mit dem Flieger verbunden
+  const CHIPS=[];
+  {
+   const byPlace=new Map();
+   for(const {p,k,x,y,out} of items){
+    if(!p.fl||p.ghost||p.ground||k==='oth')continue;
+    const ll=placeLL(p.fl.place);if(!ll)continue;
+    const key=k+'|'+p.fl.place;let c=byPlace.get(key);
+    if(!c){c={k,name:p.fl.place,br:bearing(apt.lat,apt.lon,ll[0],ll[1]),pl:[]};byPlace.set(key,c)}
+    c.pl.push({p,x,y,out});
+   }
+   const taken=[[ax-19,ay-19,ax+19,ay+19],...RINGS],cx=VW/2,cy=VH/2;
+   for(const c of [...byPlace.values()].sort((a,b)=>a.br-b.br)){
+    const w=c.name.length*7.4+24,h=26,t=c.br*R,dx=Math.sin(t),dy=-Math.cos(t);
+    const xl=w/2+8,xr=VW-w/2-8,yt=34,yb=VH-48;
+    const s=Math.min(dx>0?(xr-cx)/dx:dx<0?(xl-cx)/dx:1e9,dy>0?(yb-cy)/dy:dy<0?(yt-cy)/dy:1e9);
+    let bx=cx+dx*s,by=cy+dy*s,placed=false;
+    for(let i=0;i<14&&!placed;i++){      // bei Überlappung am Rand entlang ausweichen
+     const off=Math.ceil(i/2)*30*(i%2?1:-1);
+     let qx=bx+(-dy)*off,qy=by+dx*off;qx=Math.min(xr,Math.max(xl,qx));qy=Math.min(yb,Math.max(yt,qy));
+     const r=[qx-w/2,qy-h/2,qx+w/2,qy+h/2];
+     if(!taken.some(b=>!(r[2]<b[0]||r[0]>b[2]||r[3]<b[1]||r[1]>b[3]))){taken.push(r);c.x=qx;c.y=qy;c.w=w;c.h=h;placed=true}
+    }
+    if(placed)CHIPS.push(c);
+   }
+   for(const c of CHIPS)for(const q of c.pl)if(!q.out&&Math.hypot(q.x-c.x,q.y-c.y)>70)
+    h+=`<line x1="${c.x.toFixed(1)}" y1="${c.y.toFixed(1)}" x2="${q.x.toFixed(1)}" y2="${q.y.toFixed(1)}" stroke="${COL[c.k]}" stroke-width="1.6" stroke-dasharray="2 5" stroke-linecap="round" opacity="${st.sel===q.p.hex?.9:.45}"/>`;
+   for(const c of CHIPS){
+    const hex=c.pl[0].p.hex;
+    h+=`<g class="pt" data-hex="${esc(hex)}" style="cursor:pointer"><rect x="${(c.x-c.w/2).toFixed(1)}" y="${(c.y-c.h/2).toFixed(1)}" width="${c.w.toFixed(1)}" height="${c.h}" rx="13" fill="var(--panel)" stroke="${COL[c.k]}" stroke-width="1.6"/><text x="${c.x.toFixed(1)}" y="${(c.y+4.5).toFixed(1)}" text-anchor="middle" font-size="13" font-weight="600" fill="var(--mapink)" class="mapt">${esc(c.name)}</text></g>`;
+   }
+  }
   const labels=[];BUBS=[[ax-19,ay-19,ax+19,ay+19],...RINGS]; // Flughafen-Symbol, Ringbeschriftung, Knöpfe freihalten
+  for(const c of CHIPS)BUBS.push([c.x-c.w/2-2,c.y-c.h/2-2,c.x+c.w/2+2,c.y+c.h/2+2]);
   for(const {x,y} of items)BUBS.push([x-11,y-11,x+11,y+11]);           // Flieger selbst nicht überdecken
   for(const {p,k,x,y,out,dx,dy} of items){
    const sel=st.sel===p.hex,c=COL[k],rot=out?Math.atan2(dx,-dy)/R:(p.trk||0);
