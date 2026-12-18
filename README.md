@@ -24,3 +24,4 @@ Einstellung: Settings → Pages → Source muss auf **GitHub Actions** stehen.
 - Flugtafel: Startseite von [innsbruck-airport.com](https://www.innsbruck-airport.com/)
 - Positionen: [adsb.lol](https://adsb.lol) (ODbL), Ersatz [adsb.fi](https://adsb.fi)
 - Routen und Flughäfen: [VRS standing data](https://github.com/vradarserver/standing-data) (CC0), einmal täglich
+- Radar-Hintergrund (`geo.json`): [Natural Earth](https://www.naturalearthdata.com/) (gemeinfrei), erzeugt mit `scripts/build_geo.py`

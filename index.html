@@ -9,15 +9,15 @@
 <meta name="theme-color" content="#14171c" media="(prefers-color-scheme: dark)">
 <title>Check-in INN</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=Patrick+Hand&display=swap" rel="stylesheet">
 <style>
 /* VOICE: Arbeitswerkzeug für die Gepäckannahme – ruhig, eindeutig, auf einen Blick lesbar
    IDEA: Schichtplan-Tafel: jede Abflug-Gepäckannahme als Balken auf einer Zeitachse mit Jetzt-Linie
    PICTURE: Zeitleiste der Check-in-Fenster; daneben ein schlichtes Radar mit Distanzringen
    COLOUR+TYPE: weiß/graphit; Grün = offen, Signalorange = Ankunft/bald zu, Blau = Abflug; Barlow Condensed für Zeiten
    LAYOUT: Kopfzeile mit Tabs, Inhalt links, Radar rechts (am Handy eigener Tab) */
-:root{--bg:#f3f3f0;--panel:#fff;--ink:#121418;--mute:#686e77;--line:#e4e4df;--soft:#eceee9;--arr:#ff4a1c;--dep:#1d6fff;--open:#12924f;--openbg:#d9f2e3;--warn:#c77700;--hl:#fff3ee;--oth:#9aa0a8}
-@media (prefers-color-scheme:dark){:root{--bg:#0e1013;--panel:#15181d;--ink:#eef0f3;--mute:#8d949e;--line:#262a31;--soft:#1d2127;--open:#3ec27a;--openbg:#173326;--warn:#f0a53a;--hl:#2a1a14;--oth:#5c636d}}
+:root{--land:#f8f1dc;--sea:#a9dbf1;--river:#5aaedb;--mapink:#2b2a28;--mapink2:#55514a;--bg:#f3f3f0;--panel:#fff;--ink:#121418;--mute:#686e77;--line:#e4e4df;--soft:#eceee9;--arr:#ff4a1c;--dep:#1d6fff;--open:#12924f;--openbg:#d9f2e3;--warn:#c77700;--hl:#fff3ee;--oth:#9aa0a8}
+@media (prefers-color-scheme:dark){:root{--land:#2a3036;--sea:#1d4763;--river:#3f8cbd;--mapink:#d9dde2;--mapink2:#b4bac2;--bg:#0e1013;--panel:#15181d;--ink:#eef0f3;--mute:#8d949e;--line:#262a31;--soft:#1d2127;--open:#3ec27a;--openbg:#173326;--warn:#f0a53a;--hl:#2a1a14;--oth:#5c636d}}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--ink);font:15px/1.4 Barlow,system-ui,sans-serif;display:flex;flex-direction:column;height:100dvh;overflow:hidden}
@@ -96,8 +96,22 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;cursor:point
     .gstd{position:absolute;top:0;bottom:0;width:2px;background:var(--ink);opacity:.55;z-index:2}
     .gstd::after{content:"";position:absolute;top:-3px;left:-3px;width:8px;height:8px;border-radius:50%;background:inherit}
     .glegend{font-size:13px;color:var(--mute);margin-top:6px}
+    .scroll{overflow-x:auto}
+    .ctab{width:100%;min-width:720px;border-collapse:separate;border-spacing:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:15px}
+    .ctab th{position:sticky;top:0;background:var(--panel);text-align:left;font-size:13px;color:var(--mute);font-weight:600;padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+    .ctab td{padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+    .ctab tr:last-child td{border-bottom:0}
+    .ctab .n{font:700 18px "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
+    .ctab td.r,.ctab th.r{text-align:right}
+    .ctab tr.open td:first-child{box-shadow:inset 5px 0 var(--open)}.ctab tr.soon td:first-child{box-shadow:inset 5px 0 var(--arr)}
+    .ctab tr.open .stx{color:var(--open);font-weight:600}.ctab tr.soon .stx{color:var(--arr);font-weight:600}
+    .ctab tr.done td{color:var(--mute)}
+    h2 .seg button{color:var(--mute);font-size:14px;padding:0 12px}
     </style>
-    <h2><span>Gepäckannahme – Zeitleiste</span></h2>
+    <h2><span>Gepäckannahme</span><span class="seg" id="ciView" role="group" aria-label="Ansicht"><button data-v="gantt">Zeitleiste</button><button data-v="table">Tabelle</button></span></h2>
+    <div id="hiddenNote" class="glegend"></div>
+    <div id="ciTableWrap" class="scroll"></div>
+    <div id="ciGanttWrap">
     <div class="gantt" id="gantt"></div>
     <div class="glegend">Balken = Annahme offen bis letzte Annahme · Punkt = planmäßiger Abflug · Zeiten laut Check-in-Regeln (anpassbar)</div>
 
@@ -120,6 +134,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;cursor:point
     </style>
     <h2><span>Abflüge heute</span><button id="togglePast"></button></h2>
     <div id="ciList"></div>
+    </div>
   </div></section>
 
   <style>
@@ -156,6 +171,8 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;cursor:point
 .scope{position:relative;width:100%;aspect-ratio:1;max-height:62vh;margin:0 auto}
 .scope svg{position:absolute;inset:0;width:100%;height:100%;display:block}
 .scope text{font-family:Barlow,sans-serif}
+.scope .mapt{font-family:"Patrick Hand","Comic Sans MS",Barlow,sans-serif}
+.scope .lab{font-family:"Barlow Condensed",Barlow,sans-serif}
 .legend{display:flex;gap:14px;font-size:13px;color:var(--mute);padding:0 14px 6px;flex-wrap:wrap}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
 #rinfo{margin:4px 14px 8px;font-size:14px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:none}
@@ -200,12 +217,16 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;cursor:point
 .sbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;align-items:center}
 .btn.pri{background:var(--ink);color:var(--panel);border-color:var(--ink)}
 #smsg{font-size:13px;color:var(--open)}
+.stab tr.off td{opacity:.55}.stab tr.off td:first-child{opacity:1}
+.rel{display:flex;align-items:center;gap:6px;cursor:pointer}.rel input{width:20px!important;height:20px!important;accent-color:var(--open)}
+.btn.sm{height:34px;font-size:13px;padding:0 10px}
+.lnk{border:0;background:none;color:var(--dep);font-weight:600;cursor:pointer;padding:4px 6px 4px 0}
 @media(max-width:600px){.stab .srcc{display:none}}
 </style>
 <div id="settings" role="dialog" aria-modal="true" aria-labelledby="sTitle"><div class="sbox">
   <h3 id="sTitle">Check-in-Zeiten pro Airline</h3>
   <p>Minuten vor der planmäßigen Abflugzeit: wann die Gepäckannahme beginnt und wann die letzte Annahme ist. Änderungen gelten auf diesem Gerät. Mit „Als Text kopieren“ kannst du sie für alle Geräte ins Repo übernehmen lassen.</p>
-  <table class="stab"><thead><tr><th>Airline</th><th>Öffnet</th><th>Schließt</th><th class="srcc">Quelle</th></tr></thead><tbody id="sbody"></tbody></table>
+  <table class="stab"><thead><tr><th>Airline (relevant)</th><th>Öffnet<br><small>min vorher</small></th><th>Schließt<br><small>min vorher</small></th><th class="srcc">Quelle</th><th></th></tr></thead><tbody id="sbody"></tbody></table>
   <div class="sbtns">
     <button class="btn pri" id="sSave">Speichern</button>
     <button class="btn" id="sCopy">Als Text kopieren</button>
@@ -227,10 +248,13 @@ const hm=t=>new Date(t*1000).toLocaleTimeString('de-AT',{hour:'2-digit',minute:'
 const hmMs=ms=>new Date(ms).toLocaleTimeString('de-AT',{hour:'2-digit',minute:'2-digit'});
 const dur=ms=>{const m=Math.max(0,Math.round(ms/60000));return m<60?`${m} min`:`${Math.floor(m/60)} h ${String(m%60).padStart(2,'0')} min`};
 const store={get(k,d){try{const v=localStorage.getItem('flugradar_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('flugradar_'+k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem('flugradar_'+k)}catch(e){}}};
-const st={tab:store.get('tab','ci'),range:store.get('range',100),others:store.get('others',false),sel:null,showPast:false};
+const st={ciView:store.get('ciView','gantt'),tab:store.get('tab','ci'),range:store.get('range',100),others:store.get('others',false),sel:null,showPast:false};
 let data=null,loadErr='',planes=[],apt={icao:'LOWI',iata:'INN',name:'Innsbruck',lat:47.2602,lon:11.3439};
 let RULES={default:{open:150,close:40,src:'Flughafen-Regel'},airlines:{},flights:{},airportOpensAt:'05:00'},rulesTs=0;
-let OVR=store.get('rules_override',{airlines:{}});
+let OVR=store.get('rules_override',{airlines:{}});OVR.airlines=OVR.airlines||{};OVR.hidden=OVR.hidden||[];OVR.removed=OVR.removed||{};
+let SEEN=store.get('airlines_seen',{});   // {code:{name,first,last}} – jede Airline, die je auf der Abflugtafel stand
+let GEO=null,geoCache={};
+const today=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
 
 const R=Math.PI/180;
 const dist=(a,b,c,d)=>{const x=Math.sin((c-a)*R/2)**2+Math.cos(a*R)*Math.cos(c*R)*Math.sin((d-b)*R/2)**2;return 12742*Math.asin(Math.sqrt(x))};
@@ -399,9 +423,26 @@ async function load(){
   data=await r.json();loadErr='';
   apt=data.airport||apt;$('#aptName').textContent=`${apt.iata} · ${apt.name}`;
   prepare();
+  rememberAirlines();
  }catch(e){loadErr=e.message||String(e)}
+ if(!GEO){try{const g=await fetch('geo.json');if(g.ok){GEO=await g.json();geoCache={}}}catch(e){}}
  render();
 }
+
+// ---------- Airlines automatisch übernehmen ----------
+function rememberAirlines(){
+ const t=today();let changed=false;
+ for(const f of allDeps()){
+  const c=airlineOf(f);if(!c)continue;
+  if(!SEEN[c]){SEEN[c]={name:f.airline,first:t,last:t};changed=true}
+  else if(SEEN[c].last!==t||SEEN[c].name!==f.airline){SEEN[c].last=t;SEEN[c].name=f.airline;changed=true}
+  // „Entfernt“, weil sie nicht mehr kam – fliegt sie an einem späteren Tag wieder, ist sie automatisch zurück
+  if(OVR.removed[c]&&OVR.removed[c]<t){delete OVR.removed[c];store.set('rules_override',OVR)}
+ }
+ if(changed)store.set('airlines_seen',SEEN);
+}
+const isHidden=c=>OVR.hidden.includes(c);
+const isNewAirline=c=>!!SEEN[c]&&SEEN[c].first===today()&&!(RULES.airlines||{})[c]&&!OVR.airlines[c];
 
 // ---------- Check-in-Regeln ----------
 const airlineOf=f=>(/^([A-Z0-9]{2})\s/.exec(f.flights[0]||'')||[])[1]||'';
@@ -424,7 +465,8 @@ function ciOf(f){
 }
 
 // ---------- Ansicht Check-in ----------
-function deps(){return(data&&data.board&&data.board.departures)||[]}
+function allDeps(){return(data&&data.board&&data.board.departures)||[]}
+function deps(){return allDeps().filter(f=>!isHidden(airlineOf(f)))}
 function renderTiles(){
  const list=deps().map(f=>({f,c:ciOf(f)}));
  const open=list.filter(x=>x.c.s==='open'||x.c.s==='soon').sort((a,b)=>a.c.close-b.c.close);
@@ -460,14 +502,28 @@ function ciRow(f){
  return `<div class="ci ${c.s}">
   <div class="t">${esc(f.time)}</div>
   <div><div class="f">${esc(f.flights[0])}</div><small>${esc(f.place)} · ${esc(f.airline)}${f.type?' · '+esc(f.type):''}</small></div>
-  <div class="c4"><div class="w">${hmMs(c.open)} – ${hmMs(c.close)}${c.r.isDefault?'<span class="tag">STANDARD</span>':''}</div><div class="st">${esc(stx)}</div>${c.s==='open'||c.s==='soon'?`<div class="bar"><i style="width:${prog.toFixed(1)}%"></i></div>`:''}</div>
+  <div class="c4"><div class="w">${hmMs(c.open)} – ${hmMs(c.close)}${isNewAirline(c.r.code)?'<span class="tag">NEUE AIRLINE</span>':c.r.isDefault?'<span class="tag">STANDARD</span>':''}</div><div class="st">${esc(stx)}</div>${c.s==='open'||c.s==='soon'?`<div class="bar"><i style="width:${prog.toFixed(1)}%"></i></div>`:''}</div>
   <div style="text-align:right"><span class="chip ${i.c}" title="${esc(f.info)}">${esc(i.t)}</span></div>
  </div>`;
+}
+function renderTable(){
+ const rows=deps().map(f=>({f,c:ciOf(f)}));
+ $('#ciTableWrap').innerHTML=`<table class="ctab"><thead><tr><th>Abflug</th><th>Flug</th><th>Ziel</th><th>Airline</th><th class="r">Annahme ab</th><th class="r">Letzte Annahme</th><th>Status</th><th>Flughafen</th></tr></thead><tbody>${
+  rows.map(({f,c})=>{
+   const stx=c.s==='todo'?`öffnet in ${dur(c.open-c.now)}`:c.s==='done'?'geschlossen':`offen, noch ${dur(c.close-c.now)}`;
+   return `<tr class="${c.s}"><td class="n">${esc(f.time)}</td><td class="n">${esc(f.flights[0])}</td><td>${esc(f.place)}</td><td>${esc(f.airline)}${isNewAirline(c.r.code)?' <span class="tag">NEU</span>':''}</td><td class="n r">${hmMs(c.open)}</td><td class="n r">${hmMs(c.close)}</td><td class="stx">${esc(stx)}</td><td>${esc(shownInfo(f).t)}</td></tr>`}).join('')
+ }</tbody></table>`;
 }
 function renderCheckin(){
  if(!data){$('#tiles').innerHTML='';$('#gantt').innerHTML='';$('#ciList').innerHTML=`<p class="empty">${esc(loadErr?'Daten nicht erreichbar: '+loadErr:'Lade Daten …')}</p>`;$('#togglePast').textContent='';return}
  if(!data.board){$('#ciList').innerHTML='<p class="empty">Flugtafel beim letzten Abruf nicht verfügbar.</p>';return}
- renderTiles();renderGantt();
+ renderTiles();
+ const hid=allDeps().length-deps().length;
+ $('#hiddenNote').textContent=hid?`${hid} Abflüge ausgeblendet (Airline als nicht relevant markiert – änderbar unter „Check-in-Zeiten“).`:'';
+ document.querySelectorAll('#ciView button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===st.ciView)));
+ $('#ciTableWrap').style.display=st.ciView==='table'?'':'none';$('#ciGanttWrap').style.display=st.ciView==='table'?'none':'';
+ if(st.ciView==='table'){renderTable();return}
+ renderGantt();
  const all=deps().map(f=>({f,c:ciOf(f)}));
  const done=all.filter(x=>x.c.s==='done'),rest=all.filter(x=>x.c.s!=='done');
  $('#togglePast').textContent=done.length?(st.showPast?'abgeschlossene ausblenden':`${done.length} abgeschlossene anzeigen`):'';
@@ -508,44 +564,81 @@ function renderBoard(kind){
 // ---------- Radar ----------
 function kindOf(p){return p.c.k==='arr'||p.c.k==='dep'?p.c.k:'oth'}
 const COL={arr:'var(--arr)',dep:'var(--dep)',oth:'var(--oth)'};
+// Flache Comic-Karte: Natural-Earth-Daten (geo.json), azimutal um den Flughafen projiziert – gleiche Projektion wie die Flugzeuge
+const PLANE='M0 -6C1 -6 1.4 -5 1.4 -4L1.4 -1.2L6 1.6L6 3L1.4 1.8L1.1 4.4L2.6 5.6L2.6 6.4L0 5.8L-2.6 6.4L-2.6 5.6L-1.1 4.4L-1.4 1.8L-6 3L-6 1.6L-1.4 -1.2L-1.4 -4C-1.4 -5 -1 -6 0 -6Z';
+function projXY(lat,lon,Rk,S){const d=dist(apt.lat,apt.lon,lat,lon),b=bearing(apt.lat,apt.lon,lat,lon)*R,r=d/Rk*S;return[Math.sin(b)*r,-Math.cos(b)*r,d]}
+function geoLayer(Rk,S){
+ if(!GEO)return'';
+ const key=Rk+'|'+apt.icao;if(geoCache[key])return geoCache[key];
+ const lim=Rk*1.5;
+ const path=(lines,close)=>{let d='';for(const ln of lines){let seg='',near=false;for(let i=0;i<ln.length;i++){const [x,y,dd]=projXY(ln[i][1],ln[i][0],Rk,S);if(dd<lim)near=true;seg+=(i?'L':'M')+x.toFixed(1)+' '+y.toFixed(1)}if(near)d+=seg+(close?'Z':'')}return d};
+ let h=`<g clip-path="url(#rclip)"><circle r="${S}" fill="var(--land)"/>`;
+ h+=`<path d="${path(GEO.sea||[],true)}" fill="var(--sea)" fill-rule="evenodd" stroke="var(--mapink)" stroke-width=".7" stroke-linejoin="round"/>`;
+ h+=`<path d="${path(GEO.lakes||[],true)}" fill="var(--sea)" fill-rule="evenodd" stroke="var(--mapink)" stroke-width=".45" stroke-linejoin="round"/>`;
+ h+=`<path d="${path(GEO.rivers||[],false)}" fill="none" stroke="var(--river)" stroke-width=".9" stroke-linecap="round" stroke-linejoin="round"/>`;
+ h+=`<path d="${path(GEO.borders||[],false)}" fill="none" stroke="var(--mapink)" stroke-width=".6" stroke-dasharray="2.4 1.6" stroke-linecap="round" opacity=".65"/>`;
+ // Städte: die größten im Bereich, ohne Überlappung
+ const max=Rk<=50?6:Rk<=100?10:14,placed=[];let n=0;
+ for(const [name,lon,lat] of GEO.cities||[]){
+  if(n>=max)break;
+  const [x,y,d]=projXY(lat,lon,Rk,S);if(d<8||d>Rk*.92)continue;
+  const w=name.length*2.7+3,bx=[x+2,y-6,x+2+w,y+1];
+  if(placed.some(p=>!(bx[2]<p[0]||bx[0]>p[2]||bx[3]<p[1]||bx[1]>p[3])))continue;
+  placed.push(bx);n++;
+  h+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.3" fill="var(--panel)" stroke="var(--mapink)" stroke-width=".6"/><text x="${(x+2.6).toFixed(1)}" y="${(y-1.2).toFixed(1)}" class="mapt" font-size="5.2" fill="var(--mapink2)">${esc(name)}</text>`;
+ }
+ h+=`</g>`;
+ return geoCache[key]=h;
+}
+let BUBS=[];
+function bubble(x,y,anc,l1,l2,col){
+ const w=Math.max(l1.length*3.15,l2.length*2.55)+5,hgt=13.5,bx=anc==='end'?x-w:x;
+ for(const dy of [0,-15,15,-30,30,-45,45]){const r=[bx,y+dy-8,bx+w,y+dy+5.5];if(!BUBS.some(b=>!(r[2]<b[0]||r[0]>b[2]||r[3]<b[1]||r[1]>b[3]))){y+=dy;BUBS.push(r);break}}
+ return `<rect x="${bx.toFixed(1)}" y="${(y-8).toFixed(1)}" width="${w.toFixed(1)}" height="${hgt}" rx="3" fill="var(--panel)" stroke="var(--mapink)" stroke-width=".55"/>`+
+  `<text x="${(bx+2.5).toFixed(1)}" y="${(y-1.6).toFixed(1)}" font-size="6" font-weight="700" fill="var(--ink)" class="lab">${esc(l1)}</text>`+
+  `<text x="${(bx+2.5).toFixed(1)}" y="${(y+4).toFixed(1)}" font-size="4.9" font-weight="700" fill="${col}" class="lab">${esc(l2)}</text>`;
+}
 function renderScope(){
  const svg=$('#scope'),Rk=st.range,S=96;
- let h='';
+ let h=`<defs><clipPath id="rclip"><circle r="${S}"/></clipPath></defs>`;
+ h+=geoLayer(Rk,S);
+ if(!GEO)h+=`<circle r="${S}" fill="var(--land)"/>`;
  for(const f of [.25,.5,1]){
-  h+=`<circle r="${S*f}" fill="none" stroke="var(--line)" stroke-width="${f===1?.8:.5}"/>`;
-  h+=`<text x="2" y="${-S*f+6}" font-size="5.6" fill="var(--mute)">${nf(Rk*f)} km</text>`;
+  if(f<1)h+=`<circle r="${S*f}" fill="none" stroke="var(--mapink)" stroke-width=".5" stroke-dasharray="1.2 2.2" opacity=".55"/>`;
+  const t=`${nf(Rk*f)} km`,w=t.length*2.6+4;
+  const ry=f<1?-S*f:-S+7;
+  h+=`<rect x="${(-w/2).toFixed(1)}" y="${(ry-3.6).toFixed(1)}" width="${w.toFixed(1)}" height="7.2" rx="3.6" fill="var(--panel)" stroke="var(--mapink)" stroke-width=".45"/><text y="${(ry+1.8).toFixed(1)}" font-size="4.8" text-anchor="middle" class="mapt" fill="var(--mapink)">${t}</text>`;
  }
- h+=`<line x1="0" y1="${-S}" x2="0" y2="${S}" stroke="var(--line)" stroke-width=".4"/><line x1="${-S}" y1="0" x2="${S}" y2="0" stroke="var(--line)" stroke-width=".4"/>`;
- h+=`<text x="0" y="${-S-4}" font-size="6" text-anchor="middle" fill="var(--mute)" font-weight="700">N</text>`;
- h+=`<circle r="5" fill="var(--ink)"/><text y="1.8" font-size="4.6" text-anchor="middle" fill="var(--panel)" font-weight="700">${esc(apt.iata)}</text>`;
+ h+=`<circle r="${S}" fill="none" stroke="var(--mapink)" stroke-width="2.2"/>`;
+ h+=`<g transform="translate(${(S*.74).toFixed(1)} ${(-S*.74).toFixed(1)})"><circle r="6" fill="var(--panel)" stroke="var(--mapink)" stroke-width=".7"/><path d="M0 -4.2L1.8 1.2L0 .2L-1.8 1.2Z" fill="var(--arr)" stroke="var(--mapink)" stroke-width=".4"/><text y="4.6" font-size="3.6" text-anchor="middle" font-weight="700" fill="var(--mapink)">N</text></g>`;
  if(data){
   const items=[];
   for(const p of planes){
    const k=kindOf(p);if(k==='oth'&&(!st.others||p.d>Rk))continue;
-   const b=bearing(apt.lat,apt.lon,p.lat,p.lon)*R,out=p.d>Rk,rr=out?S+4:p.d/Rk*S;
-   const x=Math.sin(b)*rr,y=-Math.cos(b)*rr;
-   items.push({p,k,x,y,out});
+   const b=bearing(apt.lat,apt.lon,p.lat,p.lon)*R,out=p.d>Rk,rr=out?S-3:p.d/Rk*S;
+   items.push({p,k,x:Math.sin(b)*rr,y:-Math.cos(b)*rr,out});
   }
-  items.sort((a,b)=>(a.k==='oth')-(b.k==='oth')).reverse();
+  items.sort((a,b)=>(b.k==='oth')-(a.k==='oth'));
+  for(const {p,k,x,y,out} of items)if(k==='arr'&&!out&&!p.ground)h+=`<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="0" y2="0" stroke="var(--arr)" stroke-width=".7" stroke-dasharray="1.6 2" stroke-linecap="round" opacity=".85"/>`;
+  const labels=[];BUBS=[];
   for(const it of items){
    const {p,k,x,y,out}=it,sel=st.sel===p.hex,c=COL[k];
-   if(k!=='oth'&&!out&&k==='arr'&&!p.ground)h+=`<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="0" y2="0" stroke="${c}" stroke-width=".5" stroke-dasharray="1.5 2" opacity=".7"/>`;
    const rot=out?Math.atan2(x,-y)/R:(p.trk||0);
-   const sz=k==='oth'?.7:1.15;
-   h+=`<g class="pt" data-hex="${esc(p.hex)}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" style="cursor:pointer">`;
-   h+=`<circle r="7" fill="transparent"/>`;
-   h+=out?`<path d="M0 -3 L2.6 2 L-2.6 2 Z" fill="${c}" transform="rotate(${rot.toFixed(0)})"/>`
-         :`<path d="M0 -4 L2.8 3.2 L0 1.8 L-2.8 3.2 Z" fill="${c}" stroke="var(--panel)" stroke-width=".5" transform="rotate(${rot.toFixed(0)}) scale(${sz})"/>`;
-   if(sel)h+=`<circle r="6" fill="none" stroke="var(--ink)" stroke-width=".8"/>`;
-   if(k!=='oth'||sel){
-    const lab=(p.fl?p.fl.flights[0]:(p.cs||p.reg||p.hex))+(p.guess?' ?':'');
-    const tx=x>40?-6:6,anc=x>40?'end':'start';
-    h+=`<text x="${tx}" y="-1.5" font-size="6.4" font-weight="700" fill="var(--ink)" text-anchor="${anc}" paint-order="stroke" stroke="var(--panel)" stroke-width="1.6">${esc(lab)}</text>`;
-    h+=`<text x="${tx}" y="5.6" font-size="5.4" fill="${c}" text-anchor="${anc}" paint-order="stroke" stroke="var(--panel)" stroke-width="1.6">${nf(p.d)} km${k==='arr'&&!p.ground&&etaNow(p)!=null?' · ~'+Math.max(0,Math.round(etaNow(p)))+' min':''}</text>`;
-   }
+   h+=`<g class="pt" data-hex="${esc(p.hex)}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" style="cursor:pointer"><circle r="8" fill="transparent"/>`;
+   if(sel)h+=`<circle r="8" fill="none" stroke="var(--mapink)" stroke-width=".9" stroke-dasharray="2 1.4"/>`;
+   h+=out?`<path d="M0 -4L3.4 2.6L-3.4 2.6Z" fill="${c}" stroke="var(--mapink)" stroke-width=".6" stroke-linejoin="round" transform="rotate(${rot.toFixed(0)})"/>`
+         :`<path d="${PLANE}" fill="${c}" stroke="var(--mapink)" stroke-width=".7" stroke-linejoin="round" transform="rotate(${rot.toFixed(0)}) scale(${k==='oth'?.55:.95})"/>`;
    h+=`</g>`;
+   if(k!=='oth'||sel){
+    const l1=(p.fl?p.fl.flights[0]:(p.cs||p.reg||p.hex))+(p.guess?' ?':'');
+    const l2=`${nf(p.d)} km${k==='arr'&&!p.ground&&etaNow(p)!=null?' · ~'+Math.max(0,Math.round(etaNow(p)))+' min':''}`;
+    const ix=out?x*.86:x,iy=out?y*.86:y,anc=ix>30?'end':'start';
+    labels.push(bubble(ix+(anc==='end'?-8:8),iy,anc,l1,l2,c));
+   }
   }
+  h+=labels.join('');
  }
+ h+=`<g><circle r="6.5" fill="var(--mapink)" stroke="var(--panel)" stroke-width="1"/><text y="1.9" font-size="5" text-anchor="middle" fill="var(--panel)" font-weight="700">${esc(apt.iata)}</text></g>`;
  svg.innerHTML=h;
  document.querySelectorAll('#range button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.r===st.range)));
 }
@@ -589,43 +682,60 @@ function render(){
 }
 
 // ---------- Einstellungen ----------
-function openSettings(){
- const codes=new Set(Object.keys(RULES.airlines||{}));
- for(const f of deps())codes.add(airlineOf(f));
+function settingsCodes(){
+ const codes=new Set([...Object.keys(RULES.airlines||{}),...Object.keys(SEEN),...Object.keys(OVR.airlines),...OVR.hidden]);
+ for(const f of allDeps())codes.add(airlineOf(f));
  codes.delete('');
- const names={};for(const f of deps())names[airlineOf(f)]=f.airline;
- $('#sbody').innerHTML=[...codes].sort().map(c=>{
-  const a=(RULES.airlines||{})[c]||{},o=(OVR.airlines||{})[c]||{},d=RULES.default||{};
-  return `<tr data-c="${esc(c)}"><td><b>${esc(c)}</b> ${esc(a.name||names[c]||'')}${o.open!=null||o.close!=null?'<small>eigene Werte</small>':''}</td>
-   <td><input type="number" min="0" max="600" step="5" data-k="open" value="${esc(o.open??a.open??d.open)}" aria-label="${esc(c)} öffnet Minuten vor Abflug"> <small>min vorher</small></td>
-   <td><input type="number" min="0" max="300" step="5" data-k="close" value="${esc(o.close??a.close??d.close)}" aria-label="${esc(c)} schließt Minuten vor Abflug"> <small>min vorher</small></td>
-   <td class="srcc"><small>${esc(a.src||d.src||'')}</small></td></tr>`}).join('')+
-  `<tr><td colspan="4"><small>Alle anderen Airlines: ${esc(RULES.default.open)} bis ${esc(RULES.default.close)} min vorher – ${esc(RULES.default.src||'')}. Früheste Öffnung ${esc(RULES.airportOpensAt||'05:00')} (Flughafen öffnet).</small></td></tr>`;
+ for(const c of Object.keys(OVR.removed))codes.delete(c);
+ return [...codes].sort();
+}
+function openSettings(){
+ const d=RULES.default||{},todayCodes=new Set(allDeps().map(airlineOf));
+ const removed=Object.keys(OVR.removed);
+ $('#sbody').innerHTML=settingsCodes().map(c=>{
+  const a=(RULES.airlines||{})[c]||{},o=OVR.airlines[c]||{},seen=SEEN[c]||{};
+  const name=a.name||seen.name||'';
+  const info=[todayCodes.has(c)?'heute auf der Tafel':(seen.last?'zuletzt '+seen.last.split('-').reverse().join('.'):''),isNewAirline(c)?'neu – Standardzeiten, bitte prüfen':'',o.open!=null?'eigene Werte':''].filter(Boolean).join(' · ');
+  return `<tr data-c="${esc(c)}"${isHidden(c)?' class="off"':''}>
+   <td><label class="rel"><input type="checkbox" data-k="rel"${isHidden(c)?'':' checked'} aria-label="${esc(c)} relevant"> <b>${esc(c)}</b> ${esc(name)}</label><small>${esc(info)}</small></td>
+   <td><input type="number" min="0" max="600" step="5" data-k="open" value="${esc(o.open??a.open??d.open)}" aria-label="${esc(c)} öffnet Minuten vor Abflug"></td>
+   <td><input type="number" min="0" max="300" step="5" data-k="close" value="${esc(o.close??a.close??d.close)}" aria-label="${esc(c)} schließt Minuten vor Abflug"></td>
+   <td class="srcc"><small>${esc(a.src||d.src||'')}</small></td>
+   <td>${todayCodes.has(c)?'<small>fliegt heute</small>':`<button class="btn sm" data-del="${esc(c)}" title="Aus der Liste entfernen – kommt automatisch zurück, wenn die Airline wieder fliegt">Entfernen</button>`}</td></tr>`}).join('')+
+  `<tr><td colspan="5"><small>Häkchen weg = Airline nicht relevant: ihre Abflüge werden in der Check-in-Ansicht ausgeblendet. „Entfernen“ = Airline kommt nicht mehr: verschwindet aus der Liste und kommt automatisch zurück, sobald sie wieder auf der Tafel steht. Neue Airlines erscheinen von selbst mit den Standardzeiten ${esc(d.open)} bis ${esc(d.close)} min (${esc(d.src||'')}). Früheste Öffnung ${esc(RULES.airportOpensAt||'05:00')}.</small>${removed.length?`<small>Entfernt: ${removed.map(c=>`<button class="lnk" data-undel="${esc(c)}">${esc(c)} zurückholen</button>`).join(' ')}</small>`:''}</td></tr>`;
  $('#smsg').textContent='';
  $('#settings').classList.add('on');
 }
 function readSettings(){
- const out={airlines:{}};
+ const out={airlines:{},hidden:[],removed:{...OVR.removed}};
  document.querySelectorAll('#sbody tr[data-c]').forEach(tr=>{
   const c=tr.dataset.c,a=(RULES.airlines||{})[c]||{},d=RULES.default||{};
+  if(!tr.querySelector('[data-k=rel]').checked)out.hidden.push(c);
   const o=+tr.querySelector('[data-k=open]').value,cl=+tr.querySelector('[data-k=close]').value;
   if(!Number.isFinite(o)||!Number.isFinite(cl))return;
   if(o!==(a.open??d.open)||cl!==(a.close??d.close))out.airlines[c]={open:o,close:cl};
  });
  return out;
 }
+function saveSettings(msg){OVR=readSettings();store.set('rules_override',OVR);$('#smsg').textContent=msg||'Gespeichert.';render()}
 $('#openSettings').addEventListener('click',openSettings);
 $('#sClose').addEventListener('click',()=>$('#settings').classList.remove('on'));
-$('#settings').addEventListener('click',e=>{if(e.target.id==='settings')$('#settings').classList.remove('on')});
+$('#settings').addEventListener('click',e=>{
+ if(e.target.id==='settings'){$('#settings').classList.remove('on');return}
+ const del=e.target.closest('[data-del]');
+ if(del){const c=del.dataset.del;OVR=readSettings();OVR.removed[c]=today();delete OVR.airlines[c];OVR.hidden=OVR.hidden.filter(x=>x!==c);delete SEEN[c];store.set('airlines_seen',SEEN);store.set('rules_override',OVR);openSettings();$('#smsg').textContent=`${c} entfernt.`;render();return}
+ const un=e.target.closest('[data-undel]');
+ if(un){OVR=readSettings();delete OVR.removed[un.dataset.undel];store.set('rules_override',OVR);openSettings();render()}
+});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#settings').classList.remove('on')});
-$('#sSave').addEventListener('click',()=>{OVR=readSettings();store.set('rules_override',OVR);$('#smsg').textContent='Gespeichert.';render()});
-$('#sReset').addEventListener('click',()=>{OVR={airlines:{}};store.del('rules_override');openSettings();$('#smsg').textContent='Startwerte wiederhergestellt.';render()});
+$('#sSave').addEventListener('click',()=>saveSettings());
+$('#sbody').addEventListener('change',e=>{if(e.target.dataset.k==='rel'){e.target.closest('tr').classList.toggle('off',!e.target.checked);saveSettings(e.target.checked?'Wieder relevant.':'Ausgeblendet.')}});
+$('#sReset').addEventListener('click',()=>{OVR={airlines:{},hidden:[],removed:{}};store.del('rules_override');openSettings();$('#smsg').textContent='Startwerte wiederhergestellt.';render()});
 $('#sCopy').addEventListener('click',async()=>{
- const cur=readSettings(),all={};
- document.querySelectorAll('#sbody tr[data-c]').forEach(tr=>{all[tr.dataset.c]={open:+tr.querySelector('[data-k=open]').value,close:+tr.querySelector('[data-k=close]').value}});
- const txt='Check-in-Zeiten INN (Minuten vor Abflug):\n'+Object.entries(all).map(([c,v])=>`${c}: öffnet ${v.open}, schließt ${v.close}`).join('\n');
+ const lines=[];
+ document.querySelectorAll('#sbody tr[data-c]').forEach(tr=>{const c=tr.dataset.c;lines.push(`${c}: öffnet ${tr.querySelector('[data-k=open]').value}, schließt ${tr.querySelector('[data-k=close]').value}${tr.querySelector('[data-k=rel]').checked?'':' (nicht relevant)'}`)});
+ const txt='Check-in-Zeiten INN (Minuten vor Abflug):\n'+lines.join('\n');
  try{await navigator.clipboard.writeText(txt);$('#smsg').textContent='Kopiert – einfach Claude schicken.'}catch(e){$('#smsg').textContent='Kopieren nicht möglich.'}
- void cur;
 });
 
 // ---------- Ereignisse ----------
@@ -634,6 +744,7 @@ $('#range').addEventListener('click',e=>{const b=e.target.closest('button');if(!
 $('#others').checked=st.others;
 $('#others').addEventListener('change',e=>{st.others=e.target.checked;store.set('others',st.others);renderScope()});
 $('#togglePast').addEventListener('click',()=>{st.showPast=!st.showPast;renderCheckin()});
+$('#ciView').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.ciView=b.dataset.v;store.set('ciView',st.ciView);renderCheckin()});
 function selectHex(hex){
  st.sel=st.sel===hex?null:hex;
  if(st.sel&&window.matchMedia('(max-width:900px)').matches&&st.tab!=='radar'){st.tab='radar';store.set('tab',st.tab)}

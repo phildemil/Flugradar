@@ -53,7 +53,7 @@ jobs:
       - name: Daten abrufen
         run: |
           mkdir -p site/data
-          cp index.html rules.json site/
+          cp index.html rules.json geo.json site/
           python3 scripts/update.py site/data
 
       - uses: actions/upload-pages-artifact@v5
