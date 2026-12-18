@@ -485,6 +485,13 @@ function matchBoard(){
   // ~4000 ft/min Steigen). Spielraum: 5 min bei gemeldeter Start-/Landezeit, 15 min bei geschätzter.
   const possible=(p,f)=>{
    if(p.ground)return true;
+   // Richtung: Ein Flug aus London kommt nicht aus dem Süden. Der Flieger muss ungefähr in der Richtung
+   // des Herkunfts- bzw. Zielorts stehen (nah am Flughafen großzügiger, weil Anflüge Bögen fliegen).
+   const ll=placeLL(f.place);
+   if(ll&&p.d>40){
+    const diff=Math.abs(((bearing(apt.lat,apt.lon,p.lat,p.lon)-bearing(apt.lat,apt.lon,ll[0],ll[1]))%360+540)%360-180);
+    if(diff>(p.d<120?100:60))return false;
+   }
    const m=/(gestartet|gelandet|erwartet)\s*(\d{1,2}:\d{2})/i.exec(f.info||'');if(!m)return true;
    const T=tOf(m[2]),done=!/erwartet/i.test(m[1]),slack=(done?5:15)*60000;
    if(k==='dep'){const need=Math.max((p.alt||0)/4000,p.d/12)*60000;return nowMs-T>=need-slack}
@@ -548,6 +555,20 @@ const etaNow=p=>{const e=etaMin(p);return e==null?null:e-ageMin()}; // ab jetzt 
 // Angezeigte Minuten bis zur Landung: nur für Flüge auf der Tafel. Die Tafelzeit gilt, solange sie physikalisch
 // möglich ist (im Schnitt schneller als ~600 km/h geht es im Anflug nicht) und nicht weit hinter der Schätzung liegt; sonst die Schätzung.
 // Flieger ohne Tafel-Eintrag: keine Minuten, nur Kilometer.
+// Ungefähre Lage der Orte auf der Innsbrucker Tafel – nur für die Richtungsprüfung bei vermuteten Zuordnungen.
+// Unbekannter Ort: keine Richtungsprüfung.
+const PLACES={london:[51.4,-0.3],bristol:[51.38,-2.72],manchester:[53.35,-2.27],birmingham:[52.45,-1.75],edinburgh:[55.95,-3.36],
+ glasgow:[55.87,-4.43],leeds:[53.87,-1.66],newcastle:[55.04,-1.69],liverpool:[53.33,-2.85],'east midlands':[52.83,-1.33],
+ southampton:[50.95,-1.36],exeter:[50.73,-3.41],belfast:[54.66,-6.22],dublin:[53.42,-6.27],aberdeen:[57.2,-2.2],cardiff:[51.4,-3.34],
+ norwich:[52.68,1.28],bournemouth:[50.78,-1.84],doncaster:[53.48,-1.01],humberside:[53.57,-0.35],jersey:[49.21,-2.2],
+ amsterdam:[52.31,4.76],rotterdam:[51.96,4.44],eindhoven:[51.45,5.37],'brüssel':[50.9,4.48],'bruessel':[50.9,4.48],brussels:[50.9,4.48],
+ antwerpen:[51.19,4.46],luxemburg:[49.63,6.21],wien:[48.11,16.57],graz:[46.99,15.44],'düsseldorf':[51.29,6.77],hamburg:[53.63,9.99],
+ berlin:[52.37,13.5],frankfurt:[50.03,8.57],'köln':[50.87,7.14],hannover:[52.46,9.69],bremen:[53.05,8.79],'münster':[52.13,7.68],
+ stuttgart:[48.69,9.22],kopenhagen:[55.62,12.65],billund:[55.74,9.15],aalborg:[57.09,9.85],stockholm:[59.65,17.92],
+ 'göteborg':[57.66,12.28],oslo:[60.19,11.1],helsinki:[60.32,24.96],tallinn:[59.41,24.83],riga:[56.92,23.97],warschau:[52.17,20.97],
+ paris:[49.0,2.55],'zürich':[47.46,8.55],genf:[46.24,6.11],rom:[41.8,12.25],neapel:[40.88,14.29],palma:[39.55,2.74],
+ 'tel aviv':[32.0,34.88]};
+const placeLL=pl=>{const t=(pl||'').toLowerCase();for(const k in PLACES)if(new RegExp('(^|[^a-zäöüß])'+k+'($|[^a-zäöüß])').test(t))return PLACES[k];return null};
 // Ein Name für Flieger ohne Flugnummer – überall gleich: Rufzeichen, sonst Kennzeichen, sonst Kennung
 const pName=p=>p.cs||p.reg||p.hex;
 function arrEta(p){
