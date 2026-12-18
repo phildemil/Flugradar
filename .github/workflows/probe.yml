@@ -1,0 +1,19 @@
+name: probe
+on:
+  push:
+    branches: [probe]
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/probe.py
+      - run: |
+          git config user.name probe
+          git config user.email probe@users.noreply.github.com
+          git checkout -q -b probe-result
+          git add -f probe_out.txt
+          git commit -qm "probe result"
+          git push -q origin probe-result --force
