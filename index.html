@@ -253,7 +253,7 @@ function matchBoard(){
    if(cand.length===1){x.f.p=cand[0];cand[0].fl=x.f}
   }
   // Dritter Versuch: gleiche Airline, und die Zeit passt (z. B. Landung in 3 min ↔ „erwartet 09:00“)
-  const nowMs=Date.now();
+  const nowMs=data.generated*1000; // Zeitpunkt der Positionsdaten
   const tOf=t=>{const [h,mi]=t.split(':').map(Number),d=new Date();d.setHours(h,mi,0,0);return d.getTime()};
   const fTime=f=>{const m=/(\d{1,2}:\d{2})/.exec(f.info||'');return tOf(m?m[1]:f.time)};
   const pTime=p=>{
@@ -261,12 +261,29 @@ function matchBoard(){
    if(k==='arr'){const e=etaMin(p);return e==null?null:nowMs+e*60000}
    return p.gs>60?nowMs-p.d/(p.gs*1.852)*3600000:null;
   };
-  const cands=planes.filter(p=>!p.fl&&p.cs&&p.c.k===k).map(p=>({p,t:pTime(p)})).filter(c=>c.t!=null).sort((a,b)=>a.p.d-b.p.d);
-  for(const c of cands){
-   const opts=rest.filter(x=>!x.f.p&&x.pref.has(c.p.cs.slice(0,3))).map(x=>({x,diff:Math.abs(fTime(x.f)-c.t)})).sort((a,b)=>a.diff-b.diff);
-   if(!opts.length||opts[0].diff>20*60000)continue;
-   if(opts.length>1&&opts[1].diff-opts[0].diff<5*60000)continue;
-   opts[0].x.f.p=c.p;c.p.fl=opts[0].x.f;
+  // Kandidaten: Route passt, oder Route unbekannt und das Flugzeug verhält sich passend
+  const fits=p=>{
+   if(p.r)return p.c.k===k;
+   if(p.ground)return p.d<6;
+   const low=p.alt!=null&&p.alt<20000;
+   return k==='arr'?p.d<250&&(p.toward||p.d<30)&&(p.vr<-200||low)
+                   :p.d<200&&!p.toward&&(p.vr>200||low);
+  };
+  const cands=planes.filter(p=>!p.fl&&p.cs&&fits(p)).map(p=>({p,t:pTime(p)})).filter(c=>c.t!=null).sort((a,b)=>a.p.d-b.p.d);
+  // Alle Paare Flugzeug↔Flug bewerten, beste zuerst; nur eindeutige Paare übernehmen.
+  // Toleranz: 12 min bei Zeitangabe der Tafel („erwartet 09:10“), sonst 30 min zum Plan.
+  const pairs=[];
+  for(const c of cands)for(const x of rest){
+   if(x.f.p||!x.pref.has(c.p.cs.slice(0,3)))continue;
+   const diff=Math.abs(fTime(x.f)-c.t),tol=(/\d{1,2}:\d{2}/.test(x.f.info||'')?12:30)*60000;
+   if(diff<=tol)pairs.push({c,x,diff});
+  }
+  pairs.sort((a,b)=>a.diff-b.diff);
+  for(const pr of pairs){
+   if(pr.c.p.fl||pr.x.f.p)continue;
+   const unclear=pairs.some(q=>q!==pr&&q.diff-pr.diff<5*60000&&((q.c===pr.c&&!q.x.f.p)||(q.x===pr.x&&!q.c.p.fl)));
+   if(unclear)continue;
+   pr.x.f.p=pr.c.p;pr.c.p.fl=pr.x.f;
   }
  }
  // Flugzeug ohne Routeninfo, aber auf der Tafel → Richtung von der Tafel übernehmen
@@ -274,13 +291,15 @@ function matchBoard(){
 }
 
 // ---------- Texte ----------
-const etaMin=p=>p.gs>60?p.d/(p.gs*1.852)*60:null;
+const etaMin=p=>p.gs>60?p.d/(p.gs*1.852)*60:null;          // ab Datenstand
+const ageMin=()=>data?Math.max(0,(Date.now()/1000-data.generated)/60):0;
+const etaNow=p=>{const e=etaMin(p);return e==null?null:e-ageMin()}; // ab jetzt
 function liveText(p,k){
  if(p.ground){
   if(p.d<6)return k==='dep'?(p.gs>5?'rollt':'am Boden'):(p.gs>40?'landet':'am Boden');
   return 'am Boden, '+nf(p.d)+' km';
  }
- if(k==='arr'){const e=etaMin(p);return e==null?nf(p.d)+' km':e<1.5?'Landung':`~${Math.round(e)} min`}
+ if(k==='arr'){const e=etaNow(p);return e==null?nf(p.d)+' km':e<1.5?'Landung':`~${Math.round(e)} min`}
  return `${nf(p.d)} km`;
 }
 function chipClass(f){
@@ -358,7 +377,7 @@ function renderList(){
  }
  const fl=(data.board&&data.board[m==='arr'?'arrivals':'departures'])||[];
  const past=fl.filter(f=>f.past),now=fl.filter(f=>!f.past);
- const extra=planes.filter(p=>p.c.k===m&&!p.fl).sort((a,b)=>m==='arr'?(etaMin(a)??999)-(etaMin(b)??999):a.d-b.d);
+ const extra=planes.filter(p=>p.c.k===m&&!p.fl).sort((a,b)=>m==='arr'?(etaNow(a)??999)-(etaNow(b)??999):a.d-b.d);
  bc.textContent=now.length+extra.length;
  let h='';
  if(!data.board)h+=`<p class="empty"><strong>Flugtafel gerade nicht verfügbar</strong>Die Flughafen-Seite war beim letzten Abruf nicht erreichbar.</p>`;
@@ -398,7 +417,8 @@ function popHtml(p){
   <dt>Höhe</dt><dd>${p.ground?'am Boden':p.alt!=null?`${nf(p.alt)} ft (${nf(p.alt*0.3048)} m)`:'—'}</dd>
   <dt>Steigen</dt><dd>${p.vr?`${p.vr>0?'+':''}${nf(p.vr)} ft/min`:'—'}</dd>
   <dt>Tempo</dt><dd>${p.gs?`${nf(p.gs*1.852)} km/h`:'—'}</dd>
-  <dt>Entfernung</dt><dd>${nf(p.d)} km zu ${esc(apt.iata)}${k==='arr'&&!p.ground&&etaMin(p)!=null?` · ~${Math.round(etaMin(p))} min`:''}</dd>
+  <dt>Stand</dt><dd>${hm(data.generated)} (vor ${Math.round(ageMin())} min)</dd>
+  <dt>Entfernung</dt><dd>${nf(p.d)} km zu ${esc(apt.iata)}${k==='arr'&&!p.ground&&etaNow(p)!=null?` · ~${Math.max(0,Math.round(etaNow(p)))} min`:''}</dd>
  </dl><a href="https://adsb.lol/?icao=${encodeURIComponent(p.hex)}" target="_blank" rel="noopener">Live auf adsb.lol verfolgen</a></div>`;
 }
 function select(hex,pan){
