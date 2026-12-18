@@ -125,7 +125,11 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;cursor:point
     .ctab tbody tr{cursor:pointer}
     .ctab .stick{position:sticky;left:0;z-index:1;background:var(--panel)}
     .ctab thead .stick{z-index:2}
-    .ctab .cs2{display:block;font:500 12px Barlow,sans-serif;color:var(--mute);white-space:nowrap}
+    .ctab .cs2{display:block;width:0;min-width:100%;overflow:hidden;font:500 12px Barlow,sans-serif;color:var(--mute);white-space:nowrap;text-overflow:ellipsis}
+    .ctab .cs2 span{display:inline-block}
+    .ctab .cs2.run{text-overflow:clip}
+    .ctab .cs2.run span{animation:tick var(--dur,8s) linear infinite;padding-right:0}
+    @keyframes tick{0%,12%{transform:translateX(0)}100%{transform:translateX(-50%)}}
     #colPanel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px;max-width:420px}
     .cph b{display:block;font-size:16px}.cph small{color:var(--mute);font-size:13px}
     .cpr{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
@@ -162,7 +166,8 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;cursor:point
     .tag{font-size:11px;font-weight:700;color:var(--warn);margin-left:6px}
     .chip{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;font-size:13px;font-weight:600;padding:2px 8px;border-radius:12px;background:var(--bg);color:var(--mute);white-space:nowrap}
     .chip.ok{color:var(--open)}.chip.go{background:var(--dep);color:#fff}.chip.late{color:var(--warn)}.chip.bad{background:var(--arr);color:#fff}
-    @media(max-width:600px){.ci{grid-template-columns:50px minmax(0,1fr) 112px;gap:10px}.ci .c4{grid-column:2/-1}}
+    .chipc{text-align:right}
+    @media(max-width:600px){.ci{grid-template-columns:50px minmax(0,1fr) auto;gap:4px 10px}.ci .c4{grid-column:2/-1;grid-row:2}.ci .chipc{grid-column:3;grid-row:1;align-self:start}.ci .chipc .chip{max-width:140px}}
     </style>
     <h2><span>Abflüge heute</span></h2>
     <div id="ciList"></div>
@@ -554,7 +559,7 @@ function ciRow(f){
   <div class="t">${esc(f.time)}</div>
   <div><div class="f">${esc(f.flights[0])}${f.flights.length>1?` <span style="font:500 13px Barlow,sans-serif;color:var(--mute)">auch ${esc(f.flights.slice(1).join(', '))}</span>`:''}</div><small>${esc(f.place)} · ${esc(f.airline)}${f.type?' · '+esc(f.type):''}</small></div>
   <div class="c4"><div class="w">${hmMs(c.open)} – ${hmMs(c.close)}${isNewAirline(c.r.code)?'<span class="tag">NEUE AIRLINE</span>':c.r.isDefault?'<span class="tag">STANDARD</span>':''}</div><div class="st">${esc(stx)}</div>${c.s==='open'||c.s==='soon'?`<div class="bar"><i style="width:${prog.toFixed(1)}%"></i></div>`:''}</div>
-  <div style="text-align:right"><span class="chip ${i.c}" title="${esc(f.info)}">${esc(i.t)}</span></div>
+  <div class="chipc"><span class="chip ${i.c}" title="${esc(f.info)}">${esc(i.t)}</span></div>
  </div>`;
 }
 const GRACE=15*60000; // so lange bleibt ein abgeschlossener Flug noch sichtbar
@@ -562,7 +567,7 @@ const isOld=x=>x.c.s==='done'&&x.c.now-x.c.close>GRACE;
 const doneText=c=>`geschlossen seit ${dur(c.now-c.close)}`;
 // Spalten der Tabelle – Reihenfolge und Sichtbarkeit pro Gerät einstellbar
 const COLS={
- flight:{t:'Flug',cell:({f})=>`<td class="n stick">${esc(f.flights[0])}${f.flights.length>1?`<small class="cs2">${esc(f.flights.slice(1).join(' · '))}</small>`:''}</td>`},
+ flight:{t:'Flug',cell:({f})=>`<td class="n stick">${esc(f.flights[0])}${f.flights.length>1?`<small class="cs2"><span>${esc(f.flights.slice(1).join(' · '))}</span></small>`:''}</td>`},
  dest:{t:'Ziel',cell:({f})=>`<td>${esc(f.place)}</td>`},
  open:{t:'Annahme ab',r:1,cell:({c})=>`<td class="n r">${hmMs(c.open)}</td>`},
  close:{t:'Letzte Annahme',r:1,cell:({c})=>`<td class="n r">${hmMs(c.close)}</td>`},
@@ -588,6 +593,11 @@ function renderTable(){
   (cur.length?cur.map(row).join(''):`<tr><td colspan="${n}" class="empty">Heute keine offene Gepäckannahme mehr.</td></tr>`)
  }</tbody></table>`;
  $('#colBtn').style.display='';
+ // Zusatz-Flugnummern, die nicht hineinpassen, langsam durchlaufen lassen
+ requestAnimationFrame(()=>document.querySelectorAll('.ctab .cs2').forEach(b=>{
+  const sp=b.firstElementChild;if(!sp||b.classList.contains('run'))return;
+  if(sp.scrollWidth>b.clientWidth+1){const t=sp.textContent;sp.textContent=t+'   ·   '+t+'   ·   ';b.style.setProperty('--dur',Math.max(6,t.length*.45)+'s');b.classList.add('run')}
+ }));
 }
 function renderColPanel(){
  $('#colPanel').innerHTML=`<div class="cph"><b>Spalten</b><small>Reihenfolge mit den Pfeilen, Häkchen = anzeigen. Gilt für dieses Gerät.</small></div>`+
@@ -791,7 +801,7 @@ function zoomAt(f,sx,sy){
  const end=e=>{pts.delete(e.pointerId);last=null;if(!pts.size)box.classList.remove('drag')};
  box.addEventListener('pointerup',e=>{
   const wasClick=moved<6&&pts.size===1;end(e);
-  if(wasClick){const t=document.elementFromPoint(e.clientX,e.clientY)?.closest('.pt');if(t)selectHex(t.dataset.hex)}
+  if(wasClick){const t=document.elementFromPoint(e.clientX,e.clientY)?.closest('.pt');if(t)selectHex(t.dataset.hex);else if(st.sel){st.sel=null;render()}}
  });
  box.addEventListener('pointercancel',end);
  $('#zin').addEventListener('click',()=>zoomAt(1/1.5,VW/2,VH/2));
