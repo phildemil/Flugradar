@@ -460,6 +460,27 @@ function placeMatch(place,p,k){
  const first=ALIAS[toks[0]]||toks[0],name=fold(p.r.names[j]).split(/[\s,-]+/)[0];
  return toks.includes(fold(p.r.iata[j]))||toks.includes(fold(p.r.codes[j]))||name===first||name.startsWith(first)||first.startsWith(name);
 }
+// Flugzeugtyp: Tafel und ADS-B nennen dieselben Codes (A319, A20N …). A20N = A320neo → gleiche Größe wie A320.
+const FAM={A19N:'A319',A20N:'A320',A21N:'A321',A18N:'A318'};
+const famOf=t=>{t=String(t||'').toUpperCase();return FAM[t]||t};
+const typeClash=(p,f)=>!!(p.type&&f.type&&famOf(p.type)!==famOf(f.type));
+// Rotation: dasselbe Flugzeug kommt als „EW 9714“ an und fliegt als „EW 9715“ wieder ab (gleiche Airline, Nummer +1).
+// Sicher zugeordnete Ankünfte merken wir uns mit Kennzeichen – so ist der spätere Abflug eindeutig.
+let ROT=store.get('rot',{});
+const fnParse=fn=>{const m=/^([A-Z0-9]{2})\s*0*(\d+)$/.exec(String(fn).replace(/\s+/g,' ').trim());return m?{c:m[1],n:+m[2]}:null};
+function rotFits(p,f){
+ const r=p.reg&&ROT[p.reg];if(!r)return false;
+ const a=fnParse(r.fn);if(!a)return false;
+ return f.flights.some(fn=>{const d=fnParse(fn);return d&&d.c===a.c&&d.n===a.n+1});
+}
+function rotLearn(b){
+ const day=b.day||viennaDay();let ch=false;
+ for(const k of Object.keys(ROT))if(ROT[k].day!==day){delete ROT[k];ch=true}
+ for(const f of b.arrivals||[])if(f.p&&f.p.reg&&!f.maybe&&(!f.p.guess||f.p.ground)){
+  const o=ROT[f.p.reg];if(!o||o.fn!==f.flights[0]){ROT[f.p.reg]={fn:f.flights[0],day};ch=true}
+ }
+ if(ch)store.set('rot',ROT);
+}
 // Flugtafel ↔ Flugzeug: zuerst exakte Rufzeichen (TRA6833), dann eindeutige Airline im Anflug
 function matchBoard(){
  const b=data.board;if(!b)return;
@@ -562,6 +583,12 @@ function matchBoard(){
   const cands=planes.filter(p=>!p.fl&&p.cs&&fits(p)).map(p=>({p,t:pTime(p)})).filter(c=>c.t!=null).sort((a,b)=>a.p.d-b.p.d);
   // Alle Paare Flugzeug↔Flug bewerten, beste zuerst; nur eindeutige Paare übernehmen.
   // Toleranz: 12 min bei Zeitangabe der Tafel („erwartet 09:10“), sonst 30 min zum Plan.
+  // Rotation: war dieses Flugzeug heute sicher die Ankunft „vorherige Nummer“, ist es der Abflug
+  if(k==='dep')for(const x of rest){
+   if(x.f.p)continue;
+   const rc=cands.filter(c=>!c.p.fl&&rotFits(c.p,x.f)&&possible(c.p,x.f));
+   if(rc.length===1){x.f.p=rc[0].p;rc[0].p.fl=x.f;rc[0].p.guess=false}
+  }
   const pairs=[];
   for(const c of cands)for(const x of rest){
    if(x.f.p||!x.pref.has(c.p.cs.slice(0,3)))continue;
@@ -569,7 +596,7 @@ function matchBoard(){
    // sonst 12 min; ohne Zeitangabe auf der Tafel 30 min zum Plan.
    const sd=c.t-fTime(x.f),diff=Math.abs(sd),hasT=TIME_RE.test(x.f.info||'');
    const ok=hasT?(sd>=-12*60000&&sd<=(k==='arr'?20:12)*60000):diff<=30*60000;
-   if(ok&&possible(c.p,x.f))pairs.push({c,x,diff});
+   if(ok&&possible(c.p,x.f))pairs.push({c,x,diff:diff+(typeClash(c.p,x.f)?10*60000:0)});   // anderer Flugzeugtyp: unwahrscheinlicher
   }
   // Beste Gesamtzuordnung: möglichst viele Flüge, dann kleinste Zeitabweichung in Summe. Ein Paar wird nur
   // übernommen, wenn es ohne dieses Paar keine fast gleich gute Lösung gibt (Abstand ≥ 4 min) – sonst unklar.
@@ -597,6 +624,7 @@ function matchBoard(){
    if(opts.length>1){c.p.maybe=opts;c.p.c={k,board:true};c.p.guess=true}
   }
  }
+ rotLearn(b);
  // Flugzeug ohne Routeninfo, aber auf der Tafel → Richtung von der Tafel übernehmen
  for(const p of planes)if(p.fl&&p.c.k!==p.fl.kind)p.c={k:p.fl.kind,board:true};
 }
