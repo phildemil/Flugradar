@@ -82,7 +82,7 @@ header{padding:calc(env(safe-area-inset-top) + 8px) max(14px,env(safe-area-inset
 #content{overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;min-height:0}
 .view{display:none}.view.on{display:block}
 @media(max-width:900px){.layout{grid-template-columns:minmax(0,1fr)}body.t-radar #content{display:none}}
-.wrap{padding:16px max(16px,env(safe-area-inset-left));max-width:1100px}
+.wrap{padding:16px max(16px,env(safe-area-inset-left))}
 @media(max-width:600px){.wrap{padding:12px max(10px,env(safe-area-inset-left))}}
 h2{font:700 15px Barlow,sans-serif;color:var(--mute);margin:22px 0 8px;display:flex;justify-content:space-between;align-items:baseline;gap:10px}
 h2:first-child{margin-top:4px}
@@ -122,9 +122,8 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
     .ctl{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;color:var(--mute);min-height:30px;margin-bottom:6px}
     .ctl button{border:0;background:none;color:var(--dep);font-weight:600;cursor:pointer;padding:6px 0;margin-left:auto;font-size:14px}
     .ctab tr.sep td{background:var(--bg);font-size:13px;color:var(--mute);font-weight:600;padding:6px 14px}
-    .ctab{width:auto;border-collapse:separate;border-spacing:0;background:var(--panel);font-size:15px}
-    #ciTableWrap{width:fit-content;max-width:100%;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
-    #ciTableWrap.full{width:auto}
+    .ctab{width:100%;border-collapse:separate;border-spacing:0;background:var(--panel);font-size:15px}
+    #ciTableWrap{border:1px solid var(--line);border-radius:12px;background:var(--panel)}
     #ciTableWrap.more-r{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent)}
     .ctab td,.ctab th{white-space:nowrap}
     .ctab th{position:sticky;top:0;background:var(--panel);text-align:left;font-size:13px;color:var(--mute);font-weight:600;padding:9px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
@@ -135,6 +134,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
     .ctab .n{font:700 20px "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
     .ctab td:first-child,.ctab th:first-child{padding-left:14px}   /* Text beginnt wie in den Listen */
     .ctab td:last-child,.ctab th:last-child{padding-right:14px}
+    .ctab th:last-child{width:100%}   /* überschüssige Breite geht an die letzte Spalte – alle anderen Abstände bleiben gleich eng */
     .ctab td.r,.ctab th.r{text-align:right}
     .ctab tr.open td:first-child{box-shadow:inset 5px 0 var(--open)}.ctab tr.soon td:first-child{box-shadow:inset 5px 0 var(--arr)}
     .ctab tr.open .stx{color:var(--open);font-weight:600}.ctab tr.soon .stx{color:var(--arr);font-weight:600}
@@ -179,7 +179,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
     <div class="glegend">Balken = Annahme offen bis letzte Annahme · Punkt = planmäßiger Abflug · Zeiten laut Check-in-Regeln (anpassbar)</div>
 
     <style>
-    .ci{display:grid;grid-template-columns:56px minmax(0,1.2fr) minmax(0,1.2fr) 140px;gap:12px;align-items:center;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--line);border-radius:10px;padding:10px 14px 10px 10px;min-height:58px;margin-bottom:8px}
+    .ci{display:grid;grid-template-columns:56px minmax(150px,260px) minmax(0,1fr) 140px;gap:12px;align-items:center;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--line);border-radius:10px;padding:10px 14px 10px 10px;min-height:58px;margin-bottom:8px}
     .ci.open{border-left-color:var(--open)}.ci.soon{border-left-color:var(--arr)}.ci.done{opacity:.55}
     .ci .t{font:700 20px/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
     .ci .f{font:700 20px/1.1 "Barlow Condensed",sans-serif}
@@ -202,8 +202,8 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
   </div></section>
 
   <style>
-  .row{display:grid;grid-template-columns:56px minmax(0,1.15fr) minmax(0,1fr) 150px;gap:12px;align-items:center;width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--line);border-radius:10px;padding:10px 14px 10px 10px;min-height:58px;margin-bottom:8px;cursor:default}
-  .row.radarrow{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) 150px}
+  .row{display:grid;grid-template-columns:56px minmax(150px,260px) minmax(0,1fr) 150px;gap:12px;align-items:center;width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--line);border-radius:10px;padding:10px 14px 10px 10px;min-height:58px;margin-bottom:8px;cursor:default}
+  .row.radarrow{grid-template-columns:minmax(150px,260px) minmax(0,1fr) 150px}
   .row{cursor:pointer}.row.live.arr{border-left-color:var(--arr)}.row.live.dep{border-left-color:var(--dep)}
   .row.live:hover,.row.sel{background:var(--hl)}
   .row.past{opacity:.55}
@@ -230,7 +230,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
   /* Knöpfe in der Tabelle bleiben im sichtbaren Bereich, auch wenn die Tabelle seitlich scrollt */
   #ciTableWrap .moretr .more{position:sticky;left:14px;width:calc(var(--ww,100%) - 30px)}
   @media(max-width:900px){body.hassel .credits{padding-bottom:80px}}
-  .credits{padding:6px max(16px,env(safe-area-inset-left)) calc(env(safe-area-inset-bottom) + 16px);max-width:1100px;font-size:12px;line-height:1.5;color:var(--mute)}
+  .credits{padding:6px max(16px,env(safe-area-inset-left)) calc(env(safe-area-inset-bottom) + 16px);font-size:12px;line-height:1.5;color:var(--mute)}
   .credits a{color:inherit}
   </style>
   <footer class="credits">
@@ -339,7 +339,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='1.1 · 18.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='1.3 · 18.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -922,7 +922,6 @@ function renderTable(){
   (st.showPast&&old.length?`<tr class="sep"><td colspan="${n}">Abgeschlossen</td></tr>`+old.map(row).join('')+`<tr class="sep"><td colspan="${n}">Aktuell</td></tr>`:'')+
   (cur.length?cur.map(row).join(''):`<tr><td colspan="${n}" class="empty">Heute keine offene Gepäckannahme mehr.</td></tr>`)
  }</tbody></table>`;
- $('#ciTableWrap').classList.toggle('full',!cur.length&&!(st.showPast&&old.length));
  $('#ciTableWrap').style.setProperty('--ww',$('#ciTableWrap').clientWidth+'px');
  tableEdge();
  fitRows('ci-table',[...document.querySelectorAll('.ctab tbody tr[data-fid]')],true);
