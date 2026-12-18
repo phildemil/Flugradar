@@ -233,7 +233,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
   </style>
   <footer class="credits">
     Quellen: Flugtafel <a href="https://www.innsbruck-airport.com/" target="_blank" rel="noopener">Flughafen Innsbruck</a> ·
-    Flugzeugpositionen <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a>, Daten unter <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL 1.0</a>, ersatzweise <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a> ·
+    Flugzeugpositionen <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a>, Daten unter <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL 1.0</a>, ersatzweise <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a> bzw. <a href="https://airplanes.live" target="_blank" rel="noopener">airplanes.live</a> ·
     Routen <a href="https://github.com/vradarserver/standing-data" target="_blank" rel="noopener">VRS standing data</a> (CC0) ·
     Karte <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener">Natural Earth</a> (gemeinfrei).
     Check-in-Zeiten sind Startwerte aus öffentlichen Airline-Angaben bzw. eigene Einstellungen – ohne Gewähr.
@@ -590,14 +590,13 @@ const tOf=t=>{
 };
 // Text für den Status-Chip. Der Flughafen meldet „gelandet 09:10“ teils schon vor der Landung
 // (Uhrzeit in der Zukunft) – dann, oder wenn das Flugzeug sichtbar noch in der Luft ist, „landet ~09:10“.
+// Status immer wörtlich wie auf der offiziellen Flughafentafel. Widerspricht das Radar (Tafel „gelandet“, Flieger
+// noch in der Luft), bleibt der Text, nur die Farbe wird neutral und der Hinweis steht im Tooltip/unter der Zeile.
 function shownInfo(f){
- const m=/^(gelandet|gestartet)\s*(\d{1,2}:\d{2})?/i.exec(f.info||'');
- if(!m)return{t:f.info||'geplant',c:chipClass(f)};
- const landed=/gelandet/i.test(m[1]);
- const future=m[2]&&tOf(m[2])>Date.now()+60000;
- const stillAir=landed&&f.p&&!f.p.ground&&f.p.d>5;
- if(future||stillAir)return{t:(landed?'landet':'startet')+(future?' ~'+m[2]:''),c:''};
- return{t:f.info,c:chipClass(f)};
+ const t=f.info||'';
+ const m=/^(gelandet|gestartet)\s*(\d{1,2}:\d{2})?/i.exec(t);
+ const stillAir=m&&/gelandet/i.test(m[1])&&f.p&&!f.p.ground&&f.p.d>5;
+ return{t,c:stillAir?'':chipClass(f),note:stillAir?'laut Radar noch in der Luft':''};
 }
 // Schätzung bis zur Landung ab Datenstand: Strecke mit aktueller Geschwindigkeit plus Zuschlag für Sinkflug
 // und den langsamen Anflug durchs Tal (bis 10 min). Nur intern für die Zuordnung und als Rückfall.
@@ -676,7 +675,7 @@ async function load(){
   data=await r.json();loadErr='';
   baseAc=data.aircraft||[];
   // Live-Positionen (falls vorhanden und frisch) haben Vorrang vor dem Stand aus GitHub
-  if(LIVE.ac&&Date.now()-LIVE.at<90000){data.aircraft=LIVE.ac;data.generated=LIVE.gen;data.source='adsb.lol (live)'}
+  if(LIVE.ac&&Date.now()-LIVE.at<90000){data.aircraft=LIVE.ac;data.generated=LIVE.gen;data.source=LIVE.src+' (live)'}
   apt=data.airport||apt;$('#aptName').textContent=`${apt.iata} · ${apt.name}`;
   prepare();
   rememberAirlines();
@@ -689,7 +688,7 @@ async function load(){
 // Der Browser holt die Flugzeugpositionen alle 15 s selbst bei adsb.lol – unabhängig davon, wie oft GitHub
 // die Datei aktualisiert. Flugtafel und Routen kommen weiter aus data/state.json. Klappt der direkte Abruf
 // nicht (z. B. gesperrt), bleibt alles wie bisher.
-let baseAc=[];const LIVE={ac:null,at:0,gen:0,ok:null};
+let baseAc=[];const LIVE={ac:null,at:0,gen:0,ok:null,src:null,fails:0};
 const nn=v=>typeof v==='number'&&isFinite(v)?v:null;
 function slimLive(a){
  const lat=nn(a.lat),lon=nn(a.lon);if(lat==null||lon==null)return null;
@@ -702,16 +701,27 @@ function slimLive(a){
 async function loadLive(){
  if(!data||document.hidden)return;
  try{
-  const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),10000);
-  const r=await fetch(`https://api.adsb.lol/v2/point/${apt.lat}/${apt.lon}/250`,{cache:'no-store',signal:ctl.signal});clearTimeout(to);
-  if(!r.ok)throw new Error('HTTP '+r.status);
-  const j=await r.json(),routes=new Map(baseAc.filter(a=>a.cs&&a.route).map(a=>[a.cs,a.route]));
+  // Quellen der Reihe nach probieren; die erste, die der Browser abrufen darf, wird gemerkt
+  const SRC=[['adsb.lol',`https://api.adsb.lol/v2/point/${apt.lat}/${apt.lon}/250`],['airplanes.live',`https://api.airplanes.live/v2/point/${apt.lat}/${apt.lon}/250`]];
+  let j=null,name='',lastErr=null;
+  for(const [n,u] of (LIVE.src?SRC.filter(x=>x[0]===LIVE.src):SRC)){
+   try{
+    const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),10000);
+    const r=await fetch(u,{cache:'no-store',signal:ctl.signal});clearTimeout(to);
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    const jj=await r.json();if(!(jj.ac||[]).length)throw new Error('leer');
+    j=jj;name=n;break;
+   }catch(e){lastErr=e}
+  }
+  if(!j){if(LIVE.src&&LIVE.fails++>3)LIVE.src=null;throw lastErr||new Error('keine Quelle')}
+  LIVE.src=name;LIVE.fails=0;
+  const routes=new Map(baseAc.filter(a=>a.cs&&a.route).map(a=>[a.cs,a.route]));
   const ac=(j.ac||[]).map(slimLive).filter(Boolean);if(!ac.length)throw new Error('leer');
   for(const a of ac)a.route=routes.get(a.cs)||null;      // Routen aus der letzten GitHub-Datei übernehmen
   LIVE.ac=ac;LIVE.at=Date.now();LIVE.gen=Math.floor((nn(j.now)||Date.now())/1000);LIVE.ok=true;
-  data.aircraft=ac;data.generated=LIVE.gen;data.source='adsb.lol (live)';
+  data.aircraft=ac;data.generated=LIVE.gen;data.source=name+' (live)';
   prepare();render();
- }catch(e){LIVE.ok=false;LIVE.err=e.name==='TypeError'?'vom Browser blockiert':(e.message||String(e));updateStatus()}
+ }catch(e){LIVE.ok=false;LIVE.err=e.name==='TypeError'?'blockiert':(e.message||String(e));updateStatus()}
 }
 
 // ---------- Airlines automatisch übernehmen ----------
@@ -790,7 +800,7 @@ function ciRow(f){
   <div class="t">${esc(f.time)}</div>
   <div><div class="f">${air?'<span class="air" title="in der Luft"></span>':''}${esc(f.flights[0])}</div><small>${tk([f.place,f.airline,f.type,f.flights.length>1?'auch '+f.flights.slice(1).join(', '):''].filter(Boolean).join(' · '))}</small></div>
   <div class="c4"><div class="w">${hmMs(c.open)} – ${hmMs(c.close)}${isNewAirline(c.r.code)?'<span class="tag">NEUE AIRLINE</span>':c.r.isDefault?'<span class="tag">STANDARD</span>':''}</div><div class="st">${esc(stx)}</div><div class="bar"${c.s==='open'||c.s==='soon'?'':' style="visibility:hidden"'}><i style="width:${prog.toFixed(1)}%"></i></div></div>
-  <div class="chipc"><span class="chip ${i.c}" title="${esc(f.info)}">${esc(i.t)}</span></div>
+  <div class="chipc">${i.t?`<span class="chip ${i.c}" title="${esc(i.note||f.info)}">${esc(i.t)}</span>`:''}</div>
  </div>`;
 }
 const GRACE=15*60000; // so lange bleibt ein abgeschlossener Flug noch sichtbar
@@ -895,7 +905,7 @@ function flightRow(f){
   <div class="tm">${esc(f.time)}</div>
   <div><div class="cs">${esc(f.flights[0]||'')}</div><small>${tkH(`<span class="plc">${esc(f.place)} · </span>${esc(sub)}`)}</small></div>
   <div class="pl3"><div class="rt">${tk(f.place)}</div><small>${live?`<span class="livedot"></span>${esc([alt,nf(p.d)+' km',p.guess?'vermutet':''].filter(Boolean).join(' · '))}`:''}</small></div>
-  <div class="eta"><span class="chip ${i.c}" title="${esc(f.info)}">${esc(i.t)}</span>${live?`<small>${esc(liveText(p,k))}</small>`:''}</div>
+  <div class="eta">${i.t?`<span class="chip ${i.c}" title="${esc(i.note||f.info)}">${esc(i.t)}</span>`:''}${live?`<small>${esc((i.note?i.note+' · ':'')+liveText(p,k))}</small>`:''}</div>
  </button>`;
 }
 function radarRow(p){
@@ -1118,7 +1128,7 @@ function updateStatus(){
  const age=Math.max(0,Math.round((Date.now()/1000-data.generated)/60));
  const tb=data.board&&data.board.fetched?Math.max(0,Math.round((Date.now()/1000-data.board.fetched)/60)):null;
  s.className=age>20||!data.source||loadErr||(tb!=null&&tb>30)?'warn':'';
- t.textContent=(LIVE.ok&&Date.now()-LIVE.at<60000?`Flieger live · Tafel vor ${tb??'–'} min`:`Stand ${hm(data.generated)} · vor ${age} min`+(LIVE.ok===false?` · live: ${LIVE.err}`:''))+(!data.source?' · keine Positionsdaten':'')+(!data.board?' · Flugtafel fehlt':'')+(data.errors&&data.errors.length&&data.source&&data.board?' · Hinweis':'');
+ t.textContent=(LIVE.ok&&Date.now()-LIVE.at<60000?`Flieger live (${LIVE.src}) · Tafel vor ${tb??'–'} min`:`Stand ${hm(data.generated)} · vor ${age} min`+(LIVE.ok===false?` · live: ${LIVE.err}`:''))+(!data.source?' · keine Positionsdaten':'')+(!data.board?' · Flugtafel fehlt':'')+(data.errors&&data.errors.length&&data.source&&data.board?' · Hinweis':'');
  s.title=(data.errors||[]).join('; ');
 }
 function render(){
