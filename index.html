@@ -811,7 +811,7 @@ function zoomAt(f,sx,sy){
 {
  const box=$('#scopeBox'),pts=new Map();let moved=0,last=null;
  const pos=e=>{const r=box.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
- box.addEventListener('wheel',e=>{e.preventDefault();const [x,y]=pos(e);zoomAt(Math.exp(e.deltaY*.0015),x,y)},{passive:false});
+ box.addEventListener('wheel',e=>{e.preventDefault();zoomAt(Math.exp(e.deltaY*.0015),VW/2,VH/2)},{passive:false}); // Mitte bleibt fix
  box.addEventListener('pointerdown',e=>{if(e.target.closest('.mctl'))return;box.setPointerCapture(e.pointerId);pts.set(e.pointerId,pos(e));moved=0;last=null;box.classList.add('drag')});
  box.addEventListener('pointermove',e=>{
   if(!pts.has(e.pointerId))return;
@@ -819,7 +819,7 @@ function zoomAt(f,sx,sy){
   if(pts.size===1){view.cx-=(cur[0]-prev[0])*view.u;view.cy-=(cur[1]-prev[1])*view.u;moved+=Math.hypot(cur[0]-prev[0],cur[1]-prev[1]);st.range=0;renderScopeSoon()}
   else if(pts.size===2){
    const [a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]),mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;
-   if(last){view.cx-=(mx-last.mx)*view.u;view.cy-=(my-last.my)*view.u;zoomAt(last.d/d,mx,my)}
+   if(last)zoomAt(last.d/d,VW/2,VH/2); // Zoomen um die Kartenmitte
    last={d,mx,my};moved+=10;
   }
  });
