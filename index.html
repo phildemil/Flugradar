@@ -486,11 +486,12 @@ function matchBoard(){
   const possible=(p,f)=>{
    if(p.ground)return true;
    // Richtung: Ein Flug aus London kommt nicht aus dem Süden. Der Flieger muss ungefähr in der Richtung
-   // des Herkunfts- bzw. Zielorts stehen (nah am Flughafen großzügiger, weil Anflüge Bögen fliegen).
+   // des Herkunfts- bzw. Zielorts stehen. Bis 200 km großzügig (100°), weil Anflüge nach INN weite Bögen
+   // fliegen – aus London kommen sie oft über München von Norden.
    const ll=placeLL(f.place);
    if(ll&&p.d>40){
     const diff=Math.abs(((bearing(apt.lat,apt.lon,p.lat,p.lon)-bearing(apt.lat,apt.lon,ll[0],ll[1]))%360+540)%360-180);
-    if(diff>(p.d<120?100:60))return false;
+    if(diff>(p.d<200?100:60))return false;
    }
    const m=/(gestartet|gelandet|erwartet)\s*(\d{1,2}:\d{2})/i.exec(f.info||'');if(!m)return true;
    const T=tOf(m[2]),done=!/erwartet/i.test(m[1]),slack=(done?5:15)*60000;
@@ -503,7 +504,8 @@ function matchBoard(){
    if(p.ground)return p.d<6;
    const low=p.alt!=null&&p.alt<20000;
    if(k==='arr'&&p.d>=250)return p.bd!=null&&p.bd<15;   // weit draußen: nur wenn genau auf INN zu
-   return k==='arr'?p.d<250&&(p.toward||p.d<30)&&(p.vr<-200||low)
+   // Anflüge nach INN warten oft auf FL200 und kurven um München/Garmisch – Höhe bis 24 000 ft im Umkreis von 150 km zählt
+   return k==='arr'?p.d<250&&(p.toward||p.d<30)&&(p.vr<-200||low||(p.d<150&&p.alt!=null&&p.alt<=24000&&p.vr<300))
                    :p.d<200&&!p.toward&&(p.vr>200||low);
   };
   const cands=planes.filter(p=>!p.fl&&p.cs&&fits(p)).map(p=>({p,t:pTime(p)})).filter(c=>c.t!=null).sort((a,b)=>a.p.d-b.p.d);
