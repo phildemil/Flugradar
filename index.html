@@ -128,6 +128,11 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;cursor:point
     .ctab tbody tr:nth-child(even):not(.sep) td{background:var(--zebra)}
     .ctab tbody tr:hover td{background:var(--hl)}
     .ctab tbody tr.pick td{background:var(--pick)!important}
+    .ci{cursor:pointer}.ci.pick,.row.sel,.rl.sel{background:var(--pick)!important}
+    .gbar{cursor:pointer}.gbar.pick{outline:3px solid var(--ink);outline-offset:1px}
+    .air{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--open);margin-right:6px;vertical-align:2px;box-shadow:0 0 0 3px color-mix(in srgb,var(--open) 25%,transparent)}
+    #toMap{white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 14px);z-index:40;border:0;border-radius:24px;background:var(--ink);color:var(--panel);font-weight:700;padding:0 18px;height:46px;box-shadow:0 6px 20px rgba(0,0,0,.3);display:none;cursor:pointer}
+    @media(max-width:900px){body:not(.t-radar).hassel #toMap{display:block}}
     .ctab tbody tr{cursor:pointer}
     .ctab .stick{position:sticky;left:0;z-index:1;background:var(--panel)}
     .ctab thead .stick{z-index:2}
@@ -184,7 +189,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;cursor:point
   <style>
   .row{display:grid;grid-template-columns:54px minmax(0,1.15fr) minmax(0,1fr) 150px;gap:10px;align-items:center;width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--line);border-radius:10px;padding:9px 14px 9px 10px;min-height:58px;margin-bottom:8px;cursor:default}
   .row.radarrow{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) 150px}
-  .row.live{cursor:pointer}.row.live.arr{border-left-color:var(--arr)}.row.live.dep{border-left-color:var(--dep)}
+  .row{cursor:pointer}.row.live.arr{border-left-color:var(--arr)}.row.live.dep{border-left-color:var(--dep)}
   .row.live:hover,.row.sel{background:var(--hl)}
   .row.past{opacity:.55}
   .row small{display:block;color:var(--mute);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -213,7 +218,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;cursor:point
 .oth{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--mute);cursor:pointer}
 .oth input{width:18px;height:18px;accent-color:var(--dep)}
 .scope{--land:#fdf8ea;--sea:#bfe6f7;--river:#3f9fd6;--mapink:#262522;--mapink2:#3d3a35;--panel:#ffffff;--ink:#121418;--arr:#ff4a1c;--dep:#1d6fff;--oth:#8a9099;
-  position:relative;margin:0 14px;height:min(58vh,520px);border:2.5px solid var(--mapink);border-radius:14px;overflow:hidden;touch-action:none;cursor:grab;background:var(--land)}
+  position:relative;margin:0 14px;flex:none;height:min(58vh,520px);border:2.5px solid var(--mapink);border-radius:14px;overflow:hidden;touch-action:none;cursor:grab;background:var(--land)}
 .scope.drag{cursor:grabbing}
 .scope svg{position:absolute;inset:0;width:100%;height:100%;display:block;user-select:none;-webkit-user-select:none}
 .mctl{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:6px;z-index:2}
@@ -275,6 +280,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;cursor:point
 .lnk{border:0;background:none;color:var(--dep);font-weight:600;cursor:pointer;padding:4px 6px 4px 0}
 @media(max-width:600px){.stab .srcc{display:none}}
 </style>
+<button id="toMap"></button>
 <div id="settings" role="dialog" aria-modal="true" aria-labelledby="sTitle"><div class="sbox">
   <h3 id="sTitle">Check-in-Zeiten pro Airline</h3>
   <p>Minuten vor der planmäßigen Abflugzeit: wann die Gepäckannahme beginnt und wann die letzte Annahme ist. Änderungen gelten auf diesem Gerät. Mit „Als Text kopieren“ kannst du sie für alle Geräte ins Repo übernehmen lassen.</p>
@@ -316,7 +322,7 @@ const hmMs=ms=>new Date(ms).toLocaleTimeString('de-AT',{hour:'2-digit',minute:'2
 const durS=ms=>{const m=Math.max(0,Math.round(ms/60000));return m<60?`${m} min`:`${Math.floor(m/60)}:${String(m%60).padStart(2,'0')} h`};
 const dur=ms=>{const m=Math.max(0,Math.round(ms/60000));return m<60?`${m} min`:`${Math.floor(m/60)} h ${String(m%60).padStart(2,'0')} min`};
 const store={get(k,d){try{const v=localStorage.getItem('flugradar_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('flugradar_'+k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem('flugradar_'+k)}catch(e){}}};
-const st={ciView:store.get('ciView','gantt'),tab:store.get('tab','ci'),range:store.get('range',100),others:store.get('others',false),sel:null,showPast:false};
+const st={selF:null,ciView:store.get('ciView','gantt'),tab:store.get('tab','ci'),range:store.get('range',100),others:store.get('others',false),sel:null,showPast:false};
 let data=null,loadErr='',planes=[],apt={icao:'LOWI',iata:'INN',name:'Innsbruck',lat:47.2602,lon:11.3439};
 let RULES={default:{open:150,close:40,src:'Flughafen-Regel'},airlines:{},flights:{},airportOpensAt:'05:00'},rulesTs=0;
 let OVR=store.get('rules_override',{airlines:{}});OVR.airlines=OVR.airlines||{};OVR.hidden=OVR.hidden||[];OVR.removed=OVR.removed||{};
@@ -369,6 +375,9 @@ function prepare(){
   if(data.generated-lost<=15*60)planes.push({...lastSel,ghost:true,lostAt:lost,lastSeen:lastSel.lastSeen||lastSel.genAt});
  }
  for(const p of planes)if(!p.ghost)p.genAt=data.generated;
+ // Auswahl mit neuen Daten abgleichen: Flug bekommt seinen Flieger, sobald er im Radar auftaucht
+ if(st.selF&&!st.sel){const f=findFlight(st.selF);if(f&&f.p)st.sel=f.p.hex}
+ if(st.sel&&!st.selF){const p=planes.find(x=>x.hex===st.sel);if(p&&p.fl)st.selF=fid(p.fl)}
 }
 
 const fold=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
@@ -567,7 +576,7 @@ function renderGantt(){
  if(!rows.length)h+=`<p class="empty" style="padding:8px 14px">Im angezeigten Zeitraum keine Gepäckannahme.</p>`;
  for(const {f,c} of rows){
   const l=pct(c.open),w=Math.max(.8,pct(c.close)-l);
-  h+=`<div class="grow"><div class="gbar ${c.s}" style="left:${l}%;width:${w}%" title="${esc(f.flights[0])} ${esc(f.place)}: ${hmMs(c.open)}–${hmMs(c.close)}">${esc(f.flights[0])} · ${esc(f.place)}</div>${c.std<end?`<div class="gstd" style="left:${pct(c.std)}%" title="Abflug ${esc(f.time)}"></div>`:''}</div>`;
+  h+=`<div class="grow"><div class="gbar ${c.s}${st.selF===fid(f)?' pick':''}" data-fid="${esc(fid(f))}" style="left:${l}%;width:${w}%" title="${esc(f.flights[0])} ${esc(f.place)}: ${hmMs(c.open)}–${hmMs(c.close)}">${esc(f.flights[0])} · ${esc(f.place)}</div>${c.std<end?`<div class="gstd" style="left:${pct(c.std)}%" title="Abflug ${esc(f.time)}"></div>`:''}</div>`;
  }
  g.innerHTML=h;
 }
@@ -577,9 +586,10 @@ function ciRow(f){
  if(c.s==='todo')stx=`öffnet in ${dur(c.open-c.now)}`;
  else if(c.s==='done')stx=doneText(c);
  else{stx=`offen · letzte Annahme in ${dur(c.close-c.now)}`;prog=(c.now-c.open)/(c.close-c.open)*100}
- return `<div class="ci ${c.s}">
+ const id=fid(f),air=f.p&&!f.p.ground&&!f.p.ghost;
+ return `<div class="ci ${c.s}${st.selF===id?' pick':''}" data-fid="${esc(id)}" role="button" tabindex="0">
   <div class="t">${esc(f.time)}</div>
-  <div><div class="f">${esc(f.flights[0])}</div><small>${tk([f.place,f.airline,f.type,f.flights.length>1?'auch '+f.flights.slice(1).join(', '):''].filter(Boolean).join(' · '))}</small></div>
+  <div><div class="f">${air?'<span class="air" title="in der Luft"></span>':''}${esc(f.flights[0])}</div><small>${tk([f.place,f.airline,f.type,f.flights.length>1?'auch '+f.flights.slice(1).join(', '):''].filter(Boolean).join(' · '))}</small></div>
   <div class="c4"><div class="w">${hmMs(c.open)} – ${hmMs(c.close)}${isNewAirline(c.r.code)?'<span class="tag">NEUE AIRLINE</span>':c.r.isDefault?'<span class="tag">STANDARD</span>':''}</div><div class="st">${esc(stx)}</div><div class="bar"${c.s==='open'||c.s==='soon'?'':' style="visibility:hidden"'}><i style="width:${prog.toFixed(1)}%"></i></div></div>
   <div class="chipc"><span class="chip ${i.c}" title="${esc(f.info)}">${esc(i.t)}</span></div>
  </div>`;
@@ -589,7 +599,7 @@ const isOld=x=>x.c.s==='done'&&x.c.now-x.c.close>GRACE;
 const doneText=c=>`geschlossen seit ${dur(c.now-c.close)}`;
 // Spalten der Tabelle – Reihenfolge und Sichtbarkeit pro Gerät einstellbar
 const COLS={
- flight:{t:'Flug',cell:({f})=>`<td class="n stick">${esc(f.flights[0])}<small class="cs2"><span>${f.flights.length>1?esc(f.flights.slice(1).join(' · ')):'&nbsp;'}</span></small></td>`},
+ flight:{t:'Flug',cell:({f})=>`<td class="n stick">${f.p&&!f.p.ground&&!f.p.ghost?'<span class="air" title="in der Luft – auf der Karte"></span>':''}${esc(f.flights[0])}<small class="cs2"><span>${f.flights.length>1?esc(f.flights.slice(1).join(' · ')):'&nbsp;'}</span></small></td>`},
  dest:{t:'Ziel',cell:({f})=>`<td>${tk(f.place,'w-dest')}</td>`},
  open:{t:'Annahme ab',r:1,cell:({c})=>`<td class="n r">${hmMs(c.open)}</td>`},
  close:{t:'Letzte Annahme',r:1,cell:({c})=>`<td class="n r">${hmMs(c.close)}</td>`},
@@ -605,14 +615,13 @@ const COL_DEFAULT=['flight','dest','open','close','status','std','airline','info
 let colCfg=store.get('cols',{order:COL_DEFAULT,hidden:[]});
 colCfg.order=[...colCfg.order.filter(k=>COLS[k]),...COL_DEFAULT.filter(k=>!colCfg.order.includes(k))];
 const visCols=()=>colCfg.order.filter(k=>!colCfg.hidden.includes(k));
-let pickRow=null;
 function renderTable(){
  const all=deps().map(f=>({f,c:ciOf(f)})).sort((a,b)=>a.c.std-b.c.std),old=all.filter(isOld),cur=all.filter(x=>!isOld(x));
  const cols=visCols(),n=cols.length;
  const longest=list=>Math.max(4,...list.map(t=>Math.max(...String(t||'').split(/\s+/).map(w=>w.length))));
  const rowsAll=[...old,...cur];
  const wv=`--w-dest:${longest(rowsAll.map(x=>x.f.place))+1}ch;--w-airline:${longest(rowsAll.map(x=>x.f.airline))+1}ch;--w-info:${longest(rowsAll.map(x=>shownInfo(x.f).t))+1}ch`;
- const row=x=>{const id=x.f.flights[0]+x.f.time;return `<tr class="${x.c.s}${pickRow===id?' pick':''}" data-row="${esc(id)}">${cols.map(k=>COLS[k].cell(x)).join('')}</tr>`};
+ const row=x=>{const id=fid(x.f);return `<tr class="${x.c.s}${st.selF===id?' pick':''}" data-row="1" data-fid="${esc(id)}">${cols.map(k=>COLS[k].cell(x)).join('')}</tr>`};
  $('#ciTableWrap').innerHTML=`<table class="ctab" style="${wv}"><thead><tr>${cols.map((k,i)=>`<th class="${COLS[k].r?'r':''}${i===0?' stick':''}">${COLS[k].t}</th>`).join('')}</tr></thead><tbody>${
   (st.showPast&&old.length?`<tr class="sep"><td colspan="${n}">Abgeschlossen</td></tr>`+old.map(row).join('')+`<tr class="sep"><td colspan="${n}">Aktuell</td></tr>`:'')+
   (cur.length?cur.map(row).join(''):`<tr><td colspan="${n}" class="empty">Heute keine offene Gepäckannahme mehr.</td></tr>`)
@@ -650,7 +659,7 @@ function flightRow(f){
  const p=f.p,live=!!p,k=f.kind,i=shownInfo(f);
  const sub=[f.airline,f.type].filter(Boolean).join(' · ')+(f.flights.length>1?' · '+f.flights.slice(1).join(', '):'');
  const alt=live&&!p.ground&&p.alt!=null?`${nf(p.alt)} ft`:'';
- return `<button class="row ${k}${live?' live':''}${f.past?' past':''}${live&&st.sel===p.hex?' sel':''}" ${live?`data-hex="${esc(p.hex)}"`:'tabindex="-1"'}>
+ return `<button class="row ${k}${live?' live':''}${f.past?' past':''}${st.selF===fid(f)?' sel':''}" data-fid="${esc(fid(f))}">
   <div class="tm">${esc(f.time)}</div>
   <div><div class="cs">${esc(f.flights[0]||'')}</div><small>${tkH(`<span class="plc">${esc(f.place)} · </span>${esc(sub)}`)}</small></div>
   <div class="pl3"><div class="rt">${tk(f.place)}</div><small>${live?`<span class="livedot"></span>${esc([alt,nf(p.d)+' km',p.guess?'vermutet':''].filter(Boolean).join(' · '))}`:''}</small></div>
@@ -826,7 +835,7 @@ function zoomAt(f,sx,sy){
  const end=e=>{pts.delete(e.pointerId);last=null;if(!pts.size)box.classList.remove('drag')};
  box.addEventListener('pointerup',e=>{
   const wasClick=moved<6&&pts.size===1;end(e);
-  if(wasClick){const t=document.elementFromPoint(e.clientX,e.clientY)?.closest('.pt');if(t)selectHex(t.dataset.hex);else if(st.sel){st.sel=null;render()}}
+  if(wasClick){const t=document.elementFromPoint(e.clientX,e.clientY)?.closest('.pt');if(t)selectHex(t.dataset.hex);else if(st.sel||st.selF){st.sel=null;st.selF=null;render()}}
  });
  box.addEventListener('pointercancel',end);
  $('#zin').addEventListener('click',()=>zoomAt(1/1.5,VW/2,VH/2));
@@ -838,10 +847,16 @@ function renderRadarSide(){
  const arr=planes.filter(p=>kindOf(p)==='arr'&&!p.ghost).sort((a,b)=>(a.ground-b.ground)||((etaNow(a)??999)-(etaNow(b)??999)));
  const dep=planes.filter(p=>kindOf(p)==='dep'&&!p.ghost).sort((a,b)=>a.d-b.d);
  const li=(p,k)=>{const lab=p.fl?p.fl.flights[0]:(p.cs||p.hex),pl=p.fl?p.fl.place:(p.r?p.r.names[k==='arr'?Math.max(0,p.r.codes.indexOf(apt.icao)-1):Math.min(p.r.codes.length-1,p.r.codes.indexOf(apt.icao)+1)]:'');
-  return `<button class="rl ${k}" data-hex="${esc(p.hex)}"><div style="min-width:0">${tkH(`<b>${esc(lab)}</b> <span>${esc(pl||'')}${p.fl?'':' · Radar'}</span>`)}</div><div class="r">${nf(p.d)} km${k==='arr'&&!p.ground&&etaNow(p)!=null?' · ~'+Math.max(0,Math.round(etaNow(p)))+' min':''}</div></button>`};
+  return `<button class="rl ${k}${st.sel===p.hex?' sel':''}" ${p.fl?`data-fid="${esc(fid(p.fl))}"`:`data-hex="${esc(p.hex)}"`}><div style="min-width:0">${tkH(`<b>${esc(lab)}</b> <span>${esc(pl||'')}${p.fl?'':' · Radar'}</span>`)}</div><div class="r">${nf(p.d)} km${k==='arr'&&!p.ground&&etaNow(p)!=null?' · ~'+Math.max(0,Math.round(etaNow(p)))+' min':''}</div></button>`};
  $('#rlist').innerHTML=`<h4>Im Anflug auf ${esc(apt.iata)}</h4>${arr.length?arr.map(p=>li(p,'arr')).join(''):'<p class="empty">Gerade keine.</p>'}<h4>Abflüge von ${esc(apt.iata)} in der Luft</h4>${dep.length?dep.map(p=>li(p,'dep')).join(''):'<p class="empty">Gerade keine.</p>'}`;
  const p=st.sel&&planes.find(x=>x.hex===st.sel),box=$('#rinfo');
- if(!p){box.className='';box.innerHTML='';return}
+ if(!p){
+  const f=findFlight(st.selF);
+  if(!f){box.className='';box.innerHTML='';return}
+  box.className='on';
+  box.innerHTML=`<h3><span>${esc(f.flights[0])}</span><button id="rclose" aria-label="Schließen">×</button></h3><div style="font-weight:600;margin-bottom:4px">${f.kind==='arr'?esc(f.place)+' → '+esc(apt.iata):esc(apt.iata)+' → '+esc(f.place)}</div><p style="margin:0 0 6px;color:var(--mute)">Gerade nicht im Radar – ${f.kind==='dep'?'noch am Boden oder schon außer Reichweite':'noch außer Reichweite (über 460 km) oder schon gelandet'}.</p><dl><dt>Tafel</dt><dd>${esc(f.time)} · ${esc(shownInfo(f).t)}</dd><dt>Airline</dt><dd>${esc(f.airline)}${f.type?' · '+esc(f.type):''}</dd></dl>`;
+  return;
+ }
  const f=p.fl,k=kindOf(p);
  const route=p.r?p.r.names.map((n,i)=>`${esc(n)} (${esc(p.r.iata[i])})`).join(' → '):(f?routeText(p):p.c.est?'Route unbekannt – Kurs/Sinkflug deutet auf INN':'Route unbekannt');
  box.className='on';
@@ -865,7 +880,8 @@ function updateStatus(){
 }
 function render(){
  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.t===st.tab)));
- document.body.className='t-'+st.tab;
+ document.body.className='t-'+st.tab+(st.sel?' hassel':'');
+ {const p=st.sel&&planes.find(x=>x.hex===st.sel);$('#toMap').textContent=p?`✈ ${p.fl?p.fl.flights[0]:(p.cs||'Flieger')} auf der Karte zeigen`:''}
  for(const v of ['ci','arr','dep'])$('#v-'+v).classList.toggle('on',st.tab===v||(st.tab==='radar'&&v==='ci'));
  if(st.tab==='ci'||st.tab==='radar')renderCheckin();
  if(st.tab==='arr')renderBoard('arr');
@@ -946,16 +962,37 @@ $('#colPanel').addEventListener('click',e=>{
  if(e.target.id==='colDone')$('#colPanel').hidden=true;
 });
 $('#colPanel').addEventListener('change',e=>{const k=e.target.dataset.colvis;if(!k)return;colCfg.hidden=e.target.checked?colCfg.hidden.filter(x=>x!==k):[...colCfg.hidden,k];if(visCols().length===0){colCfg.hidden=[];e.target.checked=true}store.set('cols',colCfg);renderTable()});
-$('#ciTableWrap').addEventListener('click',e=>{const tr=e.target.closest('tr[data-row]');if(!tr)return;pickRow=pickRow===tr.dataset.row?null:tr.dataset.row;renderTable()});
+
 $('#ciView').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.ciView=b.dataset.v;store.set('ciView',st.ciView);renderCheckin()});
+// Eine gemeinsame Auswahl für alle Ansichten: st.selF = Flug (Tafel), st.sel = Flugzeug (Karte)
+const fid=f=>f?`${f.kind}:${f.flights[0]}@${f.time}`:null;
+function findFlight(id){const b=data&&data.board;if(!b||!id)return null;return[...b.arrivals,...b.departures].find(f=>fid(f)===id)||null}
 function selectHex(hex){
- st.sel=st.sel===hex?null:hex;
- if(st.sel&&window.matchMedia('(max-width:900px)').matches&&st.tab!=='radar'){st.tab='radar';store.set('tab',st.tab)}
- render();
+ if(st.sel===hex){st.sel=null;st.selF=null}
+ else{st.sel=hex;const p=planes.find(x=>x.hex===hex);st.selF=p&&p.fl?fid(p.fl):null}
+ render();revealSelection();
+}
+function selectFlight(id){
+ if(st.selF===id){st.selF=null;st.sel=null}
+ else{const f=findFlight(id);st.selF=id;st.sel=f&&f.p?f.p.hex:null;if(st.sel)ensureOnMap(f.p)}
+ render();revealSelection();
+}
+// Ausgewählten Flug in der sichtbaren Liste/Tabelle ins Bild holen
+function revealSelection(){
+ if(!st.selF)return;
+ requestAnimationFrame(()=>{const el=[...document.querySelectorAll(`[data-fid="${CSS.escape(st.selF)}"]`)].find(e=>e.offsetParent);if(el)el.scrollIntoView({block:'nearest',behavior:'smooth'})});
+}
+// Flieger auf der Karte sichtbar machen, falls er außerhalb des Ausschnitts ist
+function ensureOnMap(p){
+ if(!p||!VW)return;const [kx,ky]=km(p.lat,p.lon),x=px(kx),y=py(ky);
+ if(x<40||y<40||x>VW-70||y>VH-40){view.cx=kx;view.cy=ky;st.range=0}
 }
 document.addEventListener('click',e=>{
- if(e.target.closest('#rclose')){st.sel=null;render();return}
- const t=e.target.closest('[data-hex]');if(t&&!t.closest('#settings')&&!t.closest('#scopeBox'))selectHex(t.dataset.hex);
+ if(e.target.closest('#rclose')){st.sel=null;st.selF=null;render();return}
+ if(e.target.closest('#settings,#scopeBox,button[data-past],#togglePast,#colBtn,#colPanel'))return;
+ if(e.target.closest('#toMap')){st.tab='radar';store.set('tab',st.tab);render();if(!VW_init){VW_init=true;setRange(st.range||100)}const p=planes.find(x=>x.hex===st.sel);if(p){renderScope();ensureOnMap(p)}render();return}
+ const fl=e.target.closest('[data-fid]');if(fl){selectFlight(fl.dataset.fid);return}
+ const t=e.target.closest('[data-hex]');if(t)selectHex(t.dataset.hex);
 });
 window.addEventListener('resize',()=>{if(data)renderGantt()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
