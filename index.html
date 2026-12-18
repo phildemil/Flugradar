@@ -30,6 +30,12 @@ html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--ink);font:15px/1.4 Barlow,system-ui,sans-serif;display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 button,input{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--dep);outline-offset:2px}
+.tk{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%}
+.tk>span{display:inline-block;white-space:nowrap}
+.tk.run{text-overflow:clip}
+.tk.run>span{animation:tick var(--dur,8s) linear infinite}
+.tk .tsep{font-style:normal;padding:0 .6em;opacity:.6}
+@keyframes tick{0%,14%{transform:translateX(0)}100%{transform:translateX(-50%)}}
 .num{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-variant-numeric:tabular-nums}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -127,6 +133,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;cursor:point
     .ctab thead .stick{z-index:2}
     .ctab .cs2{display:block;width:0;min-width:100%;overflow:hidden;font:500 12px Barlow,sans-serif;color:var(--mute);white-space:nowrap;text-overflow:ellipsis}
     .ctab .cs2 span{display:inline-block}
+    .ctab .w-dest{width:var(--w-dest)}.ctab .w-airline{width:var(--w-airline)}.ctab .w-info{width:var(--w-info)}
     .ctab .cs2.run{text-overflow:clip}
     .ctab .cs2.run span{animation:tick var(--dur,8s) linear infinite;padding-right:0}
     @keyframes tick{0%,12%{transform:translateX(0)}100%{transform:translateX(-50%)}}
@@ -287,6 +294,21 @@ const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZ
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
 const $=s=>document.querySelector(s);
+// Laufschrift: Text bricht nie um; passt er nicht in seinen Platz, läuft er langsam durch
+const tkH=(html,cls='')=>`<span class="tk ${cls}"><span>${html}</span></span>`;
+const tk=(t,cls='')=>tkH(String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),cls);
+function runTickers(){
+ document.querySelectorAll('.tk:not(.ok)').forEach(b=>{
+  if(!b.offsetParent)return;            // gerade unsichtbar – später nochmal
+  b.classList.add('ok');
+  const sp=b.firstElementChild;if(!sp||sp.scrollWidth<=b.clientWidth+1)return;
+  const h=sp.innerHTML,len=sp.textContent.length;
+  sp.innerHTML=h+'<i class="tsep"> · </i>'+h+'<i class="tsep"> · </i>';
+  b.style.setProperty('--dur',Math.max(6,len*.45)+'s');b.classList.add('run');
+ });
+}
+let tkPending=false;
+new MutationObserver(()=>{if(!tkPending){tkPending=true;requestAnimationFrame(()=>{tkPending=false;runTickers()})}}).observe(document.body,{childList:true,subtree:true});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nf=n=>Math.round(n).toLocaleString('de-AT');
 const hm=t=>new Date(t*1000).toLocaleTimeString('de-AT',{hour:'2-digit',minute:'2-digit'});
@@ -557,8 +579,8 @@ function ciRow(f){
  else{stx=`offen · letzte Annahme in ${dur(c.close-c.now)}`;prog=(c.now-c.open)/(c.close-c.open)*100}
  return `<div class="ci ${c.s}">
   <div class="t">${esc(f.time)}</div>
-  <div><div class="f">${esc(f.flights[0])}${f.flights.length>1?` <span style="font:500 13px Barlow,sans-serif;color:var(--mute)">auch ${esc(f.flights.slice(1).join(', '))}</span>`:''}</div><small>${esc(f.place)} · ${esc(f.airline)}${f.type?' · '+esc(f.type):''}</small></div>
-  <div class="c4"><div class="w">${hmMs(c.open)} – ${hmMs(c.close)}${isNewAirline(c.r.code)?'<span class="tag">NEUE AIRLINE</span>':c.r.isDefault?'<span class="tag">STANDARD</span>':''}</div><div class="st">${esc(stx)}</div>${c.s==='open'||c.s==='soon'?`<div class="bar"><i style="width:${prog.toFixed(1)}%"></i></div>`:''}</div>
+  <div><div class="f">${esc(f.flights[0])}</div><small>${tk([f.place,f.airline,f.type,f.flights.length>1?'auch '+f.flights.slice(1).join(', '):''].filter(Boolean).join(' · '))}</small></div>
+  <div class="c4"><div class="w">${hmMs(c.open)} – ${hmMs(c.close)}${isNewAirline(c.r.code)?'<span class="tag">NEUE AIRLINE</span>':c.r.isDefault?'<span class="tag">STANDARD</span>':''}</div><div class="st">${esc(stx)}</div><div class="bar"${c.s==='open'||c.s==='soon'?'':' style="visibility:hidden"'}><i style="width:${prog.toFixed(1)}%"></i></div></div>
   <div class="chipc"><span class="chip ${i.c}" title="${esc(f.info)}">${esc(i.t)}</span></div>
  </div>`;
 }
@@ -567,8 +589,8 @@ const isOld=x=>x.c.s==='done'&&x.c.now-x.c.close>GRACE;
 const doneText=c=>`geschlossen seit ${dur(c.now-c.close)}`;
 // Spalten der Tabelle – Reihenfolge und Sichtbarkeit pro Gerät einstellbar
 const COLS={
- flight:{t:'Flug',cell:({f})=>`<td class="n stick">${esc(f.flights[0])}${f.flights.length>1?`<small class="cs2"><span>${esc(f.flights.slice(1).join(' · '))}</span></small>`:''}</td>`},
- dest:{t:'Ziel',cell:({f})=>`<td>${esc(f.place)}</td>`},
+ flight:{t:'Flug',cell:({f})=>`<td class="n stick">${esc(f.flights[0])}<small class="cs2"><span>${f.flights.length>1?esc(f.flights.slice(1).join(' · ')):'&nbsp;'}</span></small></td>`},
+ dest:{t:'Ziel',cell:({f})=>`<td>${tk(f.place,'w-dest')}</td>`},
  open:{t:'Annahme ab',r:1,cell:({c})=>`<td class="n r">${hmMs(c.open)}</td>`},
  close:{t:'Letzte Annahme',r:1,cell:({c})=>`<td class="n r">${hmMs(c.close)}</td>`},
  status:{t:'Status',cell:({c})=>{
@@ -576,8 +598,8 @@ const COLS={
    const t=c.s==='todo'?(narrow?`in ${durS(c.open-c.now)}`:`öffnet in ${dur(c.open-c.now)}`):c.s==='done'?(narrow?'zu':doneText(c)):(narrow?`noch ${durS(c.close-c.now)}`:`offen, noch ${dur(c.close-c.now)}`);
    return `<td class="stx">${esc(t)}</td>`}},
  std:{t:'Abflug',cell:({f})=>`<td class="n">${esc(f.time)}</td>`},
- airline:{t:'Airline',cell:({f,c})=>`<td>${esc(f.airline)}${isNewAirline(c.r.code)?' <span class="tag">NEU</span>':''}</td>`},
- info:{t:'Flughafen',cell:({f})=>`<td>${esc(shownInfo(f).t)}</td>`}
+ airline:{t:'Airline',cell:({f,c})=>`<td>${tkH(esc(f.airline)+(isNewAirline(c.r.code)?' <span class="tag">NEU</span>':''),'w-airline')}</td>`},
+ info:{t:'Flughafen',cell:({f})=>`<td>${tk(shownInfo(f).t,'w-info')}</td>`}
 };
 const COL_DEFAULT=['flight','dest','open','close','status','std','airline','info'];
 let colCfg=store.get('cols',{order:COL_DEFAULT,hidden:[]});
@@ -587,8 +609,11 @@ let pickRow=null;
 function renderTable(){
  const all=deps().map(f=>({f,c:ciOf(f)})).sort((a,b)=>a.c.std-b.c.std),old=all.filter(isOld),cur=all.filter(x=>!isOld(x));
  const cols=visCols(),n=cols.length;
+ const longest=list=>Math.max(4,...list.map(t=>Math.max(...String(t||'').split(/\s+/).map(w=>w.length))));
+ const rowsAll=[...old,...cur];
+ const wv=`--w-dest:${longest(rowsAll.map(x=>x.f.place))+1}ch;--w-airline:${longest(rowsAll.map(x=>x.f.airline))+1}ch;--w-info:${longest(rowsAll.map(x=>shownInfo(x.f).t))+1}ch`;
  const row=x=>{const id=x.f.flights[0]+x.f.time;return `<tr class="${x.c.s}${pickRow===id?' pick':''}" data-row="${esc(id)}">${cols.map(k=>COLS[k].cell(x)).join('')}</tr>`};
- $('#ciTableWrap').innerHTML=`<table class="ctab"><thead><tr>${cols.map((k,i)=>`<th class="${COLS[k].r?'r':''}${i===0?' stick':''}">${COLS[k].t}</th>`).join('')}</tr></thead><tbody>${
+ $('#ciTableWrap').innerHTML=`<table class="ctab" style="${wv}"><thead><tr>${cols.map((k,i)=>`<th class="${COLS[k].r?'r':''}${i===0?' stick':''}">${COLS[k].t}</th>`).join('')}</tr></thead><tbody>${
   (st.showPast&&old.length?`<tr class="sep"><td colspan="${n}">Abgeschlossen</td></tr>`+old.map(row).join('')+`<tr class="sep"><td colspan="${n}">Aktuell</td></tr>`:'')+
   (cur.length?cur.map(row).join(''):`<tr><td colspan="${n}" class="empty">Heute keine offene Gepäckannahme mehr.</td></tr>`)
  }</tbody></table>`;
@@ -627,8 +652,8 @@ function flightRow(f){
  const alt=live&&!p.ground&&p.alt!=null?`${nf(p.alt)} ft`:'';
  return `<button class="row ${k}${live?' live':''}${f.past?' past':''}${live&&st.sel===p.hex?' sel':''}" ${live?`data-hex="${esc(p.hex)}"`:'tabindex="-1"'}>
   <div class="tm">${esc(f.time)}</div>
-  <div><div class="cs">${esc(f.flights[0]||'')}</div><small><span class="plc">${esc(f.place)} · </span>${esc(sub)}</small></div>
-  <div class="pl3"><div class="rt">${esc(f.place)}</div><small>${live?`<span class="livedot"></span>${esc([alt,nf(p.d)+' km',p.guess?'vermutet':''].filter(Boolean).join(' · '))}`:''}</small></div>
+  <div><div class="cs">${esc(f.flights[0]||'')}</div><small>${tkH(`<span class="plc">${esc(f.place)} · </span>${esc(sub)}`)}</small></div>
+  <div class="pl3"><div class="rt">${tk(f.place)}</div><small>${live?`<span class="livedot"></span>${esc([alt,nf(p.d)+' km',p.guess?'vermutet':''].filter(Boolean).join(' · '))}`:''}</small></div>
   <div class="eta"><span class="chip ${i.c}" title="${esc(f.info)}">${esc(i.t)}</span>${live?`<small>${esc(liveText(p,k))}</small>`:''}</div>
  </button>`;
 }
@@ -636,7 +661,7 @@ function radarRow(p){
  const k=p.c.k||'oth',alt=p.ground?'am Boden':p.alt!=null?`${nf(p.alt)} ft`:'';
  return `<button class="row radarrow live ${k}${st.sel===p.hex?' sel':''}" data-hex="${esc(p.hex)}">
   <div><div class="cs">${esc(p.cs||p.reg||p.hex)}</div><small>${esc([p.type,p.reg].filter(Boolean).join(' · ')||'—')}</small></div>
-  <div class="rcol"><div class="rt">${routeText(p)}</div><small>${esc(alt)}</small></div>
+  <div class="rcol"><div class="rt">${tkH(routeText(p))}</div><small>${esc(alt)}</small></div>
   <div class="eta"><b>${esc(liveText(p,k))}</b></div>
  </button>`;
 }
@@ -813,7 +838,7 @@ function renderRadarSide(){
  const arr=planes.filter(p=>kindOf(p)==='arr'&&!p.ghost).sort((a,b)=>(a.ground-b.ground)||((etaNow(a)??999)-(etaNow(b)??999)));
  const dep=planes.filter(p=>kindOf(p)==='dep'&&!p.ghost).sort((a,b)=>a.d-b.d);
  const li=(p,k)=>{const lab=p.fl?p.fl.flights[0]:(p.cs||p.hex),pl=p.fl?p.fl.place:(p.r?p.r.names[k==='arr'?Math.max(0,p.r.codes.indexOf(apt.icao)-1):Math.min(p.r.codes.length-1,p.r.codes.indexOf(apt.icao)+1)]:'');
-  return `<button class="rl ${k}" data-hex="${esc(p.hex)}"><div><b>${esc(lab)}</b> <span>${esc(pl||'')}${p.fl?'':' · Radar'}</span></div><div class="r">${nf(p.d)} km${k==='arr'&&!p.ground&&etaNow(p)!=null?' · ~'+Math.max(0,Math.round(etaNow(p)))+' min':''}</div></button>`};
+  return `<button class="rl ${k}" data-hex="${esc(p.hex)}"><div style="min-width:0">${tkH(`<b>${esc(lab)}</b> <span>${esc(pl||'')}${p.fl?'':' · Radar'}</span>`)}</div><div class="r">${nf(p.d)} km${k==='arr'&&!p.ground&&etaNow(p)!=null?' · ~'+Math.max(0,Math.round(etaNow(p)))+' min':''}</div></button>`};
  $('#rlist').innerHTML=`<h4>Im Anflug auf ${esc(apt.iata)}</h4>${arr.length?arr.map(p=>li(p,'arr')).join(''):'<p class="empty">Gerade keine.</p>'}<h4>Abflüge von ${esc(apt.iata)} in der Luft</h4>${dep.length?dep.map(p=>li(p,'dep')).join(''):'<p class="empty">Gerade keine.</p>'}`;
  const p=st.sel&&planes.find(x=>x.hex===st.sel),box=$('#rinfo');
  if(!p){box.className='';box.innerHTML='';return}
