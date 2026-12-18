@@ -514,7 +514,13 @@ function matchBoard(){
     const diff=Math.abs(((bearing(apt.lat,apt.lon,p.lat,p.lon)-bearing(apt.lat,apt.lon,ll[0],ll[1]))%360+540)%360-180);
     if(diff>(p.d<200?100:60))return false;
    }
-   if(k==='dep'&&p.d>20&&!/gestartet|abgeflogen/i.test(f.info||'')&&b.fetched&&nowMs-b.fetched*1000<15*60000)return false;
+   // Sagt die Tafel (noch) nicht „gestartet“, kann der Flieger nur so lange in der Luft sein, wie die Tafel alt ist,
+   // plus 10 min Spielraum (der Flughafen trägt „gestartet“ oft verspätet ein). Ein Flieger auf FL360, 200 km weg,
+   // passt also nicht zu „zum Gate bitte“ – einer kurz nach dem Start schon.
+   if(k==='dep'&&!/gestartet|abgeflogen/i.test(f.info||'')&&b.fetched){
+    const need=Math.max((p.alt||0)/4000,p.d/12),boardAge=Math.max(0,(nowMs-b.fetched*1000)/60000);
+    if(need>boardAge+10)return false;
+   }
    const m=/(gestartet|gelandet|erwartet)\s*(\d{1,2}:\d{2})/i.exec(f.info||'');if(!m)return true;
    const T=tOf(m[2]),done=!/erwartet/i.test(m[1]),slack=(done?5:15)*60000;
    if(k==='dep'){const need=Math.max((p.alt||0)/4000,p.d/12)*60000;return nowMs-T>=need-slack}
@@ -1302,6 +1308,15 @@ document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.tar
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 setInterval(()=>{if(!document.hidden)load()},LOAD_MS);
 setInterval(loadLive,15000);setTimeout(loadLive,2500);
+// Neue App-Version: Seite lädt sich selbst neu (alle 5 min prüfen), damit niemand manuell aktualisieren muss.
+// Vergleich über den Inhalt der Seite. Nicht während die Check-in-Zeiten offen sind (sonst gingen Eingaben verloren).
+let appText=null;
+const appNow=async()=>{try{return await (await fetch('index.html?v='+Date.now(),{cache:'no-store'})).text()}catch(e){return null}};
+appNow().then(t=>{appText=t});
+setInterval(async()=>{
+ if(document.hidden||$('#settings').classList.contains('on')||!appText)return;
+ const t=await appNow();if(t&&t.length>1000&&t!==appText)location.reload();
+},5*60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadLive()});
 setInterval(()=>{if(!document.hidden)render()},30000);
 requestAnimationFrame(()=>{setRange(st.range||100);render()});load();
