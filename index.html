@@ -395,7 +395,7 @@ function classify(p){
   if(i>0)return{k:p.toward||(p.vr<-300&&p.d<60)?'arr':'dep'};
   return{k:null};
  }
- if(!p.ground&&p.d<40&&p.alt!=null&&p.alt<12000){
+ if(!p.ground&&p.d<40&&p.alt!=null&&p.alt<12000&&p.gs>=100){
   if(p.vr<-250&&p.toward)return{k:'arr',est:true};
   if(p.vr>250&&!p.toward)return{k:'dep',est:true};
  }
@@ -446,7 +446,16 @@ function matchBoard(){
  const byCs=new Map(planes.filter(p=>p.cs).map(p=>[p.cs,p]));
  for(const kind of ['arrivals','departures']){
   const k=kind==='arrivals'?'arr':'dep';
-  const rest=[];
+  const rest=[],tNow=data.generated*1000;
+  // Auch ein exakter Rufzeichen-Treffer muss zeitlich passen: ein Abflug von heute früh fliegt am Nachmittag
+  // nicht mehr 340 km entfernt herum (Airlines verwenden dieselbe Nummer an anderen Tagen/Strecken).
+  const sane=(p,f)=>{
+   if(p.ground)return true;
+   const m=/(gestartet|abgeflogen|gelandet)\s*(\d{1,2}:\d{2})/i.exec(f.info||'');if(!m)return true;
+   const T=tOf(m[2]);
+   if(k==='dep')return (tNow-T)/60000<=p.d/5+40;          // höchstens ~300 km/h Schnitt plus 40 min
+   return !(T<tNow-10*60000&&p.d>20);                       // schon gelandet, aber noch weit weg in der Luft
+  };
   for(const f of b[kind]){
    f.p=null;f.kind=k;
    const pref=new Set();
@@ -455,7 +464,10 @@ function matchBoard(){
     if(!m)continue;
     for(const icao of IATA2ICAO[m[1]]||[]){
      const p=byCs.get(icao+m[2]+m[3]);
-     if(p&&!p.fl&&!f.p){f.p=p;p.fl=f}
+     if(p&&!p.fl&&!f.p){
+      if(sane(p,f)){f.p=p;p.fl=f}
+      else{p.r=null;p.c={k:null}}   // gleiche Nummer, aber zeitlich unmöglich: anderer Flug, nicht von/nach INN
+     }
      if(fn===f.flights[0])pref.add(icao);
     }
    }
@@ -465,7 +477,7 @@ function matchBoard(){
   const done=x=>/gelandet|gestartet|abgeflogen/i.test(x.f.info);
   for(const x of [...rest.filter(x=>!done(x)),...rest.filter(done)]){
    if(x.f.p)continue;
-   const cand=planes.filter(p=>!p.fl&&p.cs&&x.pref.has(p.cs.slice(0,3))&&p.c.k===k&&placeMatch(x.f.place,p,k));
+   const cand=planes.filter(p=>!p.fl&&p.cs&&x.pref.has(p.cs.slice(0,3))&&p.c.k===k&&placeMatch(x.f.place,p,k)&&sane(p,x.f));
    if(cand.length===1){x.f.p=cand[0];cand[0].fl=x.f}
   }
   // Zweiter Versuch b: Rufzeichen einer Tochter-/Partner-Airline (z. B. BA-Flüge als „EFW…“ von BA Euroflyer):
@@ -473,7 +485,7 @@ function matchBoard(){
   for(const f of b[kind]){
    if(f.p)continue;
    const m=/(\d{1,2}:\d{2})/.exec(f.info||''),tt=tOf(m?m[1]:f.time),t0=data.generated*1000;
-   const cand=planes.filter(p=>!p.fl&&p.r&&p.c.k===k&&placeMatch(f.place,p,k)&&(()=>{
+   const cand=planes.filter(p=>!p.fl&&p.r&&p.c.k===k&&placeMatch(f.place,p,k)&&sane(p,f)&&(()=>{
     const e=p.ground?0:k==='arr'?etaMin(p):-(p.d/(Math.max(p.gs,60)*1.852)*60);
     return e!=null&&Math.abs(t0+e*60000-tt)<45*60000})());
    if(cand.length===1){f.p=cand[0];cand[0].fl=f}
@@ -497,6 +509,7 @@ function matchBoard(){
     const diff=Math.abs(((bearing(apt.lat,apt.lon,p.lat,p.lon)-bearing(apt.lat,apt.lon,ll[0],ll[1]))%360+540)%360-180);
     if(diff>(p.d<200?100:60))return false;
    }
+   if(k==='dep'&&p.d>20&&!/gestartet|abgeflogen/i.test(f.info||'')&&b.fetched&&nowMs-b.fetched*1000<15*60000)return false;
    const m=/(gestartet|gelandet|erwartet)\s*(\d{1,2}:\d{2})/i.exec(f.info||'');if(!m)return true;
    const T=tOf(m[2]),done=!/erwartet/i.test(m[1]),slack=(done?5:15)*60000;
    if(k==='dep'){const need=Math.max((p.alt||0)/4000,p.d/12)*60000;return nowMs-T>=need-slack}
@@ -692,7 +705,7 @@ async function loadLive(){
   LIVE.ac=ac;LIVE.at=Date.now();LIVE.gen=Math.floor((nn(j.now)||Date.now())/1000);LIVE.ok=true;
   data.aircraft=ac;data.generated=LIVE.gen;data.source='adsb.lol (live)';
   prepare();render();
- }catch(e){LIVE.ok=false}
+ }catch(e){LIVE.ok=false;LIVE.err=e.name==='TypeError'?'vom Browser blockiert':(e.message||String(e));updateStatus()}
 }
 
 // ---------- Airlines automatisch übernehmen ----------
@@ -1099,7 +1112,7 @@ function updateStatus(){
  const age=Math.max(0,Math.round((Date.now()/1000-data.generated)/60));
  const tb=data.board&&data.board.fetched?Math.max(0,Math.round((Date.now()/1000-data.board.fetched)/60)):null;
  s.className=age>20||!data.source||loadErr||(tb!=null&&tb>30)?'warn':'';
- t.textContent=(LIVE.ok&&Date.now()-LIVE.at<60000?`Flieger live · Tafel vor ${tb??'–'} min`:`Stand ${hm(data.generated)} · vor ${age} min`)+(!data.source?' · keine Positionsdaten':'')+(!data.board?' · Flugtafel fehlt':'')+(data.errors&&data.errors.length&&data.source&&data.board?' · Hinweis':'');
+ t.textContent=(LIVE.ok&&Date.now()-LIVE.at<60000?`Flieger live · Tafel vor ${tb??'–'} min`:`Stand ${hm(data.generated)} · vor ${age} min`+(LIVE.ok===false?` · live: ${LIVE.err}`:''))+(!data.source?' · keine Positionsdaten':'')+(!data.board?' · Flugtafel fehlt':'')+(data.errors&&data.errors.length&&data.source&&data.board?' · Hinweis':'');
  s.title=(data.errors||[]).join('; ');
 }
 function render(){
