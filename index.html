@@ -1012,6 +1012,14 @@ function label(x,y,anc,txt,force){
  const lead=c.dy?`<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${lx.toFixed(1)}" y2="${ly.toFixed(1)}" stroke="var(--mapink)" stroke-width="1" opacity=".45"/>`:'';
  return `${lead}<rect x="${r[0].toFixed(1)}" y="${(r[1]-1).toFixed(1)}" width="${w.toFixed(1)}" height="19" fill="transparent"/><text x="${(r[0]+3).toFixed(1)}" y="${(r[1]+14).toFixed(1)}" font-size="${force?14:13}" font-weight="700" fill="var(--mapink)" stroke="var(--land)" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke" class="lab">${esc(txt)}</text>`;
 }
+// Weiches Gleiten: zwischen zwei Datenständen rechnen wir die Position aus Tempo und Kurs weiter (max. 25 s)
+function livePos(p){
+ if(p.ghost||p.ground||p.trk==null||!(p.gs>30)||!data)return[p.lat,p.lon];
+ const dt=Math.min(25,Math.max(0,Date.now()/1000-(data.generated-(p.seen||0))));
+ const dkm=p.gs*1.852*dt/3600,t=p.trk*R,la=p.lat;
+ return[la+dkm*Math.cos(t)/111.2,p.lon+dkm*Math.sin(t)/(111.2*Math.cos(la*R))];
+}
+setInterval(()=>{const bx=$('#scopeBox');if(!document.hidden&&bx.clientWidth&&!bx.classList.contains('drag'))renderScope()},1000);
 let rafPending=false;
 function renderScopeSoon(){if(!rafPending){rafPending=true;requestAnimationFrame(()=>{rafPending=false;renderScope()})}}
 function renderScope(){
@@ -1070,7 +1078,7 @@ function renderScope(){
   const items=[],m=22;
   for(const p of planes){
    const k=kindOf(p);
-   const [kx,ky]=km(p.lat,p.lon);let x=px(kx),y=py(ky);
+   const [la,lo]=livePos(p),[kx,ky]=km(la,lo);let x=px(kx),y=py(ky);
    const mr=y<160?62:m,out=x<m||y<m||x>VW-mr||y>VH-m;
    if(k==='oth'&&(!st.others||out))continue;
    if(out){ // an den Rand setzen, Richtung vom Kartenmittelpunkt
