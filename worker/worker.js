@@ -121,11 +121,57 @@ async function cached(key, ttl, make, ctx) {
   return e.val;
 }
 
+
+// ---------- Tagesbahn (Trace) -> Start-/Landeflughafen ----------
+// Flughäfen (OurAirports, gemeinfrei) werden beim Bau eingesetzt: [icao,iata,lat,lon,name,ort]
+const AIRPORTS = /*AIRPORTS*/[]/*END*/;
+const hav = (a, b, c, d) => { const p = Math.PI / 180, x = Math.sin((c - a) * p / 2) ** 2 + Math.cos(a * p) * Math.cos(c * p) * Math.sin((d - b) * p / 2) ** 2; return 12742 * Math.asin(Math.sqrt(x)); };
+function nearApt(lat, lon, maxKm) {
+  let best = null, bd = 1e9;
+  for (const a of AIRPORTS) { const d = hav(lat, lon, a[2], a[3]); if (d < bd) { bd = d; best = a; } }
+  return best && bd <= maxKm ? { icao: best[0], iata: best[1], name: best[4], place: best[5], km: +bd.toFixed(1) } : null;
+}
+// Liefert Legs: { kind:'takeoff'|'landing', t (Unix s), apt, sure } – sure=true, wenn Boden->Luft bzw. Luft->Boden aufgezeichnet wurde
+function legsOf(tr) {
+  const out = []; let prev = null; const ts = tr.timestamp;
+  for (const p of tr.trace || []) {
+    const t = ts + p[0], lat = p[1], lon = p[2], alt = p[3], gs = p[4] || 0;
+    const g = alt === 'ground' || (typeof alt === 'number' && alt <= 0 && gs < 40);
+    if (prev) {
+      if (prev.g && !g) out.push({ kind: 'takeoff', t, apt: nearApt(prev.lat, prev.lon, 8), sure: true });
+      else if (!prev.g && g) out.push({ kind: 'landing', t, apt: nearApt(lat, lon, 8), sure: true });
+    } else if (!g && typeof alt === 'number' && alt < 4000) {
+      out.push({ kind: 'takeoff', t, apt: nearApt(lat, lon, 25), sure: false }); // Aufzeichnung beginnt knapp über Boden
+    }
+    prev = { g, lat, lon };
+  }
+  return out;
+}
+async function readTrace(hex) {
+  const r = await fetch(`https://adsb.lol/data/traces/${hex.slice(-2)}/trace_full_${hex}.json`, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  let buf = new Uint8Array(await r.arrayBuffer());
+  if (buf[0] === 0x1f && buf[1] === 0x8b) buf = new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  return JSON.parse(new TextDecoder().decode(buf));
+}
+const TR = new Map(); // hex -> { at, legs|null, err }
+async function traceFor(hex, ttl) {
+  const e = TR.get(hex), now = Date.now();
+  if (e && now - e.at < ttl * 1000) return e;
+  try { const tr = await readTrace(hex); const v = { at: now, legs: legsOf(tr).slice(-6) }; TR.set(hex, v); return v; }
+  catch (err) { const v = { at: now, legs: null, err: String(err.message || err) }; TR.set(hex, v); return v; }
+}
+
 export default {
   async fetch(request, env, ctx) {
     if (request.method === 'OPTIONS') return new Response(null, { headers: CORS });
     const url = new URL(request.url);
     if (url.pathname === '/robots.txt') return new Response('User-agent: *\nAllow: /state\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain' } });
+    if (url.pathname === '/trace') { // Testzugang: /trace?hex=4ca123
+      const hex = (url.searchParams.get('hex') || '').toLowerCase();
+      if (!/^[0-9a-f]{6}$/.test(hex)) return new Response(JSON.stringify({ error: 'hex fehlt' }), { headers: CORS });
+      return new Response(JSON.stringify(await traceFor(hex, 60)), { headers: { ...CORS, 'Cache-Control': 'no-store' } });
+    }
     if (url.pathname !== '/state') {
       return new Response(JSON.stringify({ ok: true, hint: '/state liefert Positionen und Flughafentafel für INN' }), { headers: CORS });
     }
@@ -133,6 +179,10 @@ export default {
       cached('pos', 12, () => { const e = []; return positions(e).then(v => ({ ...v, errs: e })); }, ctx),
       cached('board', 45, () => { const e = []; return board(e).then(b => ({ b, errs: e })); }, ctx),
     ]);
+    // Bahnen: höchstens 8 neue pro Anfrage, nur Flieger im Umfeld (<150 km), Ergebnis 15 min gemerkt
+    const near = pos.aircraft.filter(a => a.cs && hav(APT.lat, APT.lon, a.lat, a.lon) < 150 && (!TR.has(a.hex) || Date.now() - TR.get(a.hex).at > 900000)).slice(0, 8);
+    if (near.length) ctx.waitUntil(Promise.all(near.map(a => traceFor(a.hex, 900))));
+    for (const a of pos.aircraft) { const t = TR.get(a.hex); if (t && t.legs) a.legs = t.legs.map(l => ({ k: l.kind[0], t: l.t, s: l.sure ? 1 : 0, i: l.apt && l.apt.icao, a: l.apt && l.apt.iata })); }
     const brd = brdW.b, errors = [...pos.errs, ...brdW.errs];
     const out = {
       _lizenz: 'Positionen: adsb.lol (ODbL 1.0) bzw. adsb.fi (privat, nicht-kommerziell). Flugtafel: Flughafen Innsbruck.',
