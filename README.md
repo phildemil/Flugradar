@@ -1,4 +1,23 @@
-# Flugradar
+# Flugradar Innsbruck
 
-Kleine Web-App: Live-Flugzeuge rund um einen Flughafen, Filter nach Ankünften/Abflügen.
-Positionen: adsb.lol (ODbL), Ersatz airplanes.live / adsb.fi. Routen: adsb.lol, adsbdb.
+Kleine Web-App: Flugtafel des Flughafens Innsbruck plus Radarkarte mit den Flugzeugen im Umkreis.
+Ein Tipp auf einen Flug zeigt das Flugzeug auf der Karte, sofern es gerade im Radar ist.
+
+**App:** https://phildemil.github.io/Flugradar/
+
+## So funktioniert's
+
+Alles läuft auf GitHub, ohne eigenen Server und ohne weitere Konten:
+
+- `.github/workflows/update.yml` startet etwa alle 5 Minuten (GitHub kann Zeitpläne verzögern).
+- `scripts/update.py` holt die Daten und schreibt `data/state.json`.
+- Der Workflow veröffentlicht `index.html` und `data/state.json` auf GitHub Pages.
+- Die App lädt `data/state.json` jede Minute neu.
+
+Einstellung: Settings → Pages → Source muss auf **GitHub Actions** stehen.
+
+## Datenquellen
+
+- Flugtafel: Startseite von [innsbruck-airport.com](https://www.innsbruck-airport.com/)
+- Positionen: [adsb.lol](https://adsb.lol) (ODbL), Ersatz [adsb.fi](https://adsb.fi)
+- Routen und Flughäfen: [VRS standing data](https://github.com/vradarserver/standing-data) (CC0), einmal täglich

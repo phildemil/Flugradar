@@ -1,0 +1,70 @@
+name: Flugdaten aktualisieren
+
+# Holt alle 5 Minuten Positionen, Routen und die Flugtafel und
+# veröffentlicht App + data/state.json auf GitHub Pages.
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  actions: write   # nur für "Zeitplan aktiv halten"
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - id: day
+        run: echo "d=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+
+      - name: Routen-Datenbank aus dem Cache (einmal pro Tag neu)
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: vrs
+          key: vrs-${{ steps.day.outputs.d }}
+
+      - name: Routen-Datenbank holen (VRS standing data, CC0)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          rm -rf vrs
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/vradarserver/standing-data vrs
+          git -C vrs sparse-checkout set routes airports
+          rm -rf vrs/.git
+
+      - name: Python-Pakete
+        run: pip install --quiet --disable-pip-version-check beautifulsoup4 lxml
+
+      - name: Daten abrufen
+        run: |
+          mkdir -p site/data
+          cp index.html site/
+          python3 scripts/update.py site/data
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+      - id: deploy
+        uses: actions/deploy-pages@v5
+
+      - name: Zeitplan aktiv halten (GitHub pausiert ihn sonst nach 60 Tagen ohne Änderungen)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow enable update.yml -R "${{ github.repository }}" || true
