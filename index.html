@@ -16,7 +16,6 @@
 @font-face{font-family:"Barlow";font-weight:700;font-style:normal;font-display:swap;src:url(fonts/barlow-latin-700-normal.woff2) format("woff2")}
 @font-face{font-family:"Barlow Condensed";font-weight:600;font-style:normal;font-display:swap;src:url(fonts/barlow-condensed-latin-600-normal.woff2) format("woff2")}
 @font-face{font-family:"Barlow Condensed";font-weight:700;font-style:normal;font-display:swap;src:url(fonts/barlow-condensed-latin-700-normal.woff2) format("woff2")}
-@font-face{font-family:"Patrick Hand";font-weight:400;font-style:normal;font-display:swap;src:url(fonts/patrick-hand-latin-400-normal.woff2) format("woff2")}
 </style>
 <style>
 /* VOICE: Arbeitswerkzeug für die Gepäckannahme – ruhig, eindeutig, auf einen Blick lesbar
@@ -250,8 +249,8 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 .seg button[aria-pressed=true]{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.15)}
 .oth{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--mute);cursor:pointer}
 .oth input{width:18px;height:18px;accent-color:var(--dep)}
-.scope{--land:#fdf8ea;--sea:#bfe6f7;--river:#3f9fd6;--mapink:#262522;--mapink2:#3d3a35;--panel:#ffffff;--ink:#121418;--mute:#5f656d;--line:#dcdcd6;--arr:#ff4a1c;--dep:#1d6fff;--oth:#8a9099;
-  position:relative;margin:0 14px;flex:none;height:min(58vh,520px);border:2.5px solid var(--mapink);border-radius:14px;overflow:hidden;touch-action:none;cursor:grab;background:var(--land)}
+.scope{--land:#ffffff;--sea:#dcedf8;--river:#b3d4ea;--geo:#b4b8bf;--geotxt:#7d838c;--mapink:#1c1d20;--mapink2:#3d3a35;--panel:#ffffff;--ink:#121418;--mute:#5f656d;--line:#dcdcd6;--arr:#ff4a1c;--dep:#1d6fff;--oth:#8a9099;
+  position:relative;margin:0 14px;flex:none;height:min(58vh,520px);border:1.5px solid var(--line);border-radius:14px;overflow:hidden;touch-action:none;cursor:grab;background:var(--land)}
 .scope.drag{cursor:grabbing}
 .scope svg{position:absolute;inset:0;width:100%;height:100%;display:block;user-select:none;-webkit-user-select:none}
 .mctl{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:6px;z-index:2}
@@ -259,7 +258,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 .mctl button svg{position:static;width:20px;height:20px}
 @media(max-width:900px){.scope{height:62vh}}
 .scope text{font-family:Barlow,sans-serif}
-.scope .mapt{font-family:"Patrick Hand","Comic Sans MS",Barlow,sans-serif}
+.scope .mapt{font-family:Barlow,sans-serif;font-weight:500}
 .scope .lab{font-family:"Barlow Condensed",Barlow,sans-serif}
 .legend{display:flex;gap:14px;font-size:13px;color:var(--mute);padding:0 14px 6px;flex-wrap:wrap}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
@@ -611,6 +610,9 @@ const etaNow=p=>{const e=etaMin(p);return e==null?null:e-ageMin()}; // ab jetzt 
 // Flieger ohne Tafel-Eintrag: keine Minuten, nur Kilometer.
 // Ungefähre Lage der Orte auf der Innsbrucker Tafel – nur für die Richtungsprüfung bei vermuteten Zuordnungen.
 // Unbekannter Ort: keine Richtungsprüfung.
+const COUNTRIES=[['DEUTSCHLAND',48.75,10.6],['ÖSTERREICH',47.1,13.1],['ITALIEN',45.95,11.2],['SCHWEIZ',46.85,9.3],['FRANKREICH',47.0,3.5],
+ ['TSCHECHIEN',49.8,15.2],['SLOWENIEN',46.15,14.8],['KROATIEN',45.4,16.2],['UNGARN',47.2,19.2],['NIEDERLANDE',52.3,5.6],['BELGIEN',50.6,4.7],
+ ['GROSSBRITANNIEN',52.6,-1.6],['POLEN',52.0,19.4],['DÄNEMARK',56.0,9.3],['SPANIEN',40.3,-3.7]];
 const PLACES={london:[51.4,-0.3],bristol:[51.38,-2.72],manchester:[53.35,-2.27],birmingham:[52.45,-1.75],edinburgh:[55.95,-3.36],
  glasgow:[55.87,-4.43],leeds:[53.87,-1.66],newcastle:[55.04,-1.69],liverpool:[53.33,-2.85],'east midlands':[52.83,-1.33],
  southampton:[50.95,-1.36],exeter:[50.73,-3.41],belfast:[54.66,-6.22],dublin:[53.42,-6.27],aberdeen:[57.2,-2.2],cardiff:[51.4,-3.34],
@@ -971,16 +973,20 @@ let BUBS=[];
 // Schlichte Beschriftung: nur die Flugnummer neben dem Flieger. Überlappt sie überall, bleibt sie weg
 // (außer beim ausgewählten Flieger). Die Beschriftung ist genauso anklickbar wie der Flieger.
 function label(x,y,anc,txt,force){
- const w=txt.length*7.4+6;
+ const w=txt.length*6.9+6;
  // Plätze rund um den Flieger: rechts/links, dann darüber/darunter versetzt. Der ausgewählte Flieger
  // bekommt seine Beschriftung immer – notfalls am ersten Platz, auch wenn dort schon etwas steht.
- const cand=[];for(const dy of [0,-17,17,-34,34])for(const a of [anc,anc==='end'?'start':'end'])cand.push([a,dy]);
- const rect=([a,dy])=>{const bx=Math.max(4,Math.min(VW-w-4,a==='end'?x-16-w:x+16));return[bx,y+dy-11,bx+w,y+dy+6]};
- let r=cand.map(rect).find(r=>!BUBS.some(b=>!(r[2]<b[0]||r[0]>b[2]||r[3]<b[1]||r[1]>b[3])));
- if(!r&&force)r=rect(cand[0]);
- if(!r)return '';
- BUBS.push(r);
- return `<rect x="${r[0].toFixed(1)}" y="${(r[1]-1).toFixed(1)}" width="${w.toFixed(1)}" height="19" fill="transparent"/><text x="${(r[0]+3).toFixed(1)}" y="${(r[1]+14).toFixed(1)}" font-size="${force?14:13}" font-weight="700" fill="var(--mapink)" stroke="var(--land)" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke" class="lab">${esc(txt)}</text>`;
+ // Steht die Nummer versetzt, verbindet eine feine Linie sie mit ihrem Flieger.
+ const op=anc==='end'?'start':'end';
+ const cand=[[anc,0],[op,0],[anc,-17],[anc,17],[op,-17],[op,17],[anc,-34],[anc,34],[op,-34],[op,34]];
+ const rect=([a,dy])=>{const bx=Math.max(4,Math.min(VW-w-4,a==='end'?x-16-w:x+16));return{r:[bx,y+dy-11,bx+w,y+dy+6],a,dy}};
+ let c=cand.map(rect).find(({r})=>!BUBS.some(b=>!(r[2]<b[0]||r[0]>b[2]||r[3]<b[1]||r[1]>b[3])));
+ if(!c&&force)c=rect(cand[0]);
+ if(!c)return '';
+ const r=c.r;BUBS.push(r);
+ const lx=c.a==='end'?r[2]-2:r[0]+2,ly=r[1]+8;
+ const lead=c.dy?`<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${lx.toFixed(1)}" y2="${ly.toFixed(1)}" stroke="var(--mapink)" stroke-width="1" opacity=".45"/>`:'';
+ return `${lead}<rect x="${r[0].toFixed(1)}" y="${(r[1]-1).toFixed(1)}" width="${w.toFixed(1)}" height="19" fill="transparent"/><text x="${(r[0]+3).toFixed(1)}" y="${(r[1]+14).toFixed(1)}" font-size="${force?14:13}" font-weight="700" fill="var(--mapink)" stroke="var(--land)" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke" class="lab">${esc(txt)}</text>`;
 }
 let rafPending=false;
 function renderScopeSoon(){if(!rafPending){rafPending=true;requestAnimationFrame(()=>{rafPending=false;renderScope()})}}
@@ -994,30 +1000,40 @@ function renderScope(){
  let h=`<rect width="${VW}" height="${VH}" fill="${KM?'var(--sea)':'var(--land)'}"/>`;
  if(KM){
   h+=`<path d="${geoPath(KM.land,true)}" fill="var(--land)" fill-rule="evenodd"/>`;
-  h+=`<path d="${geoPath(KM.coast,false)}" fill="none" stroke="var(--mapink)" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>`;
-  h+=`<path d="${geoPath(KM.lakes,true)}" fill="var(--sea)" fill-rule="evenodd" stroke="var(--mapink)" stroke-width="1.1" stroke-linejoin="round"/>`;
-  h+=`<path d="${geoPath(KM.rivers,false)}" fill="none" stroke="var(--river)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
-  h+=`<path d="${geoPath(KM.borders,false)}" fill="none" stroke="var(--mapink)" stroke-width="1.4" stroke-dasharray="6 4" stroke-linecap="round" opacity=".75"/>`;
+  h+=`<path d="${geoPath(KM.coast,false)}" fill="none" stroke="var(--geo)" stroke-width="1.1" stroke-linejoin="round" stroke-linecap="round"/>`;
+  h+=`<path d="${geoPath(KM.lakes,true)}" fill="var(--sea)" fill-rule="evenodd" stroke="var(--geo)" stroke-width=".8" stroke-linejoin="round"/>`;
+  h+=`<path d="${geoPath(KM.borders,false)}" fill="none" stroke="var(--geo)" stroke-width="1" stroke-dasharray="5 4" stroke-linecap="round"/>`;
  }
  // Distanzringe um den Flughafen
  const ax=px(0),ay=py(0);
  const RINGS=[[0,0,54,54],[VW-62,0,VW,168],[0,VH-38,210,VH]];   // Kompass, Zoomknöpfe, Maßstab freihalten
  for(const r of [25,50,100,200,400,800,1600]){
   const rp=r/view.u;if(rp<30||rp>Math.hypot(VW,VH))continue;
-  h+=`<circle cx="${ax.toFixed(1)}" cy="${ay.toFixed(1)}" r="${rp.toFixed(1)}" fill="none" stroke="var(--mapink)" stroke-width="1.1" stroke-dasharray="3 5" opacity=".5"/>`;
-  const ly=ay-rp;if(ly>12&&ly<VH-12&&ax>20&&ax<VW-20){const t=`${r} km`,w=t.length*6.4+10;RINGS.push([ax-w/2,ly-9,ax+w/2,ly+9]);h+=`<rect x="${(ax-w/2).toFixed(1)}" y="${(ly-9).toFixed(1)}" width="${w.toFixed(1)}" height="18" rx="9" fill="var(--panel)" stroke="var(--mapink)" stroke-width="1"/><text x="${ax.toFixed(1)}" y="${(ly+4.5).toFixed(1)}" font-size="12.5" text-anchor="middle" class="mapt" fill="var(--mapink)">${t}</text>`}
+  h+=`<circle cx="${ax.toFixed(1)}" cy="${ay.toFixed(1)}" r="${rp.toFixed(1)}" fill="none" stroke="var(--geo)" stroke-width="1" stroke-dasharray="3 5"/>`;
+  const ly=ay-rp;if(ly>12&&ly<VH-12&&ax>20&&ax<VW-20){const t=`${r} km`,w=t.length*6.4+10;RINGS.push([ax-w/2,ly-9,ax+w/2,ly+9]);h+=`<rect x="${(ax-w/2).toFixed(1)}" y="${(ly-9).toFixed(1)}" width="${w.toFixed(1)}" height="18" rx="9" fill="var(--panel)" stroke="var(--geo)" stroke-width="1"/><text x="${ax.toFixed(1)}" y="${(ly+4.5).toFixed(1)}" font-size="12" text-anchor="middle" class="mapt" fill="var(--geotxt)">${t}</text>`}
+ }
+ // Ländernamen groß und blass: zeigen auf einen Blick, aus welcher Richtung ein Flieger kommt
+ const CTRY=[];
+ for(const [n,la,lo] of COUNTRIES){
+  const fs=VW<500?13:15,w=n.length*fs*.78,[kx,ky]=km(la,lo),x=px(kx),y=py(ky);
+  if(x-w/2<8||x+w/2>VW-8||y<30||y>VH-40)continue;          // nur ganz sichtbar
+  const r=[x-w/2,y-fs,x+w/2,y+3];if(RINGS.some(b=>!(r[2]<b[0]||r[0]>b[2]||r[3]<b[1]||r[1]>b[3])))continue;
+  CTRY.push(r);
+  h+=`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" font-size="${VW<500?13:15}" font-weight="600" letter-spacing="3" fill="#c3c7cd" class="mapt" style="font-weight:600">${n}</text>`;
  }
  // Orte: die größten zuerst, ohne Überlappung – beim Hineinzoomen erscheinen mehr
  if(KM){
-  const placed=[[ax-20,ay-20,ax+20,ay+20],...RINGS];let n=0;
+  // Ortsnamen weichen den Fliegern und ihren Nummern aus (die sind wichtiger)
+  const PL=[];for(const p of planes){if(kindOf(p)==='oth'&&!st.others)continue;const [kx,ky]=km(p.lat,p.lon),x=px(kx),y=py(ky);if(x>0&&y>0&&x<VW&&y<VH)PL.push([x-95,y-16,x+95,y+16])}
+  const placed=[[ax-20,ay-20,ax+20,ay+20],...RINGS,...CTRY,...PL];let n=0;
   for(const c of KM.cities){
-   if(n>=30)break;
+   if(n>=12)break;
    const x=px(c.x),y=py(c.y);if(x<6||y<14||x>VW-60||y>VH-6)continue;
    if(Math.hypot(c.x,c.y)<4)continue;
    const w=c.n.length*7.4+10,bx=[x-4,y-18,x+w,y+6];
    if(placed.some(p=>!(bx[2]<p[0]||bx[0]>p[2]||bx[3]<p[1]||bx[1]>p[3])))continue;
    placed.push(bx);n++;
-   h+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3" fill="var(--panel)" stroke="var(--mapink)" stroke-width="1.4"/><text x="${(x+5).toFixed(1)}" y="${(y-3).toFixed(1)}" class="mapt" font-size="14" fill="var(--mapink2)">${esc(c.n)}</text>`;
+   h+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.5" fill="var(--panel)" stroke="var(--geotxt)" stroke-width="1.2"/><text x="${(x+5).toFixed(1)}" y="${(y-3).toFixed(1)}" class="mapt" font-size="12.5" fill="var(--geotxt)">${esc(c.n)}</text>`;
   }
  }
  // Maßstab + Nordpfeil
@@ -1046,8 +1062,9 @@ function renderScope(){
    const sel=st.sel===p.hex,c=COL[k],rot=out?Math.atan2(dx,-dy)/R:(p.trk||0);
    h+=`<g class="pt" data-hex="${esc(p.hex)}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" style="cursor:pointer"${p.ghost?' opacity=".45"':''}><circle r="18" fill="transparent"/>`;
    if(sel)h+=`<circle r="17" fill="none" stroke="var(--mapink)" stroke-width="2" stroke-dasharray="5 3"/>`;
+   if(!out&&k!=='oth'&&!p.ground&&p.trk!=null)h+=`<path d="M0 10V42" stroke="${c}" stroke-width="3" stroke-linecap="round" opacity=".35" transform="rotate(${rot.toFixed(0)})"/>`;   // Schweif: woher er kommt
    h+=out?`<path d="M0 -9L7.5 6L-7.5 6Z" fill="${c}" stroke="var(--mapink)" stroke-width="1.4" stroke-linejoin="round" transform="rotate(${rot.toFixed(0)})"/>`
-         :`<path d="${PLANE}" fill="${c}" stroke="var(--mapink)" stroke-width=".7" stroke-linejoin="round" transform="rotate(${rot.toFixed(0)}) scale(${k==='oth'?1.3:2.2})"/>`;
+         :`<path d="${PLANE}" fill="${c}" stroke="#fff" stroke-width="1.1" stroke-linejoin="round" paint-order="stroke" transform="rotate(${rot.toFixed(0)}) scale(${k==='oth'?1.3:2.4})"/><path d="${PLANE}" fill="none" stroke="${k==='oth'?'var(--geotxt)':'var(--mapink)'}" stroke-width=".45" stroke-linejoin="round" transform="rotate(${rot.toFixed(0)}) scale(${k==='oth'?1.3:2.4})"/>`;
    h+=`</g>`;
    if(k!=='oth'||sel){
     const l1=pLabel(p);
