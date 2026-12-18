@@ -552,7 +552,7 @@ function matchBoard(){
    if(x.f.p||!x.pref.has(c.p.cs.slice(0,3)))continue;
    // Abstand Flieger↔Tafel. Ankünfte dürfen bis 20 min später sein als „erwartet …“ (die Tafel hinkt oft nach),
    // sonst 12 min; ohne Zeitangabe auf der Tafel 30 min zum Plan.
-   const sd=c.t-fTime(x.f),diff=Math.abs(sd),hasT=/\d{1,2}:\d{2}/.test(x.f.info||'');
+   const sd=c.t-fTime(x.f),diff=Math.abs(sd),hasT=TIME_RE.test(x.f.info||'');
    const ok=hasT?(sd>=-12*60000&&sd<=(k==='arr'?20:12)*60000):diff<=30*60000;
    if(ok&&possible(c.p,x.f))pairs.push({c,x,diff});
   }
@@ -608,7 +608,12 @@ function shownInfo(f){
 // Zuschlag: Anflüge nach INN fliegen durchs Tal einen langen Bogen – auch aus 30 km dauert es oft 10–15 min
 const etaMin=p=>p.gs>60?p.d/(p.gs*1.852)*60+Math.min(12,p.d/12+Math.min(4,p.d/4)):null;
 // Zeit laut Tafel: „erwartet 10:50“ / „gelandet 10:52“, sonst Planzeit
-const fTime=f=>{const m=/(\d{1,2}:\d{2})/.exec(f.info||'');return tOf(m?m[1]:f.time)};
+// Zeit laut Tafel: „erwartet/verspätet/gestartet/gelandet 10:50“ ist die Flugzeit. „einsteigen 15:45“ ist nur die
+// Boardingzeit – der Abflug kommt etwa 25 min später. Sonst die Planzeit.
+const TIME_RE=/(erwartet|verspätet|gestartet|gelandet|abgeflogen|neue zeit|voraussichtlich)\s*(\d{1,2}:\d{2})/i;
+const fTime=f=>{const m=TIME_RE.exec(f.info||'');if(m)return tOf(m[2]);
+ const b=/einsteigen\s*(\d{1,2}:\d{2})/i.exec(f.info||'');if(b)return tOf(b[1])+25*60000;
+ return tOf(f.time)};
 const ageMin=()=>data?Math.max(0,(Date.now()/1000-data.generated)/60):0;
 const etaNow=p=>{const e=etaMin(p);return e==null?null:e-ageMin()}; // ab jetzt (nur Sortierung)
 // Angezeigte Minuten bis zur Landung: nur für Flüge auf der Tafel. Die Tafelzeit gilt, solange sie physikalisch
@@ -707,7 +712,7 @@ function slimLive(a){
   alt:alt==null?null:Math.round(alt),ground,gs:Math.round(nn(a.gs)||0),trk:trk==null?null:Math.round(trk),vr:Math.round(vr),seen:Math.round(nn(a.seen_pos)??nn(a.seen)??0)};
 }
 async function loadLive(){
- if(!data||document.hidden)return;
+ if(!data||document.hidden||LIVE.off)return;
  try{
   // Quellen der Reihe nach probieren; die erste, die der Browser abrufen darf, wird gemerkt
   const SRC=[['adsb.lol',`https://api.adsb.lol/v2/point/${apt.lat}/${apt.lon}/250`],['airplanes.live',`https://api.airplanes.live/v2/point/${apt.lat}/${apt.lon}/250`]];
@@ -721,7 +726,8 @@ async function loadLive(){
     j=jj;name=n;break;
    }catch(e){lastErr=e}
   }
-  if(!j){if(LIVE.src&&LIVE.fails++>3)LIVE.src=null;throw lastErr||new Error('keine Quelle')}
+  if(!j){if(LIVE.src&&LIVE.fails++>3)LIVE.src=null;if(!LIVE.src&&!LIVE.everOk)LIVE.off=true;throw lastErr||new Error('keine Quelle')}
+  LIVE.everOk=true;
   LIVE.src=name;LIVE.fails=0;
   const routes=new Map(baseAc.filter(a=>a.cs&&a.route).map(a=>[a.cs,a.route]));
   const ac=(j.ac||[]).map(slimLive).filter(Boolean);if(!ac.length)throw new Error('leer');
@@ -1151,7 +1157,7 @@ function updateStatus(){
  const age=Math.max(0,Math.round((Date.now()/1000-data.generated)/60));
  const tb=data.board&&data.board.fetched?Math.max(0,Math.round((Date.now()/1000-data.board.fetched)/60)):null;
  s.className=age>20||!data.source||loadErr||(tb!=null&&tb>30)?'warn':'';
- t.textContent=(LIVE.ok&&Date.now()-LIVE.at<60000?`Flieger live (${LIVE.src}) · Tafel vor ${tb??'–'} min`:`Stand ${hm(data.generated)} · vor ${age} min`+(LIVE.ok===false?` · live: ${LIVE.err}`:''))+(!data.source?' · keine Positionsdaten':'')+(!data.board?' · Flugtafel fehlt':'')+(data.errors&&data.errors.length&&data.source&&data.board?' · Hinweis':'');
+ t.textContent=(LIVE.ok&&Date.now()-LIVE.at<60000?`Flieger live (${LIVE.src}) · Tafel vor ${tb??'–'} min`:`Stand ${hm(data.generated)} · vor ${age} min`+(LIVE.ok===false&&!LIVE.off?` · live: ${LIVE.err}`:''))+(!data.source?' · keine Positionsdaten':'')+(!data.board?' · Flugtafel fehlt':'')+(data.errors&&data.errors.length&&data.source&&data.board?' · Hinweis':'');
  s.title=(data.errors||[]).join('; ');
 }
 function render(){
