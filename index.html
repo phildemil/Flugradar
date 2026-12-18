@@ -730,7 +730,7 @@ function applyLive(){
 async function loadLive(){
  if(!data||document.hidden||Date.now()<LIVE.nextTry)return;
  try{
-  const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),12000);
+  const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),20000);
   const r=await fetch(WORKER_URL+'?t='+Date.now(),{cache:'no-store',signal:ctl.signal});clearTimeout(to);
   if(!r.ok)throw new Error('HTTP '+r.status);
   const j=await r.json();

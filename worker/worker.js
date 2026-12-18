@@ -107,17 +107,22 @@ async function board(errors) {
 
 // Kleiner Zwischenspeicher im Speicher des Workers (die Cache-API wirkt auf workers.dev nicht).
 const MEM = new Map();
-// Nur fertige Werte zwischenspeichern – Workers erlauben nicht, einen laufenden Abruf mit anderen Anfragen zu teilen.
-async function cached(key, ttl, make) {
+// Liefert sofort den letzten Stand und holt im Hintergrund neu, wenn er älter als ttl ist (die Quellen sind von
+// Cloudflare aus teils langsam). Nur beim allerersten Aufruf wird gewartet. Es werden nur fertige Werte gespeichert –
+// Workers erlauben nicht, einen laufenden Abruf mit anderen Anfragen zu teilen.
+async function cached(key, ttl, make, ctx) {
   const e = MEM.get(key), now = Date.now();
-  if (e && now - e.at < ttl * 1000) return e.val;
-  const val = await make();
-  MEM.set(key, { at: Date.now(), val });
-  return val;
+  const refresh = async () => { const val = await make(); MEM.set(key, { at: Date.now(), val, busy: false }); return val; };
+  if (!e) return refresh();
+  if (now - e.at >= ttl * 1000 && !(e.busy && now - e.busyAt < 20000)) {
+    e.busy = true; e.busyAt = now;
+    ctx.waitUntil(refresh().catch(() => { e.busy = false; }));
+  }
+  return e.val;
 }
 
 export default {
-  async fetch(request) {
+  async fetch(request, env, ctx) {
     if (request.method === 'OPTIONS') return new Response(null, { headers: CORS });
     const url = new URL(request.url);
     if (url.pathname === '/robots.txt') return new Response('User-agent: *\nAllow: /state\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain' } });
@@ -125,8 +130,8 @@ export default {
       return new Response(JSON.stringify({ ok: true, hint: '/state liefert Positionen und Flughafentafel für INN' }), { headers: CORS });
     }
     const [pos, brdW] = await Promise.all([
-      cached('pos', 15, () => { const e = []; return positions(e).then(v => ({ ...v, errs: e })); }),
-      cached('board', 60, () => { const e = []; return board(e).then(b => ({ b, errs: e })); }),
+      cached('pos', 12, () => { const e = []; return positions(e).then(v => ({ ...v, errs: e })); }, ctx),
+      cached('board', 45, () => { const e = []; return board(e).then(b => ({ b, errs: e })); }, ctx),
     ]);
     const brd = brdW.b, errors = [...pos.errs, ...brdW.errs];
     const out = {
