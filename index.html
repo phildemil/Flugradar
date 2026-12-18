@@ -341,7 +341,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='1.7 · 18.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='1.8 · 18.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -807,7 +807,6 @@ function logErr(t){
 }
 // Direkt vom Handy/Browser abfragen, wenn der Worker bei den Quellen gesperrt ist (viele Programme teilen sich dort eine
 // Adresse und werden gemeinsam gebremst – die eigene Adresse ist selten betroffen).
-const AIRPORTS_URL='https://raw.githubusercontent.com/phildemil/Flugradar/main/worker/airports.json';
 function slimAc(a){
  const lat=nn(a.lat),lon=nn(a.lon);if(lat==null||lon==null)return null;
  const ground=a.alt_baro==='ground',alt=ground?0:(nn(a.alt_baro)??nn(a.alt_geom));
@@ -834,28 +833,22 @@ async function directPositions(){
  }
  return null;
 }
-const DOS={at:0,busy:false,fail:false,apts:null};
+// OpenSky ist von Cloudflare und aus dem Browser nicht erreichbar. Ein Skript auf einem eigenen Rechner (Home Assistant)
+// holt die Liste alle 5 Minuten und legt sie in den GitHub-Zweig „data“ – von dort liest die App sie.
+const OS_URL='https://raw.githubusercontent.com/phildemil/Flugradar/data/os.json';
+const DOS={at:0,busy:false,fail:false};
 async function directOS(){
- if(DOS.busy||Date.now()-DOS.at<(DOS.fail?5:15)*60000)return;
- DOS.busy=true;let out=[];
+ if(DOS.busy||Date.now()-DOS.at<(DOS.fail?3:2)*60000)return;
+ DOS.busy=true;
  try{
-  if(!DOS.apts){const r=await fetch(AIRPORTS_URL);if(!r.ok)throw new Error('Flughafenliste HTTP '+r.status);DOS.apts=await r.json()}
-  const now=Math.floor(Date.now()/1000);
-  await Promise.all([['arrival','a'],['departure','d']].map(async([kind,k])=>{
-   try{
-    const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),30000);
-    const r=await fetch(`https://opensky-network.org/api/flights/${kind}?airport=LOWI&begin=${now-10*3600}&end=${now}`,{signal:ctl.signal});clearTimeout(to);
-    if(!r.ok)throw new Error('HTTP '+r.status);
-    for(const f of await r.json()){
-     const o=k==='a'?f.estDepartureAirport:f.estArrivalAirport;if(!o||o==='LOWI')continue;
-     const a=DOS.apts.find(x=>x[0]===o);
-     out.push({k,hex:f.icao24,cs:(f.callsign||'').trim(),t1:f.firstSeen,t2:f.lastSeen,o,i:a?a[1]:'',p:a?a[5]:'',n:a?a[4]:'',la:a?a[2]:null,lo:a?a[3]:null});
-    }
-   }catch(e){logErr('OpenSky direkt '+kind+': '+(e.name==='AbortError'?'Zeitüberschreitung (30 s)':e.name==='TypeError'?'blockiert/nicht erreichbar (CORS?)':e.message))}
-  }));
- }catch(e){logErr('OpenSky direkt: '+(e.message||e))}
- DOS.at=Date.now();DOS.fail=!out.length;DOS.busy=false;
- if(out.length){LIVE.os=out;applyLive();prepare();render()}
+  const r=await fetch(OS_URL+'?t='+Date.now(),{cache:'no-store'});
+  if(!r.ok)throw new Error(r.status===404?'Datei noch nicht vorhanden':'HTTP '+r.status);
+  const j=await r.json(),age=(Date.now()/1000-(j.generated||0))/60;
+  if(!Array.isArray(j.os))throw new Error('Format unbekannt');
+  if(age>45)throw new Error('Datei zu alt ('+Math.round(age)+' min)');
+  LIVE.os=j.os;DOS.fail=false;applyLive();prepare();render();
+ }catch(e){DOS.fail=true;logErr('OpenSky-Datei: '+(e.name==='TypeError'?'nicht erreichbar':e.message))}
+ DOS.at=Date.now();DOS.busy=false;
 }
 async function loadLive(){
  if(!data||document.hidden||Date.now()<LIVE.nextTry)return;
