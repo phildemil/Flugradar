@@ -63,6 +63,7 @@ header{padding:calc(env(safe-area-inset-top) + 8px) max(14px,env(safe-area-inset
 .view{display:none}.view.on{display:block}
 @media(max-width:900px){.layout{grid-template-columns:minmax(0,1fr)}body.t-radar #content{display:none}}
 .wrap{padding:16px max(16px,env(safe-area-inset-left));max-width:1100px}
+@media(max-width:600px){.wrap{padding:12px max(10px,env(safe-area-inset-left))}}
 h2{font:700 15px Barlow,sans-serif;color:var(--mute);margin:22px 0 8px;display:flex;justify-content:space-between;align-items:baseline;gap:10px}
 h2:first-child{margin-top:4px}
 h2 button{border:0;background:none;color:var(--dep);font-weight:600;cursor:pointer;padding:4px 0}
@@ -97,7 +98,10 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;cursor:point
     .gstd::after{content:"";position:absolute;top:-3px;left:-3px;width:8px;height:8px;border-radius:50%;background:inherit}
     .glegend{font-size:13px;color:var(--mute);margin-top:6px}
     .scroll{overflow-x:auto}
-    .ctab{width:100%;min-width:720px;border-collapse:separate;border-spacing:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:15px}
+    .ctl{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;color:var(--mute);min-height:30px;margin-bottom:6px}
+    .ctl button{border:0;background:none;color:var(--dep);font-weight:600;cursor:pointer;padding:6px 0;margin-left:auto;font-size:14px}
+    .ctab tr.sep td{background:var(--bg);font-size:13px;color:var(--mute);font-weight:600;padding:6px 10px}
+    .ctab{width:100%;border-collapse:separate;border-spacing:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:15px}
     .ctab th{position:sticky;top:0;background:var(--panel);text-align:left;font-size:13px;color:var(--mute);font-weight:600;padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
     .ctab td{padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
     .ctab tr:last-child td{border-bottom:0}
@@ -106,10 +110,13 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;cursor:point
     .ctab tr.open td:first-child{box-shadow:inset 5px 0 var(--open)}.ctab tr.soon td:first-child{box-shadow:inset 5px 0 var(--arr)}
     .ctab tr.open .stx{color:var(--open);font-weight:600}.ctab tr.soon .stx{color:var(--arr);font-weight:600}
     .ctab tr.done td{color:var(--mute)}
+    .ctab .sm{display:none;font:500 12px Barlow,sans-serif;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:90px}
+    .ctab .sm2{display:none}.ctab .n{white-space:nowrap}
+    @media(max-width:600px){.ctab .hm{display:none}.ctab .sm,.ctab .sm2{display:block}.ctab .stx{white-space:nowrap}.ctab td,.ctab th{padding:7px 4px}.ctab td:first-child,.ctab th:first-child{padding-left:8px}.ctab .n{font-size:15px}.ctab{font-size:14px}.ctab th{font-size:12px}.ctab td,.ctab th{padding:7px 6px;white-space:normal}.ctab th{white-space:normal}}
     h2 .seg button{color:var(--mute);font-size:14px;padding:0 12px}
     </style>
     <h2><span>Gepäckannahme</span><span class="seg" id="ciView" role="group" aria-label="Ansicht"><button data-v="gantt">Zeitleiste</button><button data-v="table">Tabelle</button></span></h2>
-    <div id="hiddenNote" class="glegend"></div>
+    <div class="ctl"><span id="hiddenNote"></span><button id="togglePast"></button></div>
     <div id="ciTableWrap" class="scroll"></div>
     <div id="ciGanttWrap">
     <div class="gantt" id="gantt"></div>
@@ -132,7 +139,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;cursor:point
     .chip.ok{color:var(--open)}.chip.go{background:var(--dep);color:#fff}.chip.late{color:var(--warn)}.chip.bad{background:var(--arr);color:#fff}
     @media(max-width:600px){.ci{grid-template-columns:50px minmax(0,1fr) 112px;gap:10px}.ci .c4{grid-column:2/-1}}
     </style>
-    <h2><span>Abflüge heute</span><button id="togglePast"></button></h2>
+    <h2><span>Abflüge heute</span></h2>
     <div id="ciList"></div>
     </div>
   </div></section>
@@ -168,8 +175,13 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;cursor:point
 .seg button[aria-pressed=true]{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.15)}
 .oth{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--mute);cursor:pointer}
 .oth input{width:18px;height:18px;accent-color:var(--dep)}
-.scope{position:relative;width:100%;aspect-ratio:1;max-height:62vh;margin:0 auto}
-.scope svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.scope{position:relative;margin:0 14px;height:min(58vh,520px);border:2.5px solid var(--mapink);border-radius:14px;overflow:hidden;touch-action:none;cursor:grab;background:var(--land)}
+.scope.drag{cursor:grabbing}
+.scope svg{position:absolute;inset:0;width:100%;height:100%;display:block;user-select:none;-webkit-user-select:none}
+.mctl{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:6px;z-index:2}
+.mctl button{width:40px;height:40px;border-radius:10px;border:2px solid var(--mapink);background:var(--panel);color:var(--ink);font:700 22px/1 Barlow,sans-serif;cursor:pointer;display:grid;place-items:center;padding:0}
+.mctl button svg{position:static;width:20px;height:20px}
+@media(max-width:900px){.scope{height:62vh}}
 .scope text{font-family:Barlow,sans-serif}
 .scope .mapt{font-family:"Patrick Hand","Comic Sans MS",Barlow,sans-serif}
 .scope .lab{font-family:"Barlow Condensed",Barlow,sans-serif}
@@ -197,7 +209,9 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;cursor:point
     <label class="oth"><input type="checkbox" id="others"> Andere</label>
   </div>
   <div class="legend"><span><i style="background:var(--arr)"></i>Ankunft INN</span><span><i style="background:var(--dep)"></i>Abflug INN</span><span><i style="background:var(--oth)"></i>Überflug</span></div>
-  <div class="scope"><svg id="scope" viewBox="-110 -110 220 220" aria-label="Radar"></svg></div>
+  <div class="scope" id="scopeBox"><svg id="scope" aria-label="Radarkarte – mit Mausrad oder zwei Fingern zoomen, ziehen zum Verschieben"></svg>
+    <div class="mctl"><button id="zin" aria-label="Hineinzoomen">+</button><button id="zout" aria-label="Herauszoomen">−</button><button id="zhome" aria-label="Auf Innsbruck zentrieren"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="10" r="2" fill="currentColor"/><path d="M10 1v4M10 15v4M1 10h4M15 10h4" stroke="currentColor" stroke-width="2"/></svg></button></div>
+  </div>
   <div id="rinfo"></div>
   <div class="rlist" id="rlist"></div>
 </aside>
@@ -246,6 +260,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const nf=n=>Math.round(n).toLocaleString('de-AT');
 const hm=t=>new Date(t*1000).toLocaleTimeString('de-AT',{hour:'2-digit',minute:'2-digit'});
 const hmMs=ms=>new Date(ms).toLocaleTimeString('de-AT',{hour:'2-digit',minute:'2-digit'});
+const durS=ms=>{const m=Math.max(0,Math.round(ms/60000));return m<60?`${m} min`:`${Math.floor(m/60)}:${String(m%60).padStart(2,'0')} h`};
 const dur=ms=>{const m=Math.max(0,Math.round(ms/60000));return m<60?`${m} min`:`${Math.floor(m/60)} h ${String(m%60).padStart(2,'0')} min`};
 const store={get(k,d){try{const v=localStorage.getItem('flugradar_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('flugradar_'+k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem('flugradar_'+k)}catch(e){}}};
 const st={ciView:store.get('ciView','gantt'),tab:store.get('tab','ci'),range:store.get('range',100),others:store.get('others',false),sel:null,showPast:false};
@@ -481,7 +496,7 @@ function renderGantt(){
  const g=$('#gantt'),now=Date.now(),narrow=g.clientWidth<560;
  const start=now-(narrow?30:60)*60000,end=now+(narrow?4:6.5)*3600000,span=end-start;
  const pct=t=>Math.max(0,Math.min(100,(t-start)/span*100));
- const rows=deps().map(f=>({f,c:ciOf(f)})).filter(x=>x.c.close>Math.max(start,now-20*60000)&&x.c.open<end).sort((a,b)=>a.c.open-b.c.open);
+ const rows=deps().map(f=>({f,c:ciOf(f)})).filter(x=>x.c.close>Math.max(start,now-15*60000)&&x.c.open<end).sort((a,b)=>a.c.open-b.c.open);
  let h='';
  const h0=new Date(start);h0.setMinutes(0,0,0);
  for(let t=h0.getTime()+3600000;t<end;t+=3600000)h+=`<div class="gx" style="left:${pct(t)}%"><span>${hmMs(t)}</span></div>`;
@@ -497,7 +512,7 @@ function ciRow(f){
  const c=ciOf(f),i=shownInfo(f);
  let stx='',prog=0;
  if(c.s==='todo')stx=`öffnet in ${dur(c.open-c.now)}`;
- else if(c.s==='done')stx='Annahme geschlossen';
+ else if(c.s==='done')stx=doneText(c);
  else{stx=`offen · letzte Annahme in ${dur(c.close-c.now)}`;prog=(c.now-c.open)/(c.close-c.open)*100}
  return `<div class="ci ${c.s}">
   <div class="t">${esc(f.time)}</div>
@@ -506,12 +521,18 @@ function ciRow(f){
   <div style="text-align:right"><span class="chip ${i.c}" title="${esc(f.info)}">${esc(i.t)}</span></div>
  </div>`;
 }
+const GRACE=15*60000; // so lange bleibt ein abgeschlossener Flug noch sichtbar
+const isOld=x=>x.c.s==='done'&&x.c.now-x.c.close>GRACE;
+const doneText=c=>`geschlossen seit ${dur(c.now-c.close)}`;
 function renderTable(){
- const rows=deps().map(f=>({f,c:ciOf(f)}));
- $('#ciTableWrap').innerHTML=`<table class="ctab"><thead><tr><th>Abflug</th><th>Flug</th><th>Ziel</th><th>Airline</th><th class="r">Annahme ab</th><th class="r">Letzte Annahme</th><th>Status</th><th>Flughafen</th></tr></thead><tbody>${
-  rows.map(({f,c})=>{
-   const stx=c.s==='todo'?`öffnet in ${dur(c.open-c.now)}`:c.s==='done'?'geschlossen':`offen, noch ${dur(c.close-c.now)}`;
-   return `<tr class="${c.s}"><td class="n">${esc(f.time)}</td><td class="n">${esc(f.flights[0])}</td><td>${esc(f.place)}</td><td>${esc(f.airline)}${isNewAirline(c.r.code)?' <span class="tag">NEU</span>':''}</td><td class="n r">${hmMs(c.open)}</td><td class="n r">${hmMs(c.close)}</td><td class="stx">${esc(stx)}</td><td>${esc(shownInfo(f).t)}</td></tr>`}).join('')
+ const all=deps().map(f=>({f,c:ciOf(f)})).sort((a,b)=>a.c.std-b.c.std),old=all.filter(isOld),cur=all.filter(x=>!isOld(x));
+ const row=({f,c})=>{
+   const stx=c.s==='todo'?`öffnet in ${dur(c.open-c.now)}`:c.s==='done'?doneText(c):`offen, noch ${dur(c.close-c.now)}`;
+   const sh=c.s==='todo'?`in ${durS(c.open-c.now)}`:c.s==='done'?'zu':`noch ${durS(c.close-c.now)}`;
+   return `<tr class="${c.s}"><td class="n">${esc(f.time)}</td><td class="n">${esc(f.flights[0])}<small class="sm">${esc(f.place)}</small></td><td class="hm">${esc(f.place)}</td><td class="n r">${hmMs(c.open)}</td><td class="n r">${hmMs(c.close)}</td><td class="stx"><span class="hm">${esc(stx)}</span><span class="sm2">${esc(sh)}</span></td><td class="hm">${esc(f.airline)}${isNewAirline(c.r.code)?' <span class="tag">NEU</span>':''}</td><td class="hm">${esc(shownInfo(f).t)}</td></tr>`};
+ $('#ciTableWrap').innerHTML=`<table class="ctab"><thead><tr><th>Abflug</th><th>Flug</th><th class="hm">Ziel</th><th class="r">Annahme ab</th><th class="r">Letzte Annahme</th><th>Status</th><th class="hm">Airline</th><th class="hm">Flughafen</th></tr></thead><tbody>${
+  (st.showPast&&old.length?`<tr class="sep"><td colspan="8">Abgeschlossen</td></tr>`+old.map(row).join('')+`<tr class="sep"><td colspan="8">Aktuell</td></tr>`:'')+
+  (cur.length?cur.map(row).join(''):`<tr><td colspan="8" class="empty">Heute keine offene Gepäckannahme mehr.</td></tr>`)
  }</tbody></table>`;
 }
 function renderCheckin(){
@@ -522,12 +543,11 @@ function renderCheckin(){
  $('#hiddenNote').textContent=hid?`${hid} Abflüge ausgeblendet (Airline als nicht relevant markiert – änderbar unter „Check-in-Zeiten“).`:'';
  document.querySelectorAll('#ciView button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===st.ciView)));
  $('#ciTableWrap').style.display=st.ciView==='table'?'':'none';$('#ciGanttWrap').style.display=st.ciView==='table'?'none':'';
+ const all=deps().map(f=>({f,c:ciOf(f)})).sort((a,b)=>a.c.std-b.c.std),old=all.filter(isOld),cur=all.filter(x=>!isOld(x));
+ $('#togglePast').textContent=old.length?(st.showPast?'abgeschlossene ausblenden':`${old.length} abgeschlossene anzeigen`):'';
  if(st.ciView==='table'){renderTable();return}
  renderGantt();
- const all=deps().map(f=>({f,c:ciOf(f)}));
- const done=all.filter(x=>x.c.s==='done'),rest=all.filter(x=>x.c.s!=='done');
- $('#togglePast').textContent=done.length?(st.showPast?'abgeschlossene ausblenden':`${done.length} abgeschlossene anzeigen`):'';
- $('#ciList').innerHTML=(st.showPast?done.map(x=>ciRow(x.f)).join(''):'')+(rest.length?rest.map(x=>ciRow(x.f)).join(''):'<p class="empty">Heute keine offene Gepäckannahme mehr.</p>');
+ $('#ciList').innerHTML=(st.showPast?old.map(x=>ciRow(x.f)).join(''):'')+(cur.length?cur.map(x=>ciRow(x.f)).join(''):'<p class="empty">Heute keine offene Gepäckannahme mehr.</p>');
 }
 
 // ---------- Ankünfte / Abflüge (Tafel + Live) ----------
@@ -564,83 +584,143 @@ function renderBoard(kind){
 // ---------- Radar ----------
 function kindOf(p){return p.c.k==='arr'||p.c.k==='dep'?p.c.k:'oth'}
 const COL={arr:'var(--arr)',dep:'var(--dep)',oth:'var(--oth)'};
-// Flache Comic-Karte: Natural-Earth-Daten (geo.json), azimutal um den Flughafen projiziert – gleiche Projektion wie die Flugzeuge
+// Flache Comic-Karte: Natural-Earth-Daten (geo.json), azimutal um den Flughafen projiziert (km), frei zoom- und verschiebbar
 const PLANE='M0 -6C1 -6 1.4 -5 1.4 -4L1.4 -1.2L6 1.6L6 3L1.4 1.8L1.1 4.4L2.6 5.6L2.6 6.4L0 5.8L-2.6 6.4L-2.6 5.6L-1.1 4.4L-1.4 1.8L-6 3L-6 1.6L-1.4 -1.2L-1.4 -4C-1.4 -5 -1 -6 0 -6Z';
-function projXY(lat,lon,Rk,S){const d=dist(apt.lat,apt.lon,lat,lon),b=bearing(apt.lat,apt.lon,lat,lon)*R,r=d/Rk*S;return[Math.sin(b)*r,-Math.cos(b)*r,d]}
-function geoLayer(Rk,S){
- if(!GEO)return'';
- const key=Rk+'|'+apt.icao;if(geoCache[key])return geoCache[key];
- const lim=Rk*1.5;
- const path=(lines,close)=>{let d='';for(const ln of lines){let seg='',near=false;for(let i=0;i<ln.length;i++){const [x,y,dd]=projXY(ln[i][1],ln[i][0],Rk,S);if(dd<lim)near=true;seg+=(i?'L':'M')+x.toFixed(1)+' '+y.toFixed(1)}if(near)d+=seg+(close?'Z':'')}return d};
- let h=`<g clip-path="url(#rclip)"><circle r="${S}" fill="var(--land)"/>`;
- h+=`<path d="${path(GEO.sea||[],true)}" fill="var(--sea)" fill-rule="evenodd" stroke="var(--mapink)" stroke-width=".7" stroke-linejoin="round"/>`;
- h+=`<path d="${path(GEO.lakes||[],true)}" fill="var(--sea)" fill-rule="evenodd" stroke="var(--mapink)" stroke-width=".45" stroke-linejoin="round"/>`;
- h+=`<path d="${path(GEO.rivers||[],false)}" fill="none" stroke="var(--river)" stroke-width=".9" stroke-linecap="round" stroke-linejoin="round"/>`;
- h+=`<path d="${path(GEO.borders||[],false)}" fill="none" stroke="var(--mapink)" stroke-width=".6" stroke-dasharray="2.4 1.6" stroke-linecap="round" opacity=".65"/>`;
- // Städte: die größten im Bereich, ohne Überlappung
- const max=Rk<=50?6:Rk<=100?10:14,placed=[];let n=0;
- for(const [name,lon,lat] of GEO.cities||[]){
-  if(n>=max)break;
-  const [x,y,d]=projXY(lat,lon,Rk,S);if(d<8||d>Rk*.92)continue;
-  const w=name.length*2.7+3,bx=[x+2,y-6,x+2+w,y+1];
-  if(placed.some(p=>!(bx[2]<p[0]||bx[0]>p[2]||bx[3]<p[1]||bx[1]>p[3])))continue;
-  placed.push(bx);n++;
-  h+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.3" fill="var(--panel)" stroke="var(--mapink)" stroke-width=".6"/><text x="${(x+2.6).toFixed(1)}" y="${(y-1.2).toFixed(1)}" class="mapt" font-size="5.2" fill="var(--mapink2)">${esc(name)}</text>`;
- }
- h+=`</g>`;
- return geoCache[key]=h;
+const view={cx:0,cy:0,u:1};   // Mitte in km (Ost/Süd positiv), u = km pro Bildschirmpixel
+let VW=400,VH=400,KM=null;    // Kartengröße in px, Geodaten in km
+function km(lat,lon){const d=dist(apt.lat,apt.lon,lat,lon),b=bearing(apt.lat,apt.lon,lat,lon)*R;return[Math.sin(b)*d,-Math.cos(b)*d]}
+function buildKm(){
+ if(!GEO)return;
+ const conv=lines=>lines.map(ln=>{const a=new Float32Array(ln.length*2);let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;ln.forEach((p,i)=>{const [x,y]=km(p[1],p[0]);a[2*i]=x;a[2*i+1]=y;x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y)});return{a,bb:[x0,y0,x1,y1]}});
+ KM={sea:conv(GEO.sea||[]),lakes:conv(GEO.lakes||[]),rivers:conv(GEO.rivers||[]),borders:conv(GEO.borders||[]),cities:(GEO.cities||[]).map(c=>{const [x,y]=km(c[2],c[1]);return{n:c[0],x,y,pop:c[3]}}),apt:apt.icao};
 }
+const px=x=>(x-view.cx)/view.u+VW/2, py=y=>(y-view.cy)/view.u+VH/2;
+function geoPath(list,close){
+ const vx0=view.cx-VW/2*view.u,vx1=view.cx+VW/2*view.u,vy0=view.cy-VH/2*view.u,vy1=view.cy+VH/2*view.u;
+ let d='';
+ for(const {a,bb} of list){
+  if(bb[2]<vx0||bb[0]>vx1||bb[3]<vy0||bb[1]>vy1)continue;
+  for(let i=0;i<a.length;i+=2)d+=(i?'L':'M')+px(a[i]).toFixed(1)+' '+py(a[i+1]).toFixed(1);
+  if(close)d+='Z';
+ }
+ return d;
+}
+function setRange(r){const s=$('#scopeBox');VW=s.clientWidth||400;VH=s.clientHeight||400;view.cx=0;view.cy=0;view.u=r/(Math.min(VW,VH)/2-14)}
 let BUBS=[];
 function bubble(x,y,anc,l1,l2,col){
- const w=Math.max(l1.length*3.15,l2.length*2.55)+5,hgt=13.5,bx=anc==='end'?x-w:x;
- for(const dy of [0,-15,15,-30,30,-45,45]){const r=[bx,y+dy-8,bx+w,y+dy+5.5];if(!BUBS.some(b=>!(r[2]<b[0]||r[0]>b[2]||r[3]<b[1]||r[1]>b[3]))){y+=dy;BUBS.push(r);break}}
- return `<rect x="${bx.toFixed(1)}" y="${(y-8).toFixed(1)}" width="${w.toFixed(1)}" height="${hgt}" rx="3" fill="var(--panel)" stroke="var(--mapink)" stroke-width=".55"/>`+
-  `<text x="${(bx+2.5).toFixed(1)}" y="${(y-1.6).toFixed(1)}" font-size="6" font-weight="700" fill="var(--ink)" class="lab">${esc(l1)}</text>`+
-  `<text x="${(bx+2.5).toFixed(1)}" y="${(y+4).toFixed(1)}" font-size="4.9" font-weight="700" fill="${col}" class="lab">${esc(l2)}</text>`;
+ const w=Math.max(l1.length*7.3,l2.length*6.1)+12,hgt=31;let bx=anc==='end'?x-w:x;
+ bx=Math.max(4,Math.min(VW-w-4,bx));
+ for(const dy of [0,-34,34,-68,68,-102,102]){const r=[bx,y+dy-18,bx+w,y+dy+13];if(!BUBS.some(b=>!(r[2]<b[0]||r[0]>b[2]||r[3]<b[1]||r[1]>b[3]))){y+=dy;BUBS.push(r);break}}
+ return `<rect x="${bx.toFixed(1)}" y="${(y-18).toFixed(1)}" width="${w.toFixed(1)}" height="${hgt}" rx="7" fill="var(--panel)" stroke="var(--mapink)" stroke-width="1.3"/>`+
+  `<text x="${(bx+6).toFixed(1)}" y="${(y-3.5).toFixed(1)}" font-size="14" font-weight="700" fill="var(--ink)" class="lab">${esc(l1)}</text>`+
+  `<text x="${(bx+6).toFixed(1)}" y="${(y+9).toFixed(1)}" font-size="11.5" font-weight="700" fill="${col}" class="lab">${esc(l2)}</text>`;
 }
+let rafPending=false;
+function renderScopeSoon(){if(!rafPending){rafPending=true;requestAnimationFrame(()=>{rafPending=false;renderScope()})}}
 function renderScope(){
- const svg=$('#scope'),Rk=st.range,S=96;
- let h=`<defs><clipPath id="rclip"><circle r="${S}"/></clipPath></defs>`;
- h+=geoLayer(Rk,S);
- if(!GEO)h+=`<circle r="${S}" fill="var(--land)"/>`;
- for(const f of [.25,.5,1]){
-  if(f<1)h+=`<circle r="${S*f}" fill="none" stroke="var(--mapink)" stroke-width=".5" stroke-dasharray="1.2 2.2" opacity=".55"/>`;
-  const t=`${nf(Rk*f)} km`,w=t.length*2.6+4;
-  const ry=f<1?-S*f:-S+7;
-  h+=`<rect x="${(-w/2).toFixed(1)}" y="${(ry-3.6).toFixed(1)}" width="${w.toFixed(1)}" height="7.2" rx="3.6" fill="var(--panel)" stroke="var(--mapink)" stroke-width=".45"/><text y="${(ry+1.8).toFixed(1)}" font-size="4.8" text-anchor="middle" class="mapt" fill="var(--mapink)">${t}</text>`;
+ const box=$('#scopeBox'),svg=$('#scope');
+ if(!box.clientWidth)return;
+ if(box.clientWidth!==VW||box.clientHeight!==VH){const c=[view.cx,view.cy],keep=view.u*Math.min(VW,VH);VW=box.clientWidth;VH=box.clientHeight;view.u=keep/Math.min(VW,VH);[view.cx,view.cy]=c}
+ if(GEO&&(!KM||KM.apt!==apt.icao))buildKm();
+ svg.setAttribute('viewBox',`0 0 ${VW} ${VH}`);
+ let h=`<rect width="${VW}" height="${VH}" fill="var(--land)"/>`;
+ if(KM){
+  h+=`<path d="${geoPath(KM.sea,true)}" fill="var(--sea)" fill-rule="evenodd" stroke="var(--mapink)" stroke-width="1.6" stroke-linejoin="round"/>`;
+  h+=`<path d="${geoPath(KM.lakes,true)}" fill="var(--sea)" fill-rule="evenodd" stroke="var(--mapink)" stroke-width="1.1" stroke-linejoin="round"/>`;
+  h+=`<path d="${geoPath(KM.rivers,false)}" fill="none" stroke="var(--river)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+  h+=`<path d="${geoPath(KM.borders,false)}" fill="none" stroke="var(--mapink)" stroke-width="1.3" stroke-dasharray="6 4" stroke-linecap="round" opacity=".6"/>`;
  }
- h+=`<circle r="${S}" fill="none" stroke="var(--mapink)" stroke-width="2.2"/>`;
- h+=`<g transform="translate(${(S*.74).toFixed(1)} ${(-S*.74).toFixed(1)})"><circle r="6" fill="var(--panel)" stroke="var(--mapink)" stroke-width=".7"/><path d="M0 -4.2L1.8 1.2L0 .2L-1.8 1.2Z" fill="var(--arr)" stroke="var(--mapink)" stroke-width=".4"/><text y="4.6" font-size="3.6" text-anchor="middle" font-weight="700" fill="var(--mapink)">N</text></g>`;
+ // Distanzringe um den Flughafen
+ const ax=px(0),ay=py(0);
+ for(const r of [25,50,100,200,400]){
+  const rp=r/view.u;if(rp<30||rp>Math.hypot(VW,VH))continue;
+  h+=`<circle cx="${ax.toFixed(1)}" cy="${ay.toFixed(1)}" r="${rp.toFixed(1)}" fill="none" stroke="var(--mapink)" stroke-width="1.1" stroke-dasharray="3 5" opacity=".5"/>`;
+  const ly=ay-rp;if(ly>12&&ly<VH-12&&ax>20&&ax<VW-20){const t=`${r} km`,w=t.length*6.4+10;h+=`<rect x="${(ax-w/2).toFixed(1)}" y="${(ly-9).toFixed(1)}" width="${w.toFixed(1)}" height="18" rx="9" fill="var(--panel)" stroke="var(--mapink)" stroke-width="1"/><text x="${ax.toFixed(1)}" y="${(ly+4.5).toFixed(1)}" font-size="12.5" text-anchor="middle" class="mapt" fill="var(--mapink)">${t}</text>`}
+ }
+ // Orte: die größten zuerst, ohne Überlappung – beim Hineinzoomen erscheinen mehr
+ if(KM){
+  const placed=[[ax-20,ay-20,ax+20,ay+20]];let n=0;
+  for(const c of KM.cities){
+   if(n>=28)break;
+   const x=px(c.x),y=py(c.y);if(x<6||y<14||x>VW-60||y>VH-6)continue;
+   if(Math.hypot(c.x,c.y)<4)continue;
+   const w=c.n.length*7.4+10,bx=[x-4,y-18,x+w,y+6];
+   if(placed.some(p=>!(bx[2]<p[0]||bx[0]>p[2]||bx[3]<p[1]||bx[1]>p[3])))continue;
+   placed.push(bx);n++;
+   h+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3" fill="var(--panel)" stroke="var(--mapink)" stroke-width="1.4"/><text x="${(x+5).toFixed(1)}" y="${(y-3).toFixed(1)}" class="mapt" font-size="14" fill="var(--mapink2)">${esc(c.n)}</text>`;
+  }
+ }
+ // Maßstab + Nordpfeil
+ const nice=[1,2,5,10,20,25,50,100,200,500],want=view.u*90,sb=nice.find(v=>v>=want)||500,sl=sb/view.u;
+ h+=`<g transform="translate(12 ${VH-16})"><rect x="-4" y="-18" width="${(sl+50).toFixed(0)}" height="26" rx="6" fill="var(--panel)" opacity=".85"/><path d="M0 0H${sl.toFixed(1)}" stroke="var(--mapink)" stroke-width="3" stroke-linecap="round"/><path d="M0 -5V3M${sl.toFixed(1)} -5V3" stroke="var(--mapink)" stroke-width="2"/><text x="${(sl+6).toFixed(1)}" y="4" font-size="13" class="mapt" fill="var(--mapink)">${sb} km</text></g>`;
+ h+=`<g transform="translate(24 26)"><circle r="15" fill="var(--panel)" stroke="var(--mapink)" stroke-width="1.6"/><path d="M0 -10L4.5 3L0 .5L-4.5 3Z" fill="var(--arr)" stroke="var(--mapink)" stroke-width="1"/><text y="11" font-size="8.5" text-anchor="middle" font-weight="700" fill="var(--mapink)">N</text></g>`;
  if(data){
-  const items=[];
+  const items=[],m=22;
   for(const p of planes){
-   const k=kindOf(p);if(k==='oth'&&(!st.others||p.d>Rk))continue;
-   const b=bearing(apt.lat,apt.lon,p.lat,p.lon)*R,out=p.d>Rk,rr=out?S-3:p.d/Rk*S;
-   items.push({p,k,x:Math.sin(b)*rr,y:-Math.cos(b)*rr,out});
+   const k=kindOf(p);
+   const [kx,ky]=km(p.lat,p.lon);let x=px(kx),y=py(ky);
+   const mr=y<160?62:m,out=x<m||y<m||x>VW-mr||y>VH-m;
+   if(k==='oth'&&(!st.others||out))continue;
+   if(out){ // an den Rand setzen, Richtung vom Kartenmittelpunkt
+    const cx=VW/2,cy=VH/2,dx=x-cx,dy=y-cy,t=Math.min((VW/2-(dx>0?62:m))/Math.abs(dx||1e-9),(VH/2-m)/Math.abs(dy||1e-9));x=cx+dx*t;y=cy+dy*t;
+   }
+   items.push({p,k,x,y,out,dx:x-VW/2,dy:y-VH/2});
   }
   items.sort((a,b)=>(b.k==='oth')-(a.k==='oth'));
-  for(const {p,k,x,y,out} of items)if(k==='arr'&&!out&&!p.ground)h+=`<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="0" y2="0" stroke="var(--arr)" stroke-width=".7" stroke-dasharray="1.6 2" stroke-linecap="round" opacity=".85"/>`;
+  for(const {p,k,x,y,out} of items)if(k==='arr'&&!out&&!p.ground)h+=`<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${ax.toFixed(1)}" y2="${ay.toFixed(1)}" stroke="var(--arr)" stroke-width="1.6" stroke-dasharray="3 4" stroke-linecap="round" opacity=".85"/>`;
   const labels=[];BUBS=[];
-  for(const it of items){
-   const {p,k,x,y,out}=it,sel=st.sel===p.hex,c=COL[k];
-   const rot=out?Math.atan2(x,-y)/R:(p.trk||0);
-   h+=`<g class="pt" data-hex="${esc(p.hex)}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" style="cursor:pointer"><circle r="8" fill="transparent"/>`;
-   if(sel)h+=`<circle r="8" fill="none" stroke="var(--mapink)" stroke-width=".9" stroke-dasharray="2 1.4"/>`;
-   h+=out?`<path d="M0 -4L3.4 2.6L-3.4 2.6Z" fill="${c}" stroke="var(--mapink)" stroke-width=".6" stroke-linejoin="round" transform="rotate(${rot.toFixed(0)})"/>`
-         :`<path d="${PLANE}" fill="${c}" stroke="var(--mapink)" stroke-width=".7" stroke-linejoin="round" transform="rotate(${rot.toFixed(0)}) scale(${k==='oth'?.55:.95})"/>`;
+  for(const {p,k,x,y,out,dx,dy} of items){
+   const sel=st.sel===p.hex,c=COL[k],rot=out?Math.atan2(dx,-dy)/R:(p.trk||0);
+   h+=`<g class="pt" data-hex="${esc(p.hex)}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" style="cursor:pointer"><circle r="18" fill="transparent"/>`;
+   if(sel)h+=`<circle r="17" fill="none" stroke="var(--mapink)" stroke-width="2" stroke-dasharray="5 3"/>`;
+   h+=out?`<path d="M0 -9L7.5 6L-7.5 6Z" fill="${c}" stroke="var(--mapink)" stroke-width="1.4" stroke-linejoin="round" transform="rotate(${rot.toFixed(0)})"/>`
+         :`<path d="${PLANE}" fill="${c}" stroke="var(--mapink)" stroke-width=".7" stroke-linejoin="round" transform="rotate(${rot.toFixed(0)}) scale(${k==='oth'?1.3:2.2})"/>`;
    h+=`</g>`;
    if(k!=='oth'||sel){
     const l1=(p.fl?p.fl.flights[0]:(p.cs||p.reg||p.hex))+(p.guess?' ?':'');
     const l2=`${nf(p.d)} km${k==='arr'&&!p.ground&&etaNow(p)!=null?' · ~'+Math.max(0,Math.round(etaNow(p)))+' min':''}`;
-    const ix=out?x*.86:x,iy=out?y*.86:y,anc=ix>30?'end':'start';
-    labels.push(bubble(ix+(anc==='end'?-8:8),iy,anc,l1,l2,c));
+    const anc=x>VW*.6?'end':'start';
+    labels.push(bubble(x+(anc==='end'?-20:20),y,anc,l1,l2,c));
    }
   }
   h+=labels.join('');
  }
- h+=`<g><circle r="6.5" fill="var(--mapink)" stroke="var(--panel)" stroke-width="1"/><text y="1.9" font-size="5" text-anchor="middle" fill="var(--panel)" font-weight="700">${esc(apt.iata)}</text></g>`;
+ h+=`<g transform="translate(${ax.toFixed(1)} ${ay.toFixed(1)})"><circle r="15" fill="var(--mapink)" stroke="var(--panel)" stroke-width="2.5"/><text y="4.5" font-size="12" text-anchor="middle" fill="var(--panel)" font-weight="700">${esc(apt.iata)}</text></g>`;
  svg.innerHTML=h;
  document.querySelectorAll('#range button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.r===st.range)));
+}
+// Zoomen und Verschieben (Maus, Mausrad, Touch mit zwei Fingern)
+function zoomAt(f,sx,sy){
+ const nu=Math.min(8,Math.max(.03,view.u*f));
+ const kx=view.cx+(sx-VW/2)*view.u,ky=view.cy+(sy-VH/2)*view.u;
+ view.u=nu;view.cx=kx-(sx-VW/2)*nu;view.cy=ky-(sy-VH/2)*nu;
+ st.range=0;renderScopeSoon();
+}
+{
+ const box=$('#scopeBox'),pts=new Map();let moved=0,last=null;
+ const pos=e=>{const r=box.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+ box.addEventListener('wheel',e=>{e.preventDefault();const [x,y]=pos(e);zoomAt(Math.exp(e.deltaY*.0015),x,y)},{passive:false});
+ box.addEventListener('pointerdown',e=>{if(e.target.closest('.mctl'))return;box.setPointerCapture(e.pointerId);pts.set(e.pointerId,pos(e));moved=0;last=null;box.classList.add('drag')});
+ box.addEventListener('pointermove',e=>{
+  if(!pts.has(e.pointerId))return;
+  const prev=pts.get(e.pointerId),cur=pos(e);pts.set(e.pointerId,cur);
+  if(pts.size===1){view.cx-=(cur[0]-prev[0])*view.u;view.cy-=(cur[1]-prev[1])*view.u;moved+=Math.hypot(cur[0]-prev[0],cur[1]-prev[1]);st.range=0;renderScopeSoon()}
+  else if(pts.size===2){
+   const [a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]),mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;
+   if(last){view.cx-=(mx-last.mx)*view.u;view.cy-=(my-last.my)*view.u;zoomAt(last.d/d,mx,my)}
+   last={d,mx,my};moved+=10;
+  }
+ });
+ const end=e=>{pts.delete(e.pointerId);last=null;if(!pts.size)box.classList.remove('drag')};
+ box.addEventListener('pointerup',e=>{
+  const wasClick=moved<6&&pts.size===1;end(e);
+  if(wasClick){const t=document.elementFromPoint(e.clientX,e.clientY)?.closest('.pt');if(t)selectHex(t.dataset.hex)}
+ });
+ box.addEventListener('pointercancel',end);
+ $('#zin').addEventListener('click',()=>zoomAt(1/1.5,VW/2,VH/2));
+ $('#zout').addEventListener('click',()=>zoomAt(1.5,VW/2,VH/2));
+ $('#zhome').addEventListener('click',()=>{st.range=store.get('range',100)||100;setRange(st.range);renderScope()});
+ window.addEventListener('resize',renderScopeSoon);
 }
 function renderRadarSide(){
  const arr=planes.filter(p=>kindOf(p)==='arr').sort((a,b)=>(a.ground-b.ground)||((etaNow(a)??999)-(etaNow(b)??999)));
@@ -739,8 +819,9 @@ $('#sCopy').addEventListener('click',async()=>{
 });
 
 // ---------- Ereignisse ----------
-document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.tab=b.dataset.t;store.set('tab',st.tab);render()});
-$('#range').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.range=+b.dataset.r;store.set('range',st.range);renderScope()});
+document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.tab=b.dataset.t;store.set('tab',st.tab);render();if(st.tab==='radar'&&!VW_init){VW_init=true;setRange(st.range||100);renderScope()}});
+let VW_init=false;
+$('#range').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.range=+b.dataset.r;store.set('range',st.range);setRange(st.range);renderScope()});
 $('#others').checked=st.others;
 $('#others').addEventListener('change',e=>{st.others=e.target.checked;store.set('others',st.others);renderScope()});
 $('#togglePast').addEventListener('click',()=>{st.showPast=!st.showPast;renderCheckin()});
@@ -752,13 +833,13 @@ function selectHex(hex){
 }
 document.addEventListener('click',e=>{
  if(e.target.closest('#rclose')){st.sel=null;render();return}
- const t=e.target.closest('[data-hex]');if(t&&!t.closest('#settings'))selectHex(t.dataset.hex);
+ const t=e.target.closest('[data-hex]');if(t&&!t.closest('#settings')&&!t.closest('#scopeBox'))selectHex(t.dataset.hex);
 });
 window.addEventListener('resize',()=>{if(data)renderGantt()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 setInterval(()=>{if(!document.hidden)load()},LOAD_MS);
 setInterval(()=>{if(!document.hidden)render()},30000);
-render();load();
+requestAnimationFrame(()=>{setRange(st.range||100);render()});load();
 }
 </script>
 </body>
