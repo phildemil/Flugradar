@@ -362,7 +362,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='1.21 · 19.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='1.22 · 19.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -879,7 +879,7 @@ async function directPositions(only){
 // OpenSky ist von Cloudflare und aus dem Browser nicht erreichbar. Ein Skript auf einem eigenen Rechner (Home Assistant)
 // holt die Liste alle 5 Minuten und legt sie in den GitHub-Zweig „data“ – von dort liest die App sie.
 const OS_URL='https://raw.githubusercontent.com/phildemil/Flugradar/data/os.json';
-const DOS={at:0,busy:false,fail:false};
+const DOS={at:0,busy:false,fail:false,age:null};
 async function directOS(){
  if(SRC.os==='aus'||DOS.busy||Date.now()-DOS.at<(DOS.fail?3:2)*60000)return;
  DOS.busy=true;
@@ -888,7 +888,9 @@ async function directOS(){
   if(!r.ok)throw new Error(r.status===404?'Datei noch nicht vorhanden':'HTTP '+r.status);
   const j=await r.json(),age=(Date.now()/1000-(j.generated||0))/60;
   if(!Array.isArray(j.os))throw new Error('Format unbekannt');
-  if(age>12*60)throw new Error('Datei zu alt ('+Math.round(age/60)+' h)');   // das Skript schreibt nur bei Änderungen
+  DOS.age=age;
+  // OpenSky liefert Flüge nur vom Vortag (nächtliche Aktualisierung) – die Datei ändert sich höchstens einmal pro Nacht
+  if(age>36*60)throw new Error('Datei zu alt ('+Math.round(age/60)+' h)');
   LIVE.os=j.os;DOS.fail=false;applyLive();prepare();render();
  }catch(e){DOS.fail=true;logErr('OpenSky-Datei: '+(e.name==='TypeError'?'nicht erreichbar':e.message))}
  DOS.at=Date.now();DOS.busy=false;
@@ -1426,7 +1428,7 @@ function srcInfo(){
  bx.innerHTML=`<b>Woher die Daten kommen</b>
 <div><span>Positionen</span><em>${esc(pos)}${esc(age(pa))}</em></div>
 <div><span>Flugtafel</span><em>${data.board?'Worker holt sie vom Flughafen Innsbruck'+esc(age(tb)):'fehlt'}</em></div>
-<div><span>OpenSky</span><em>${SRC.os==='aus'?'ausgeschaltet – Zuordnung ohne Herkunft/Ziel':data.os&&data.os.length?data.os.length+' Flüge (Herkunft/Ziel) vom Home-Assistant-Skript über GitHub':'keine Liste – Zuordnung ohne Herkunft/Ziel'}</em></div>
+<div><span>OpenSky</span><em>${SRC.os==='aus'?'ausgeschaltet – Zuordnung ohne Herkunft/Ziel':data.os&&data.os.length?data.os.length+' Flüge (Herkunft/Ziel) vom Home-Assistant-Skript über GitHub'+(DOS.age!=null?' · Datei '+(DOS.age<90?'vor '+Math.round(DOS.age)+' min':'vom Vortag-Stand, '+Math.round(DOS.age/60)+' h alt'):''):'keine Liste – Zuordnung ohne Herkunft/Ziel'}</em></div>
 <div><span>Zustand</span><em>${live?'live':'nicht live'+(LIVE.ok===false?' ('+esc(LIVE.err||'')+')':'')}</em></div>
 <p class="sw">Positionen von</p>${segHtml('pos',[['auto','Auto'],['worker','Worker'],['adsb.lol','adsb.lol'],['adsb.fi','adsb.fi'],['github','GitHub']])}
 <p class="sw">OpenSky (Herkunft/Ziel)</p>${segHtml('os',[['auto','Auto'],['aus','Aus']])}`;
@@ -1594,19 +1596,21 @@ let rzT=0;window.addEventListener('resize',()=>{clearTimeout(rzT);rzT=setTimeout
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-fid]:not(button),[data-hex]:not(button)')){e.preventDefault();e.target.click()}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 setInterval(()=>{if(!document.hidden)load()},LOAD_MS);
-setInterval(loadLive,15000);setTimeout(loadLive,2500);
+setInterval(loadLive,15000);
 // Neue App-Version: Seite lädt sich selbst neu (alle 5 min prüfen), damit niemand manuell aktualisieren muss.
 // Vergleich über den Inhalt der Seite. Nicht während die Check-in-Zeiten offen sind (sonst gingen Eingaben verloren).
 let appText=null;
 const appNow=async()=>{try{return await (await fetch('index.html?v='+Date.now(),{cache:'no-store'})).text()}catch(e){return null}};
 appNow().then(t=>{appText=t});
-setInterval(async()=>{
+async function checkApp(){
  if(document.hidden||$('#settings').classList.contains('on')||!appText)return;
  const t=await appNow();if(t&&t.length>1000&&t!==appText)location.reload();
-},5*60000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadLive()});
+}
+setInterval(checkApp,5*60000);
+// Zurück in der App (nach Minuten oder Stunden): Wartezeiten nach früheren Fehlern streichen, sofort frisch holen und neue Version prüfen
+document.addEventListener('visibilitychange',()=>{if(document.hidden)return;LIVE.nextTry=0;DOS.at=0;loadLive();checkApp()});
 setInterval(()=>{if(!document.hidden)render()},30000);
-requestAnimationFrame(()=>{setRange(st.range||100);render()});load();
+requestAnimationFrame(()=>{setRange(st.range||100);render()});load().then(()=>loadLive());
 }
 </script>
 </body>
