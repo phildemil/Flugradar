@@ -354,34 +354,51 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 .stab td{padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top}
 .stab input{width:72px;height:40px;border:1px solid var(--line);border-radius:8px;padding:0 8px;background:var(--bg);font-size:16px;text-align:right}
 .stab small{display:block;color:var(--mute);font-size:12px;margin-top:2px}
-.sbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;align-items:center}
+.sbw{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;align-items:center}.sb2,.sbtns{display:contents}#sSave{order:1}#sCopy{order:2}#sReset{order:3}#sClose{order:4}#smsg{order:5}
 .btn.pri{background:var(--ink);color:var(--panel);border-color:var(--ink)}
 #smsg{font-size:13px;color:var(--open)}
 .stab tr.off td{opacity:.55}.stab tr.off td:first-child{opacity:1}
 .rel{display:flex;align-items:center;gap:6px;cursor:pointer;min-width:0}.rel .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media(max-width:600px){.stab td:first-child{max-width:150px}}.rel input{width:20px!important;height:20px!important;accent-color:var(--open)}
+.rel input{width:20px!important;height:20px!important;accent-color:var(--open)}
 .btn.sm{height:34px;font-size:13px;padding:0 10px}
 .lnk{border:0;background:none;color:var(--dep);font-weight:600;cursor:pointer;padding:4px 6px 4px 0}
-@media(max-width:600px){.stab .srcc{display:none}}
+@media(max-width:600px){
+ .stab .srcc{display:none}
+ #settings{padding:0;align-items:stretch;overflow-y:auto;overflow-x:hidden}
+ .sbox{border-radius:0;box-sizing:border-box;min-height:100%;align-self:flex-start;max-width:none;padding:calc(env(safe-area-inset-top) + 14px) 14px 0;box-shadow:none}
+ .sbox h3{font-size:22px}
+ .stab,.stab tbody{display:block;width:100%}.stab thead{display:none}
+ .stab tr[data-c]{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 10px;padding:12px 0;border-bottom:1px solid var(--line)}
+ .stab tr[data-c] td{display:block;padding:0;border:0;max-width:none!important;min-width:0}
+ .stab tr[data-c] td:first-child{grid-column:1/-1}
+ .stab td:nth-child(2)::before,.stab td:nth-child(3)::before{display:block;font-size:12px;color:var(--mute);margin-bottom:3px;font-weight:600}
+ .stab td:nth-child(2)::before{content:"Öffnet (min vorher)"}.stab td:nth-child(3)::before{content:"Schließt (min vorher)"}
+ .stab tr[data-c] td input[type=number]{width:100%;box-sizing:border-box}
+ .stab tr[data-c] td:last-child{grid-column:1/-1}.stab tr[data-c] td:last-child:empty{display:none}
+ .stab tr[data-c] td:last-child .btn{width:100%}
+ .stab tr:not([data-c]),.stab tr:not([data-c]) td{display:block;padding:10px 0;border:0}
+ .rel .nm{white-space:normal}
+ .sbw{display:block;margin-top:0}
+ .sb2{display:grid;gap:8px;padding:14px 0 12px}
+ .sbtns{position:sticky;bottom:0;background:var(--panel);margin:0 -14px;padding:10px 14px calc(env(safe-area-inset-bottom) + 10px);border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;gap:8px}
+ .sb2 .btn,.sbtns .btn{width:100%;padding:0 6px}#smsg{grid-column:1/-1;order:0}#smsg:empty{display:none}#sSave,#sClose,#sCopy,#sReset{order:0}
+}
 </style>
 <button id="toMap"></button>
 <div id="settings" role="dialog" aria-modal="true" aria-labelledby="sTitle"><div class="sbox">
   <h3 id="sTitle">Check-in-Zeiten pro Airline</h3>
   <p>Minuten vor der planmäßigen Abflugzeit: wann die Gepäckannahme beginnt und wann die letzte Annahme ist. Änderungen gelten auf diesem Gerät. Mit „Als Text kopieren“ kannst du sie für alle Geräte ins Repo übernehmen lassen.</p>
   <table class="stab"><thead><tr><th>Airline (relevant)</th><th>Öffnet<br><small>min vorher</small></th><th>Schließt<br><small>min vorher</small></th><th class="srcc">Quelle</th><th></th></tr></thead><tbody id="sbody"></tbody></table>
-  <div class="sbtns">
-    <button class="btn pri" id="sSave">Speichern</button>
-    <button class="btn" id="sCopy">Als Text kopieren</button>
-    <button class="btn" id="sReset">Auf Startwerte zurücksetzen</button>
-    <button class="btn" id="sClose">Schließen</button>
-    <span id="smsg"></span>
+  <div class="sbw">
+    <div class="sb2"><button class="btn" id="sCopy">Als Text kopieren</button><button class="btn" id="sReset">Auf Startwerte zurücksetzen</button></div>
+    <div class="sbtns"><button class="btn pri" id="sSave">Speichern</button><button class="btn" id="sClose">Schließen</button><span id="smsg"></span></div>
   </div>
 </div></div>
 
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='1.26 · 19.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='1.27 · 19.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
