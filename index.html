@@ -70,7 +70,7 @@ header{padding:calc(env(safe-area-inset-top) + 8px) max(14px,env(safe-area-inset
 #status .short,.gear{display:none}
 .gear{width:38px;padding:0;font-size:18px;line-height:1}
 .ms{padding:12px 0;border-top:1px solid var(--line)}.ms:first-child{padding-top:0;border-top:0}.ms:last-child{padding-bottom:0}
-#srcInfo h3{margin:0 0 6px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);font-weight:700}
+#srcInfo .cur{margin:6px 0 0;font-size:13px;color:var(--mute)}#srcInfo .cur b{display:inline;margin:0;color:var(--ink);font-weight:600}#srcInfo h3{margin:0 0 6px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);font-weight:700}
 .mi{display:flex;justify-content:space-between;align-items:center;width:100%;border:0;background:none;padding:9px 0;font-weight:600;font-size:15px;cursor:pointer;color:var(--ink);text-align:left}#srcInfo .mi span{color:var(--ink)}#srcInfo .mi small{display:block;font-weight:400;font-size:12px;color:var(--mute);margin-top:1px}.mi i{font-style:normal;color:var(--mute);font-size:20px;line-height:1}
 #srcInfo .ms details{border:0;margin:0;padding:0}#srcInfo summary{font-weight:600;font-size:15px;cursor:pointer;padding:3px 0}
 #srcInfo details .cr{display:block;margin-top:6px;font-size:12px;line-height:1.5;color:var(--mute)}#srcInfo .cr a{color:inherit}
@@ -398,7 +398,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='1.33 · 19.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='1.34 · 19.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -1376,15 +1376,17 @@ function srcInfo(){
  const tb=data.board&&data.board.fetched?(Date.now()/1000-data.board.fetched)/60:null;
  const live=LIVE.ok&&Date.now()-LIVE.at<60000;
  const pos={beide:'Worker und dein Gerät (adsb.lol/adsb.fi) zusammengelegt, '+(data.aircraft||[]).length+' Flugzeuge',Worker:'Cloudflare-Worker holt sie von adsb.lol',direkt:'dein Gerät holt sie selbst von '+String(data.source).replace(/ direkt.*$/,'')+(SRC.pos==='auto'?' (der Worker war gesperrt)':''),GitHub:'nur der Stand von GitHub (alle paar Minuten), kein Live'}[srcName()]||'keine';
+ const curPos={beide:'Worker + '+String(data.source).replace(/^.* \+ /,'').replace(/ direkt.*$/,'')+' (zusammengelegt)',direkt:String(data.source).replace(/ direkt.*$/,'')+' (dein Gerät)',Worker:'Worker (adsb.lol)',GitHub:'GitHub-Stand, kein Live'}[srcName()]||'keine';
+ const curOs=SRC.os==='aus'?'aus':data.os&&data.os.length?data.os.length+(data.os.length===1?' Flug':' Flüge')+' aus der GitHub-Datei'+(DOS.age!=null?(DOS.age<90?', '+Math.round(DOS.age)+' min alt':', '+Math.round(DOS.age/60)+' h alt'):''):'keine Liste';
  const narrow=matchMedia('(max-width:900px)').matches,cb=document.getElementById('colBtn'),cr=document.querySelector('footer.credits');
  bx.innerHTML=(narrow?`<section class="ms"><button class="mi" data-mi="set"><span>Check-in-Zeiten<small>Öffnet/Schließt pro Airline, Airlines ausblenden</small></span><i>›</i></button><button class="mi" data-mi="col"><span>Spalten<small>Tabelle im Check-in</small></span><i>›</i></button>`:'')+`
 <section class="ms"><h3>Datenquellen wählen</h3>
 <p class="sw">Positionen von</p>${segHtml('pos',[['auto','Auto'],['worker','Worker'],['adsb.lol','adsb.lol'],['adsb.fi','adsb.fi'],['github','GitHub']])}
-<p class="sw">OpenSky (Herkunft/Ziel)</p>${segHtml('os',[['auto','Auto'],['aus','Aus']])}</section>
-<section class="ms"><h3>Aktueller Stand</h3>
-<div><span>Positionen</span><em>${esc(pos)}${esc(age(pa))}</em></div>
+<p class="cur">Aktuell: <b>${esc(curPos)}</b>${esc(age(pa))}</p>
+<p class="sw">OpenSky (Herkunft/Ziel)</p>${segHtml('os',[['auto','Auto'],['aus','Aus']])}
+<p class="cur">Aktuell: <b>${esc(curOs)}</b></p></section>
+<section class="ms"><h3>Weitere Infos</h3>
 <div><span>Flugtafel</span><em>${data.board?'Worker holt sie vom Flughafen Innsbruck'+esc(age(tb)):'fehlt'}</em></div>
-<div><span>OpenSky</span><em>${SRC.os==='aus'?'ausgeschaltet – Zuordnung ohne Herkunft/Ziel':data.os&&data.os.length?data.os.length+(data.os.length===1?' Flug':' Flüge')+' (Herkunft/Ziel) vom Home-Assistant-Skript über GitHub'+(DOS.age!=null?' · Datei '+(DOS.age<90?'vor '+Math.round(DOS.age)+' min':'vom Vortag-Stand, '+Math.round(DOS.age/60)+' h alt'):''):'keine Liste – Zuordnung ohne Herkunft/Ziel'}</em></div>
 <div><span>Zustand</span><em>${live?'live':'nicht live'+(LIVE.ok===false?' ('+esc(LIVE.err||'')+')':'')}</em></div></section>`+(narrow&&cr?`<section class="ms"><details><summary>Quellen, Version, Hinweise</summary><span class="cr">${cr.innerHTML.replace(/ id="ver"/,"")}</span></details></section>`:'');
 }
 function updateStatus(){
