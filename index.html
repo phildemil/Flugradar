@@ -398,7 +398,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='1.30 · 19.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='1.31 · 19.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -839,17 +839,28 @@ async function loadLive(){
  if(!data||document.hidden||Date.now()<LIVE.nextTry||SRC.pos==='github')return;
  try{
   let j=null,werr=null;
+  const P=SRC.pos,forced=P==='adsb.lol'||P==='adsb.fi';
+  // Auto: Worker UND das eigene Gerät fragen gleichzeitig und die Flugzeuge zusammenlegen – jede Quelle sieht
+  // manchmal ein Flugzeug nicht (Empfänger, Zwischenspeicher, Sperre), die Vereinigung verpasst am wenigsten.
+  const dp=P==='auto'||forced?directPositions(forced?P:null):null;
   try{
    const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),20000);
    const r=await fetch(WORKER_URL+'?t='+Date.now(),{cache:'no-store',signal:ctl.signal});clearTimeout(to);
    if(!r.ok)throw new Error('HTTP '+r.status);
    j=await r.json();
   }catch(e){werr=e}
-  const P=SRC.pos,forced=P==='adsb.lol'||P==='adsb.fi';
-  if(forced||(P==='auto'&&(!j||!(j.aircraft||[]).length||(j.errors||[]).some(e=>/^adsb/.test(e))))){
-   const d=await directPositions(forced?P:null);
-   if(d){j=j||{errors:[]};j.aircraft=d.aircraft;j.generated=d.generated;j.source=d.source}
-   else if(forced)throw new Error(P+' direkt: keine Antwort');   // bei fester Wahl bewusst kein Ersatz
+  if(dp){
+   const d=await dp;
+   if(d){
+    if(!j)j={errors:[]};
+    if(forced||!(j.aircraft||[]).length){j.aircraft=d.aircraft;j.generated=d.generated;j.source=d.source}
+    else{
+     const G=Math.max(nn(j.generated)||0,d.generated),age=(a,g)=>(a.seen||0)+(G-g),m=new Map();
+     for(const a of j.aircraft)m.set(a.hex||a.cs,{a,t:age(a,nn(j.generated)||G)});
+     for(const a of d.aircraft){const k=a.hex||a.cs,o=m.get(k),t=age(a,d.generated);if(!o||t<o.t)m.set(k,{a,t})}
+     j.aircraft=[...m.values()].map(x=>x.a);j.generated=G;j.source=(j.source||'Worker')+' + '+d.source;
+    }
+   }else if(forced)throw new Error(P+' direkt: keine Antwort');   // bei fester Wahl bewusst kein Ersatz
   }
   if(!j)throw werr||new Error('leer');
   if(!(j.aircraft||[]).length&&!(j.board&&(j.board.arrivals||[]).length))throw new Error('leer');
@@ -1357,14 +1368,14 @@ function setSrc(k,v){
  srcInfo();
  load().then(()=>{loadLive();if(k==='os')directOS()});
 }
-const srcName=()=>!data||!data.source?'–':/direkt/.test(data.source)?'direkt':/live/.test(data.source)?'Worker':'GitHub';
+const srcName=()=>!data||!data.source?'–':/ \+ .*direkt/.test(data.source)?'beide':/direkt/.test(data.source)?'direkt':/live/.test(data.source)?'Worker':'GitHub';
 const segHtml=(k,o)=>`<span class="seg" role="group">${o.map(([v,t])=>`<button data-ss="${k}" data-v="${v}" aria-pressed="${SRC[k]===v}">${t}</button>`).join('')}</span>`;
 function srcInfo(){
  const bx=document.getElementById('srcInfo');if(!bx||!data)return;
  const age=m=>m==null?'':m<1?' · gerade eben':' · vor '+Math.round(m)+' min',pa=(Date.now()/1000-data.generated)/60;
  const tb=data.board&&data.board.fetched?(Date.now()/1000-data.board.fetched)/60:null;
  const live=LIVE.ok&&Date.now()-LIVE.at<60000;
- const pos={Worker:'Cloudflare-Worker holt sie von adsb.lol',direkt:'dein Gerät holt sie selbst von '+String(data.source).replace(/ direkt.*$/,'')+(SRC.pos==='auto'?' (der Worker war gesperrt)':''),GitHub:'nur der Stand von GitHub (alle paar Minuten), kein Live'}[srcName()]||'keine';
+ const pos={beide:'Worker und dein Gerät (adsb.lol/adsb.fi) zusammengelegt, '+(data.aircraft||[]).length+' Flugzeuge',Worker:'Cloudflare-Worker holt sie von adsb.lol',direkt:'dein Gerät holt sie selbst von '+String(data.source).replace(/ direkt.*$/,'')+(SRC.pos==='auto'?' (der Worker war gesperrt)':''),GitHub:'nur der Stand von GitHub (alle paar Minuten), kein Live'}[srcName()]||'keine';
  const narrow=matchMedia('(max-width:900px)').matches,cb=document.getElementById('colBtn'),cr=document.querySelector('footer.credits');
  bx.innerHTML=(narrow?`<section class="ms"><button class="mi" data-mi="set"><span>Check-in-Zeiten<small>Öffnet/Schließt pro Airline, Airlines ausblenden</small></span><i>›</i></button><button class="mi" data-mi="col"><span>Spalten<small>Tabelle im Check-in</small></span><i>›</i></button>`:'')+`
 <section class="ms"><h3>Datenquellen wählen</h3>
