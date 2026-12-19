@@ -7,8 +7,8 @@
     "src": "Flughafen Innsbruck: Gepäck frühestens 2,5 h vor Abflug, Schluss 40 min vor planmäßigem Abflug, auch bei Verspätung"
   },
   "airlines": {
-    "U2": { "name": "easyJet", "open": 120, "close": 40, "src": "easyJet-Website: Bag Drop 2 h bis 40 min (Flughäfen ohne eigene Regel)" },
-    "HV": { "name": "Transavia", "open": 120, "close": 40, "src": "Transavia-Website: übrige Flughäfen 2 h bis 40 min" },
+    "U2": { "name": "easyJet", "open": 140, "close": 40, "src": "Arbeitsplan Check-in 19.12.2026: easyJet 140 min bis 40 min" },
+    "HV": { "name": "Transavia", "open": 150, "close": 40, "src": "Arbeitsplan Check-in 19.12.2026: Transavia 2,5 h bis 40 min" },
     "BA": { "name": "British Airways", "open": 150, "close": 45, "src": "BA-Website: Kurzstrecke Schluss 45 min; Öffnung laut Flughafen-Regel" },
     "EW": { "name": "Eurowings", "open": 120, "close": 40, "src": "Eurowings: Schalter in der Regel 2 h bis 40 min" },
     "TB": { "name": "TUI fly Belgium", "open": 150, "close": 45, "src": "Keine offizielle Angabe gefunden, Drittquelle: Schluss meist 45 min – bitte prüfen" },
