@@ -235,9 +235,9 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
   .btab .mt{color:var(--mute)}
   .btab td small{display:block;color:var(--mute);font:500 12px Barlow,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .btab .stc .chip{margin-right:6px}.btab .stc small{display:inline;margin-left:0}
-  .btab .sbm{display:none}
-  .btab .tk{max-width:260px}
-  @media(max-width:600px){.btab .hm{display:none}.btab .sbm{display:block}.btab th:first-child,.btab td:first-child{width:1%;white-space:nowrap}.btab .stc{width:1%}.btab .stc small{display:block;margin-top:3px}.btab .stc .chip{margin-right:0;white-space:normal;max-width:8.5em}}
+    .btab .tk{max-width:260px}
+  @media(max-width:600px){.btab .hm{display:none}.btab th:first-child,.btab td:first-child{width:1%;white-space:nowrap}}
+.btab .lvs{display:block;margin-top:3px;color:var(--mute);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .over{display:none!important}
   /* „N weitere anzeigen“ sieht aus wie „N vergangene/abgeschlossene anzeigen“: blauer Text, rechtsbündig */
   .more{display:block;width:100%;margin:0 0 10px;border:0;background:none;color:var(--dep);font-weight:600;font-size:14px;text-align:right;padding:6px 0;cursor:pointer}
@@ -361,7 +361,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='1.18 · 19.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='1.19 · 19.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -1088,25 +1088,24 @@ function flightRow(f,o={st:true,lv:true}){
  const p=f.p,live=!!p,k=f.kind,i=shownInfo(f);
  const alt=live&&!p.ground&&p.alt!=null?`${nf(p.alt)} ft`:'';
  const liveTx=live?`<span class="livedot"></span>${esc([alt,nf(p.d)+' km',p.guess?'vermutet':''].filter(Boolean).join(' · '))}`:'';
- const sub=[f.place,f.airline,f.type].filter(Boolean).join(' · ');
  return `<tr class="${k}${live?' live':''}${f.past?' past':''}${st.selF===fid(f)?' pick':''}" data-fid="${esc(fid(f))}" tabindex="0">
   <td class="n stick">${esc(f.time)}</td>
-  <td class="n">${esc(f.flights[0]||'')}${f.flights.length>1?`<small class="cs2"><span>${esc(f.flights.slice(1).join(' · '))}</span></small>`:''}<small class="cs2 sbm"><span>${esc(sub)}</span></small></td>
-  <td class="hm">${esc(f.place)}</td>
-  <td class="hm">${esc(f.airline)}</td>
+  <td class="n">${esc(f.flights[0]||'')}${f.flights.length>1?`<small class="cs2"><span>${esc(f.flights.slice(1).join(' · '))}</span></small>`:''}</td>
+  <td>${tk(f.place,'w-dest')}</td>
+  <td class="hm">${tk(f.airline,'w-airline')}</td>
   <td class="hm mt">${esc(f.type)}</td>
   ${o.lv?`<td class="hm mt">${liveTx}</td>`:''}
-  ${o.st?`<td class="stc">${i.t?`<span class="chip ${i.c}" title="${esc(i.note||f.info)}">${esc(i.t)}</span>`:''}${live?`<small>${esc((i.note?i.note+' · ':'')+liveText(p,k))}</small>`:''}</td>`:''}
+  ${o.st?`<td>${tk(i.t,'w-info')}${live?`<small class="lvs">${esc((i.note?i.note+' · ':'')+liveText(p,k))}</small>`:''}</td>`:''}
  </tr>`;
 }
 function radarRow(p){
  const k=p.c.k||'oth',alt=p.ground?'am Boden':p.alt!=null?`${nf(p.alt)} ft`:'';
  return `<tr class="live ${k}${st.sel===p.hex?' pick':''}" data-hex="${esc(p.hex)}" tabindex="0">
-  <td class="n stick">${esc(pName(p))}<small class="cs2 sbm"><span>${esc([p.type,p.reg].filter(Boolean).join(' · ')||'—')}</span></small></td>
+  <td class="n stick">${esc(pName(p))}</td>
   <td class="hm mt">${esc([p.type,p.reg].filter(Boolean).join(' · ')||'—')}</td>
-  <td>${tkH(routeText(p),'w-info')}<small class="cs2 sbm"><span>${esc(alt)}</span></small></td>
+  <td>${tkH(routeText(p),'w-info')}</td>
   <td class="hm mt">${esc(alt)}</td>
-  <td class="stc"><b>${esc(liveText(p,k))}</b></td>
+  <td><b>${esc(liveText(p,k))}</b></td>
  </tr>`;
 }
 const pastOpen={arr:false,dep:false};
@@ -1120,7 +1119,7 @@ function renderBoard(kind){
  const past=all.filter(isPast),fl=all.filter(f=>!isPast(f));
  const extra=planes.filter(p=>p.c.k===kind&&!p.fl).sort((a,b)=>kind==='arr'?(arrEta(a)??etaNow(a)??999)-(arrEta(b)??etaNow(b)??999):a.d-b.d);
  const o={st:[...all].some(f=>shownInfo(f).t||f.p),lv:[...all].some(f=>f.p)},nc=5+(o.st?1:0)+(o.lv?1:0);
- const head=thead([['Zeit'],['Flug'],[kind==='arr'?'Von':'Nach','hm'],['Airline','hm'],['Typ','hm'],...(o.lv?[['Im Flug','hm']]:[]),...(o.st?[['Status']]:[])]);
+ const head=thead([['Zeit'],['Flug'],[kind==='arr'?'Von':'Nach'],['Airline','hm'],['Typ','hm'],...(o.lv?[['Im Flug','hm']]:[]),...(o.st?[['Tafel']]:[])]);
  const sep=t=>`<tr class="sep"><td colspan="${nc}">${t}</td></tr>`,fr=f=>flightRow(f,o);
  let h=`<h2><span>${kind==='arr'?'Ankünfte':'Abflüge'} heute laut Flughafen</span>${past.length?`<button data-past="${kind}">${pastOpen[kind]?'vergangene ausblenden':`${past.length} vergangene anzeigen`}</button>`:''}</h2>`;
  h+=`<div class="tw scroll"><table class="ctab btab">${head}<tbody>`+
