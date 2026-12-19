@@ -67,7 +67,22 @@ header{padding:calc(env(safe-area-inset-top) + 8px) max(14px,env(safe-area-inset
 #srcInfo .sw{margin:10px 0 0;font-size:12px;color:var(--mute)}#srcInfo .seg{margin-top:4px;flex-wrap:wrap}#srcInfo .seg button{flex:1 1 auto;height:32px;padding:0 6px;font-size:13px;white-space:nowrap}
 #status.warn{color:var(--warn)}#status.warn i{background:var(--warn)}#status.err{color:var(--arr)}#status.err i{background:var(--arr)}
 .btn{border:1px solid var(--line);background:var(--panel);border-radius:9px;height:38px;padding:0 12px;font-weight:600;cursor:pointer}
-@media(max-width:900px){.tabs .tradar{display:block}.brand{order:1}#status{order:2;flex:1;justify-content:flex-end;min-width:0;white-space:normal;text-align:right;font-size:12px;line-height:1.25}#status span{min-width:0}.tabs{order:3;flex:1 1 100%}.tabs button{flex:1;padding:0 6px}.hright{order:4;margin:0}}
+#status .short,.gear{display:none}
+.gear{width:38px;padding:0;font-size:18px;line-height:1}
+.mi{display:block;width:100%;text-align:left;border:0;border-top:1px solid var(--line);background:none;padding:11px 2px;margin-top:8px;font-weight:600;font-size:14px;cursor:pointer}
+.mi:first-of-type{margin-top:0;border-top:0}
+#srcInfo details{border-top:1px solid var(--line);margin-top:8px;padding-top:8px}#srcInfo summary{font-weight:600;font-size:14px;cursor:pointer;padding:3px 0}
+#srcInfo details .cr{display:block;margin-top:6px;font-size:12px;line-height:1.5;color:var(--mute)}#srcInfo .cr a{color:inherit}
+#srcInfo{max-height:calc(100dvh - 70px);overflow-y:auto}
+@media(max-width:900px){
+ header{padding-top:calc(env(safe-area-inset-top) + 6px);padding-bottom:6px;gap:6px 10px}
+ .tabs .tradar{display:block}.brand{order:1;font-size:20px}.brand small{font-size:15px}
+ .hright{order:2;margin-left:auto;gap:8px}#openSettings{display:none}.gear{display:block;height:34px;width:36px}
+ #status{font-size:13px}#status .long{display:none}#status .short{display:inline}
+ .tabs{order:3;flex:1 1 100%}.tabs button{flex:1;padding:0 6px;height:34px}
+ #srcInfo{top:calc(env(safe-area-inset-top) + 48px)}
+ h2:first-child{margin-top:0}
+}
 </style>
 <header>
   <div class="brand">Bandplan <small id="aptName">INN · Innsbruck</small></div>
@@ -77,8 +92,11 @@ header{padding:calc(env(safe-area-inset-top) + 8px) max(14px,env(safe-area-inset
     <button role="tab" data-t="dep" aria-selected="false">Abflüge</button>
     <button role="tab" data-t="radar" class="tradar" aria-selected="false">Radar</button>
   </div>
-  <div class="hright"><button class="btn" id="openSettings">Check-in-Zeiten</button></div>
-  <div id="status" role="button" tabindex="0" aria-label="Woher die Daten kommen"><i></i><span>Lade Daten …</span></div>
+  <div class="hright">
+    <div id="status" role="button" tabindex="0" aria-label="Woher die Daten kommen"><i></i><span class="long">Lade Daten …</span><span class="short"></span></div>
+    <button class="btn" id="openSettings">Check-in-Zeiten</button>
+    <button class="btn gear" id="gear" aria-label="Menü" aria-haspopup="true">⚙</button>
+  </div>
 </header>
 
 <style>
@@ -102,7 +120,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
   .tile .v{font:700 34px/1.05 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums;margin-top:2px}
   .tile .s{font-size:14px;color:var(--mute);margin-top:2px}
   .tile.open .v{color:var(--open)}.tile.soon .v{color:var(--arr)}
-  @media(max-width:600px){.tiles{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.tile.next{grid-column:1/-1}.tile .v{font-size:28px}}
+  @media(max-width:600px){.tiles{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.tile{padding:8px 9px;border-radius:10px}.tile .k{font-size:12px;line-height:1.2}.tile .v{font-size:26px}.tile .s{font-size:12px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.wrap h2{margin:14px 0 2px}}
   </style>
   <section class="view on" id="v-ci"><div class="wrap">
     <div class="tiles" id="tiles"></div>
@@ -362,7 +380,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='1.23 · 19.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='1.24 · 19.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -1409,7 +1427,7 @@ function renderRadarSide(){
 
 // ---------- Status, Render ----------
 document.addEventListener('click',e=>{const b=e.target.closest('[data-ss]');if(b)setSrc(b.dataset.ss,b.dataset.v)});
-document.addEventListener('click',e=>{const bx=document.getElementById('srcInfo');if(!bx||e.target.closest('[data-ss]'))return;if(e.target.closest('#status')){bx.classList.toggle('on');srcInfo()}else if(!e.target.closest('#srcInfo'))bx.classList.remove('on')});
+document.addEventListener('click',e=>{const bx=document.getElementById('srcInfo');if(!bx||e.target.closest('[data-ss]'))return;const mi=e.target.closest('[data-mi]');if(mi){bx.classList.remove('on');if(mi.dataset.mi==='set')openSettings();else $('#colBtn').click();return}if(e.target.closest('#status,#gear')){bx.classList.toggle('on');srcInfo()}else if(!e.target.closest('#srcInfo'))bx.classList.remove('on')});
 function setSrc(k,v){
  SRC[k]=v;store.set('src'+k,v);
  if(k==='pos'){LIVE.ac=null;LIVE.at=0;LIVE.ok=null;LIVE.err='';LIVE.nextTry=0;DIRECT.wait=0}
@@ -1425,18 +1443,20 @@ function srcInfo(){
  const tb=data.board&&data.board.fetched?(Date.now()/1000-data.board.fetched)/60:null;
  const live=LIVE.ok&&Date.now()-LIVE.at<60000;
  const pos={Worker:'Cloudflare-Worker holt sie von adsb.lol',direkt:'dein Gerät holt sie selbst von '+String(data.source).replace(/ direkt.*$/,'')+(SRC.pos==='auto'?' (der Worker war gesperrt)':''),GitHub:'nur der Stand von GitHub (alle paar Minuten), kein Live'}[srcName()]||'keine';
- bx.innerHTML=`<b>Woher die Daten kommen</b>
+ const narrow=matchMedia('(max-width:900px)').matches,cb=document.getElementById('colBtn'),cr=document.querySelector('footer.credits');
+ bx.innerHTML=(narrow?`<button class="mi" data-mi="set">Check-in-Zeiten</button>${cb&&cb.style.display!=='none'?'<button class="mi" data-mi="col">Spalten</button>':''}`:'')+`<b style="margin-top:10px">Woher die Daten kommen</b>
 <div><span>Positionen</span><em>${esc(pos)}${esc(age(pa))}</em></div>
 <div><span>Flugtafel</span><em>${data.board?'Worker holt sie vom Flughafen Innsbruck'+esc(age(tb)):'fehlt'}</em></div>
 <div><span>OpenSky</span><em>${SRC.os==='aus'?'ausgeschaltet – Zuordnung ohne Herkunft/Ziel':data.os&&data.os.length?data.os.length+' Flüge (Herkunft/Ziel) vom Home-Assistant-Skript über GitHub'+(DOS.age!=null?' · Datei '+(DOS.age<90?'vor '+Math.round(DOS.age)+' min':'vom Vortag-Stand, '+Math.round(DOS.age/60)+' h alt'):''):'keine Liste – Zuordnung ohne Herkunft/Ziel'}</em></div>
 <div><span>Zustand</span><em>${live?'live':'nicht live'+(LIVE.ok===false?' ('+esc(LIVE.err||'')+')':'')}</em></div>
 <p class="sw">Positionen von</p>${segHtml('pos',[['auto','Auto'],['worker','Worker'],['adsb.lol','adsb.lol'],['adsb.fi','adsb.fi'],['github','GitHub']])}
-<p class="sw">OpenSky (Herkunft/Ziel)</p>${segHtml('os',[['auto','Auto'],['aus','Aus']])}`;
+<p class="sw">OpenSky (Herkunft/Ziel)</p>${segHtml('os',[['auto','Auto'],['aus','Aus']])}`+(narrow&&cr?`<details><summary>Quellen, Version, Hinweise</summary><span class="cr">${cr.innerHTML.replace(/ id="ver"/,"")}</span></details>`:'');
 }
 function updateStatus(){
- const s=$('#status'),t=s.querySelector('span');
- if(!data){s.className=loadErr?'err':'';t.textContent=loadErr?'Daten nicht erreichbar':'Lade Daten …';return}
+ const s=$('#status'),t=s.querySelector('.long'),sh=s.querySelector('.short');
+ if(!data){s.className=loadErr?'err':'';t.textContent=loadErr?'Daten nicht erreichbar':'Lade Daten …';sh.textContent=loadErr?'Fehler':'…';return}
  const age=Math.max(0,Math.round((Date.now()/1000-data.generated)/60));
+ sh.textContent=(LIVE.ok&&Date.now()-LIVE.at<60000?'live ':'')+hm(data.generated);
  const tb=data.board&&data.board.fetched?Math.max(0,Math.round((Date.now()/1000-data.board.fetched)/60)):null;
  s.className=age>20||!data.source||loadErr||(tb!=null&&tb>30)?'warn':'';
  t.textContent=(LIVE.ok&&Date.now()-LIVE.at<60000?`Live · ${hm(data.generated)}`:`Stand ${hm(data.generated)} · vor ${age} min`+(LIVE.ok===false?` · live: ${LIVE.err}`:''))+(!data.source?' · keine Positionsdaten':` · Pos: ${srcName()==='direkt'?String(data.source).replace(/ direkt.*$/,'')+' direkt':srcName()}${SRC.pos!=='auto'?' (manuell)':''}`)+(!data.board?' · Flugtafel fehlt':'')+` · OpenSky ${SRC.os==='aus'?'aus':data.os&&data.os.length?'✓':'–'}`;
