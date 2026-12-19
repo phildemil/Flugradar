@@ -362,7 +362,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='1.20 · 19.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='1.21 · 19.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -462,8 +462,9 @@ function prepare(){
   // Bei Buchstaben-Rufzeichen (EZY58JX, EWG73C) ist die Route aus der freien Datenbank oft von gestern oder
   // falsch. Nur verwenden, wenn sie INN enthält – sonst gilt der Flieger als „Route unbekannt“.
   let r=routeOf(x.route);
+  const rawR=r;   // bleibt als Hinweis erhalten, auch wenn die Route INN nicht enthält (siehe hintPick)
   if(r&&x.cs&&/[A-Z]/.test(x.cs.slice(3))&&!r.codes.includes(apt.icao))r=null;
-  const p={...x,d,toward,bd,r,fl:null,maybe:null,guess:false};
+  const p={...x,d,toward,bd,r,rawR,fl:null,maybe:null,guess:false,hint:null};
   p.c=classify(p);
   return p;
  });
@@ -482,13 +483,24 @@ function prepare(){
 
 const fold=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 const ALIAS={wien:'vienna',brussel:'brussels',munchen:'munich',koln:'cologne',mailand:'milan',rom:'rome',kopenhagen:'copenhagen',athen:'athens',lissabon:'lisbon',prag:'prague',warschau:'warsaw',venedig:'venice',neapel:'naples',genf:'geneva',moskau:'moscow',kairo:'cairo'};
+function placeAt(place,r,j){
+ const toks=fold(place).split(/[\s\/,()-]+/).filter(Boolean);if(!toks.length)return false;
+ const first=ALIAS[toks[0]]||toks[0],name=fold(r.names[j]).split(/[\s,-]+/)[0];
+ return toks.includes(fold(r.iata[j]))||toks.includes(fold(r.codes[j]))||name===first||name.startsWith(first)||first.startsWith(name);
+}
 function placeMatch(place,p,k){
  if(!p.r)return false;
  const i=p.r.codes.indexOf(apt.icao),j=k==='arr'?i-1:i+1;
  if(i<0||j<0||j>=p.r.codes.length)return false;
- const toks=fold(place).split(/[\s\/,()-]+/).filter(Boolean);if(!toks.length)return false;
- const first=ALIAS[toks[0]]||toks[0],name=fold(p.r.names[j]).split(/[\s,-]+/)[0];
- return toks.includes(fold(p.r.iata[j]))||toks.includes(fold(p.r.codes[j]))||name===first||name.startsWith(first)||first.startsWith(name);
+ return placeAt(place,p.r,j);
+}
+// Hinweis aus den Flugdaten: Steht auf der Tafel „Amsterdam“ und „Eindhoven“ gleich gut zur Zeit, und die Route der
+// Flugdaten (auch eine ohne INN, z. B. Eindhoven → Prag) nennt genau einen der beiden Orte, ist es sehr wahrscheinlich
+// dieser Flug – das Flugzeug kommt aus dem Umlauf dieser Strecke. INN selbst zählt nicht. Nur bei genau einem Treffer.
+function hintPick(p,opts){
+ const r=p.rawR;if(!r)return null;
+ const hit=opts.filter(f=>r.codes.some((c,j)=>c!==apt.icao&&placeAt(f.place,r,j)));
+ return hit.length===1?hit[0]:null;
 }
 // Flugzeugtyp: Tafel und ADS-B nennen dieselben Codes (A319, A20N …). A20N = A320neo → gleiche Größe wie A320.
 const FAM={A19N:'A319',A20N:'A320',A21N:'A321',A18N:'A318'};
@@ -679,6 +691,14 @@ function matchBoard(){
    if(!alt||(alt.cnt===opt.cnt&&alt.cost-opt.cost<4*60000))continue;   // gleich gute andere Lösung → unklar
    pr.x.f.p=pr.c.p;pr.c.p.fl=pr.x.f;pr.c.p.guess=!pr.c.p.r;
   }
+  // Erst den Routen-Hinweis nutzen (hintPick), damit „Amsterdam oder Eindhoven“ nicht unklar bleibt
+  for(const c of cands){
+   if(c.p.fl||c.p.maybe)continue;
+   const opts=pairs.filter(q=>q.c===c&&!q.x.f.p).map(q=>q.x.f);
+   if(opts.length<2)continue;
+   const h=hintPick(c.p,opts);
+   if(h){h.p=c.p;c.p.fl=h;c.p.guess=true;c.p.hint=true;c.p.c={k,board:true}}
+  }
   // Passt ein Flieger zu mehreren Flügen gleich gut (z. B. zwei Eurowings zur selben Zeit), wird er trotzdem
   // gezeigt – mit beiden Flugnummern und „?“ – statt ganz zu verschwinden.
   for(const c of cands){
@@ -776,8 +796,8 @@ function chipClass(f){
  return'';
 }
 function routeText(p){
- if(p.r)return p.r.iata.map(esc).join(' → ');
- if(p.fl)return(p.fl.kind==='arr'?esc(p.fl.place)+' → '+esc(apt.iata):esc(apt.iata)+' → '+esc(p.fl.place));
+ if(p.r&&!(p.hint&&p.fl))return p.r.iata.map(esc).join(' → ');
+ if(p.fl)return(p.fl.kind==='arr'?esc(p.fl.place)+' → '+esc(apt.iata):esc(apt.iata)+' → '+esc(p.fl.place))+(p.hint&&p.rawR?` <em>(wahrscheinlich: Route der Flugdaten ${esc(p.rawR.iata.join('–'))} nennt ${esc(p.fl.place)})</em>`:'');
  if(p.maybe)return 'Unklar: '+p.maybe.map(f=>`${esc(f.flights[0])} (${esc(f.place)})`).join(' oder ')+' – beide passen gleich gut';
  if(p.c.est)return `<em>${p.c.k==='arr'?'Anflug':'Abflug'} geschätzt</em>`;
  return'<em>Route unbekannt</em>';
