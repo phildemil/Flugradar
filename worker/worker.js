@@ -149,7 +149,23 @@ export default {
   async fetch(request, env, ctx) {
     if (request.method === 'OPTIONS') return new Response(null, { headers: CORS });
     const url = new URL(request.url);
-    if (url.pathname === '/robots.txt') return new Response('User-agent: *\nAllow: /state\nAllow: /hex\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain' } });
+    if (url.pathname === '/robots.txt') return new Response('User-agent: *\nAllow: /state\nAllow: /hex\nAllow: /area\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain' } });
+    // /area?pts=lat,lon|lat,lon&pre=EZY,TRA: Flugzeuge rund um bis zu 5 Startflughäfen (Radius 60 NM), nur die
+    // angegebenen Airlines – damit Anflüge nach INN schon ab dem Start (London, Amsterdam …) sichtbar sind.
+    if (url.pathname === '/area') {
+      const pts = (url.searchParams.get('pts') || '').split('|').map(s => s.split(',').map(Number))
+        .filter(p => p.length === 2 && p.every(isFinite) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180).slice(0, 5)
+        .map(([la, lo]) => [Math.round(la * 10) / 10, Math.round(lo * 10) / 10]);   // gerundet: bessere Zwischenspeicher-Treffer
+      const pre = new Set((url.searchParams.get('pre') || '').toUpperCase().split(',').filter(x => /^[A-Z]{3}$/.test(x)).slice(0, 12));
+      const errors = [], m = new Map();
+      await Promise.all(pts.map(async ([la, lo]) => {
+        try {
+          const j = await getJSON(`https://api.adsb.lol/v2/point/${la}/${lo}/60`);
+          for (const a of (j.ac || [])) { const s = slim(a); if (s && s.cs && pre.has(s.cs.slice(0, 3))) m.set(s.hex || s.cs, s); }
+        } catch (e) { errors.push('adsb.lol ' + la + ',' + lo + ': ' + e.message); }
+      }));
+      return new Response(JSON.stringify({ generated: Math.floor(Date.now() / 1000), source: 'adsb.lol', aircraft: [...m.values()], errors }), { headers: { ...CORS, 'Cache-Control': 'no-store' } });
+    }
     // /hex?ids=abc123,def456: einzelne Flugzeuge nach Kennung, auch weit außerhalb des Umkreises (z. B. Abflug
     // nach Edinburgh eine Stunde nach dem Start). Höchstens 12 Kennungen, je 10 s zwischengespeichert.
     if (url.pathname === '/hex') {
