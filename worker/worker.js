@@ -142,7 +142,26 @@ async function cached(key, ttl, make, ctx) {
 }
 
 
+// Zeitgesteuert (Cron alle 10 min): stößt den GitHub-Job „Flugdaten aktualisieren“ an, damit die Flugtafel auch dann
+// frisch bleibt, wenn der Flughafen den Worker abweist (HTTP 403) – GitHub führt den eigenen 5-min-Zeitplan nur alle
+// paar Stunden aus. Läuft nur, wenn das Secret GH_TOKEN gesetzt ist (Fine-grained Token, nur Repo Flugradar,
+// Berechtigung „Actions: Read and write“), und nur 5–23 Uhr Wiener Zeit.
+async function kickGithub(env) {
+  if (!env.GH_TOKEN) return 'kein GH_TOKEN';
+  const hr = +new Date().toLocaleString('en-GB', { timeZone: 'Europe/Vienna', hour: '2-digit', hour12: false });
+  if (hr < 5 || hr >= 23) return 'Nachtruhe';
+  const r = await fetch('https://api.github.com/repos/phildemil/Flugradar/actions/workflows/update.yml/dispatches', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + env.GH_TOKEN, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'flugradar-worker' },
+    body: JSON.stringify({ ref: 'main' }),
+  });
+  return 'GitHub ' + r.status;
+}
+
 export default {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(kickGithub(env).then(r => console.log('cron', r)));
+  },
   async fetch(request, env, ctx) {
     if (request.method === 'OPTIONS') return new Response(null, { headers: CORS });
     const url = new URL(request.url);
