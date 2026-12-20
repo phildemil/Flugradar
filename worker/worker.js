@@ -1,5 +1,5 @@
 // Flugradar INN – Cloudflare Worker
-// Holt bei Bedarf frische Flugzeugpositionen (adsb.lol, ersatzweise adsb.fi) und die Innsbrucker Flughafentafel
+// Holt bei Bedarf frische Flugzeugpositionen (adsb.lol, adsb.fi, airplanes.live, adsb.one – zusammengelegt) und die Innsbrucker Flughafentafel
 // und gibt beides als JSON an die App. Zwischenspeicher: Positionen 15 s, Tafel 60 s – so werden die Quellen
 // höchstens alle paar Sekunden gefragt, egal wie viele Geräte die App offen haben.
 // Daten: adsb.lol unter ODbL 1.0, adsb.fi nur privat/nicht-kommerziell, Tafel © Flughafen Innsbruck.
@@ -39,24 +39,39 @@ async function getJSON(url) {
   return r.json();
 }
 
-// Nach HTTP 429/403 die Quelle eine Weile in Ruhe lassen und den letzten guten Stand (höchstens 3 min alt) weiterreichen
-const PS = { good: null, goodAt: 0, wait: { 'adsb.lol': 0, 'adsb.fi': 0 } };
+// Alle Quellen gleichzeitig fragen und die Flugzeuge zusammenlegen: jede hat eigene Empfänger und sieht andere Flieger.
+// Nach HTTP 429/403 wird nur die betroffene Quelle eine Weile in Ruhe gelassen. Der letzte gute Stand (höchstens 3 min alt) bleibt als Notlösung.
+const SOURCES = [
+  ['adsb.lol', `https://api.adsb.lol/v2/point/${APT.lat}/${APT.lon}/${RADIUS_NM}`],
+  ['adsb.fi', `https://opendata.adsb.fi/api/v2/lat/${APT.lat}/lon/${APT.lon}/dist/${RADIUS_NM}`],
+  ['airplanes.live', `https://api.airplanes.live/v2/point/${APT.lat}/${APT.lon}/${RADIUS_NM}`],
+  ['adsb.one', `https://api.adsb.one/v2/point/${APT.lat}/${APT.lon}/${RADIUS_NM}`],
+];
+const PS = { good: null, goodAt: 0, wait: Object.fromEntries(SOURCES.map(x => [x[0], 0])) };
 async function positions(errors) {
-  const src = [
-    ['adsb.lol', `https://api.adsb.lol/v2/point/${APT.lat}/${APT.lon}/${RADIUS_NM}`],
-    ['adsb.fi', `https://opendata.adsb.fi/api/v2/lat/${APT.lat}/lon/${APT.lon}/dist/${RADIUS_NM}`],
-  ];
-  for (const [name, url] of src) {
-    if (Date.now() < PS.wait[name]) { errors.push(name + ': Pause nach Sperre (noch ' + Math.ceil((PS.wait[name] - Date.now()) / 1000) + ' s)'); continue; }
+  const res = await Promise.all(SOURCES.map(async ([name, url]) => {
+    if (Date.now() < PS.wait[name]) { errors.push(name + ': Pause nach Sperre (noch ' + Math.ceil((PS.wait[name] - Date.now()) / 1000) + ' s)'); return null; }
     try {
       const j = await getJSON(url);
       const ac = (j.ac || j.aircraft || []).map(slim).filter(Boolean);
-      if (ac.length) { const v = { source: name, aircraft: ac, at: Math.floor((num(j.now) || Date.now()) / 1000) }; PS.good = v; PS.goodAt = Date.now(); return v; }
+      if (ac.length) return { name, aircraft: ac, at: Math.floor((num(j.now) || Date.now()) / 1000) };
       errors.push(name + ': leere Antwort');
     } catch (e) {
       errors.push(name + ': ' + e.message + (e.status === 429 || e.status === 403 ? ' (Pause 60 s)' : ''));
       if (e.status === 429 || e.status === 403) PS.wait[name] = Date.now() + Math.max(60, e.retry || 0) * 1000;
     }
+    return null;
+  }));
+  const ok = res.filter(Boolean);
+  if (ok.length) {
+    const G = Math.max(...ok.map(l => l.at)), m = new Map();
+    for (const l of ok) for (const a of l.aircraft) {
+      const k = a.hex || a.cs, t = (a.seen || 0) + (G - l.at), o = m.get(k);
+      if (!o || t < o.t) m.set(k, { a, t });
+    }
+    const v = { source: ok.map(l => l.name).join(' + '), aircraft: [...m.values()].map(x => x.a), at: G };
+    PS.good = v; PS.goodAt = Date.now();
+    return v;
   }
   if (PS.good && Date.now() - PS.goodAt < 180000) return { ...PS.good, stale: true };
   return { source: null, aircraft: [], at: Math.floor(Date.now() / 1000) };
