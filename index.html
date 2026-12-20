@@ -400,7 +400,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='1.53 · 20.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='1.54 · 20.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -518,14 +518,19 @@ function learnLandings(){
  }
  if(ch)store.set('landed',LANDED);
 }
-let PAIR=new Map();
+let PAIR=new Map(),PAIRSURE=new Set();
 function pairRotations(){
- PAIR=new Map();const b=data&&data.board;if(!b)return;
+ PAIR=new Map();PAIRSURE=new Set();const b=data&&data.board;if(!b)return;
  const T=f=>tOf(f.time),al=f=>String(f.flights[0]||'').split(' ')[0],num=f=>+String(f.flights[0]||'').split(' ')[1];
  const arrs=[...(b.arrivals||[])].sort((x,y)=>T(x)-T(y)),deps=b.departures||[],taken=new Set(),done=new Set();
  const ok=(a,d)=>al(a)===al(d)&&T(d)>=T(a)+25*60000&&T(d)<=T(a)+3*3600e3;
- for(const a of arrs){const d=deps.find(d=>!taken.has(d)&&ok(a,d)&&num(d)===num(a)+1);if(d){PAIR.set(d,a);taken.add(d);done.add(a)}}
- for(const a of arrs){if(done.has(a))continue;const d=deps.filter(d=>!taken.has(d)&&ok(a,d)).sort((x,y)=>T(x)-T(y))[0];if(d){PAIR.set(d,a);taken.add(d)}}
+ for(const a of arrs){const d=deps.find(d=>!taken.has(d)&&ok(a,d)&&num(d)===num(a)+1);if(d){PAIR.set(d,a);taken.add(d);done.add(a);PAIRSURE.add(d)}}
+ // Rest nach Zeit: sicher nur, wenn es keine andere Möglichkeit gibt (keine zweite Ankunft/kein zweiter Abflug derselben
+ // Airline, die genauso passen würden) – sonst kann das Flugzeug auch den anderen Abflug fliegen
+ for(const a of arrs){if(done.has(a))continue;const c=deps.filter(d=>!taken.has(d)&&ok(a,d)).sort((x,y)=>T(x)-T(y)),d=c[0];if(!d)continue;
+  PAIR.set(d,a);taken.add(d);
+  if(c.length===1&&!arrs.some(a2=>a2!==a&&!done.has(a2)&&ok(a2,d)))PAIRSURE.add(d);
+ }
 }
 function rememberMatches(){
  const G=data.generated;let ch=false;
@@ -587,7 +592,7 @@ function prepare(){
  }
  for(const p of planes)if(!p.ghost)p.genAt=data.generated;
  // Auswahl mit neuen Daten abgleichen: Flug bekommt seinen Flieger, sobald er im Radar auftaucht
- if(st.selF&&!st.sel){const f=findFlight(st.selF);if(f&&f.p)st.sel=f.p.hex}
+ if(st.selF){const f=findFlight(st.selF),h=f&&f.p?f.p.hex:null;if(h!==st.sel&&(h||!planes.some(x=>x.hex===st.sel))){const had=!!st.sel;st.sel=h;if(h&&!had&&f.p)ensureOnMap(f.p)}}
  if(st.sel&&!st.selF){const p=planes.find(x=>x.hex===st.sel);if(p&&p.fl)st.selF=fid(p.fl)}
 }
 
@@ -692,7 +697,7 @@ function matchBoard(){
   // genau dieses Flugzeug (egal mit welchem Rufzeichen es wieder startet). Ist es gerade nicht zu sehen: lieber keins.
   if(k==='dep')for(const f of b[kind]){
    const a=PAIR.get(f),L=a&&LANDED[akey(a)];
-   f.knownHex=L?L.hex:null;
+   f.knownHex=L?L.hex:null;f.knownSure=!!L&&PAIRSURE.has(f);
    if(f.p||!L)continue;
    const p=planes.find(x=>x.hex===L.hex);
    if(p&&!p.fl&&sane(p,f)){f.p=p;p.fl=f}
@@ -705,7 +710,7 @@ function matchBoard(){
    for(const [hex,e] of Object.entries(STICKY)){
     if(e.f!==id)continue;
     const p=planes.find(x=>x.hex===hex);
-    if(f.knownHex&&hex!==f.knownHex){delete STICKY[hex];break}
+    if(f.knownSure&&hex!==f.knownHex){delete STICKY[hex];break}
     if(p&&!p.fl){if(sane(p,f)){f.p=p;p.fl=f}else delete STICKY[hex]}   // passt zeitlich nicht mehr (z. B. Abflug noch am Gate): vergessen
     break;
    }
@@ -822,9 +827,9 @@ function matchBoard(){
     f.p=p;p.fl=f;
    }
   }
-  // Abflug mit bekanntem Umlauf-Flugzeug: andere Flieger nur, wenn das Rufzeichen die Flugnummer trägt
+  // Abflug mit sicher bekanntem Umlauf-Flugzeug: andere Flieger nur, wenn das Rufzeichen die Flugnummer trägt
   if(k==='dep')for(const f of b[kind]){
-   if(!f.knownHex||!f.p||f.p.hex===f.knownHex)continue;
+   if(!f.knownSure||!f.p||f.p.hex===f.knownHex)continue;
    const n=String(f.flights[0]||'').split(' ')[1]||'',cs=String(f.p.cs||'').slice(3);
    if(n&&cs.replace(/^0+/,'')===n.replace(/^0+/,''))continue;
    f.p.fl=null;f.p=null;
@@ -894,6 +899,14 @@ const placeLL=pl=>{const t=(pl||'').toLowerCase();let best=null;for(const k in P
 // Ein Name für Flieger ohne Flugnummer – überall gleich: Rufzeichen, sonst Kennzeichen, sonst Kennung
 const pName=p=>p.cs||p.reg||p.hex;
 // Beschriftung eines Fliegers: Flugnummer, bei unklarer Zuordnung alle möglichen, sonst Rufzeichen
+// Wie sicher ist die Zuordnung Flugzeug↔Flug? 'cs' Flugnummer im Rufzeichen, 'uml' gelandetes Flugzeug dieses Umlaufs,
+// 'land' in INN gelandet, 'est' aus Airline/Typ/Richtung/Zeit bzw. Route geschlossen.
+const csExact=(p,f)=>(f.flights||[]).some(fn=>{const m=/^([A-Z0-9]{2})\s*0*(\d+)([A-Z]?)$/.exec(String(fn).replace(/\s+/g,' ').trim());return m&&(IATA2ICAO[m[1]]||[]).some(i=>p.cs===i+m[2]+m[3])});
+const howOf=p=>{const f=p&&p.fl;if(!f)return null;if(p.cs&&csExact(p,f))return 'cs';
+ if(f.kind==='dep'&&f.knownHex&&f.knownHex===p.hex)return f.knownSure?'uml':'uml2';
+ if(f.kind==='arr'&&LANDED[akey(f)]&&LANDED[akey(f)].hex===p.hex)return 'land';return 'est'};
+const sure=p=>['cs','uml','land'].includes(howOf(p));
+const HOW_TXT={cs:'✓ sicher – Flugnummer im Rufzeichen',uml:'✓ sicher – dasselbe Flugzeug, das hier gelandet ist',land:'✓ sicher – hier in INN gelandet',uml2:'wahrscheinlich – hier gelandetes Flugzeug, Umlauf aber nicht eindeutig',est:'geschätzt – Airline, Typ, Richtung und Zeit passen'};
 const pLabel=p=>p.fl?p.fl.flights[0]+(p.guess?' ?':''):p.maybe?p.maybe.map(f=>f.flights[0]).join(' / ')+' ?':pName(p);
 function arrEta(p){
  if(!p||!p.fl||p.ground||p.ghost)return null;
@@ -1575,7 +1588,7 @@ function renderScope(){
          :`<path d="${PLANE}" fill="${c}" stroke="#fff" stroke-width="1.1" stroke-linejoin="round" paint-order="stroke" transform="rotate(${rot.toFixed(0)}) scale(${k==='oth'?1.3:2.4})"/><path d="${PLANE}" fill="none" stroke="${k==='oth'?'var(--geotxt)':'var(--mapink)'}" stroke-width=".45" stroke-linejoin="round" transform="rotate(${rot.toFixed(0)}) scale(${k==='oth'?1.3:2.4})"/>`;
    h+=`</g>`;
    if(k!=='oth'||sel){
-    const l1=pLabel(p);
+    const l1=pLabel(p)+(sure(p)?' ✓':'');   // ✓ = Zuordnung bestätigt, nicht geschlossen
     const anc=x>VW*.6?'end':'start';
     labels.push({sel,p,s:()=>`<g class="pt" data-hex="${esc(p.hex)}" style="cursor:pointer"${p.ghost?' opacity=".55"':''}>${label(x,y,anc,l1,sel)}</g>`});
    }
@@ -1631,14 +1644,14 @@ function renderRadarSide(){
   const f=findFlight(st.selF);
   if(!f){box.className='';box.innerHTML='';return}
   box.className='on';
-  box.innerHTML=`<h3><span>${esc(f.flights[0])}</span><button id="rclose" aria-label="Schließen">×</button></h3><div style="font-weight:600;margin-bottom:4px">${f.kind==='arr'?esc(f.place)+' → '+esc(apt.iata):esc(apt.iata)+' → '+esc(f.place)}</div><p style="margin:0 0 6px;color:var(--mute)">Gerade nicht im Radar – ${f.kind==='dep'?'noch am Boden oder schon außer Reichweite':'noch außer Reichweite (über 460 km) oder schon gelandet'}.</p><dl><dt>Tafel</dt><dd>${esc(f.time)} · ${esc(shownInfo(f).t)}</dd><dt>Airline</dt><dd>${esc(f.airline)}${f.type?' · '+esc(f.type):''}</dd></dl>`;
+  box.innerHTML=`<h3><span>${esc(f.flights[0])}</span><button id="rclose" aria-label="Schließen">×</button></h3><div style="font-weight:600;margin-bottom:4px">${f.kind==='arr'?esc(f.place)+' → '+esc(apt.iata):esc(apt.iata)+' → '+esc(f.place)}</div><p style="margin:0 0 6px;color:var(--mute)">Gerade kein Flugzeug zugeordnet – ${noPlaneWhy(f)}.</p>${(()=>{const a=f.kind==='dep'&&PAIR.get(f),x=a&&inbOf(f,false);return x?`<p style="margin:0 0 6px">Flugzeug dafür: <b>${esc(a.flights[0])}</b> aus ${esc(a.place)} – ${esc(x.txt)}</p>`:''})()}<dl><dt>Tafel</dt><dd>${esc(f.time)} · ${esc(shownInfo(f).t)}</dd><dt>Airline</dt><dd>${esc(f.airline)}${f.type?' · '+esc(f.type):''}</dd></dl>`;
   return;
  }
  const f=p.fl,k=kindOf(p);
  const route=p.r?p.r.names.map((n,i)=>`${esc(n)} (${esc(p.r.iata[i])})`).join(' → '):(f||p.maybe?routeText(p):p.c.est?'Route unbekannt – Kurs/Sinkflug deutet auf INN':'Route unbekannt');
  box.className='on';
  box.innerHTML=`<h3><span>${esc(f?f.flights[0]:pLabel(p))}</span><button id="rclose" aria-label="Schließen">×</button></h3><div style="font-weight:600;margin-bottom:4px">${route}</div>${p.ghost?`<p style="margin:0 0 6px;color:var(--warn);font-weight:600">Seit ${hm(p.lastSeen||p.lostAt)} nicht mehr empfangen – vermutlich gelandet, oder das Signal ist im Tal abgerissen. Angezeigt wird die letzte bekannte Position.</p>`:''}<dl>
-  ${f?`<dt>Tafel</dt><dd>${esc(f.time)} · ${esc(shownInfo(f).t)}</dd>`:''}${p.guess?'<dt>Zuordnung</dt><dd><b>vermutet</b> (nur Airline + Zeit)</dd>':''}
+  ${f?`<dt>Tafel</dt><dd>${esc(f.time)} · ${esc(shownInfo(f).t)}</dd>`:''}${f&&howOf(p)?`<dt>Zuordnung</dt><dd${sure(p)?' style="color:var(--open);font-weight:600"':''}>${esc(HOW_TXT[howOf(p)])}</dd>`:''}${p.guess?'<dt>Zuordnung</dt><dd><b>vermutet</b> (nur Airline + Zeit)</dd>':''}
   <dt>Distanz</dt><dd>${nf(p.d)} km</dd>${k==='arr'&&etaTxt(p)?`<dt>Landung</dt><dd>${esc(etaTxt(p).replace(/^(laut Radar )(.*)$/,'$2 $1').replace('Landung','jetzt').trim())}</dd>`:''}
   <dt>Höhe</dt><dd>${p.ground?'am Boden':p.alt!=null?`${nf(p.alt*0.3048)} m`:'—'}${!p.ground&&Math.abs(p.vr||0)>300?(p.vr>0?' · steigt':' · sinkt'):''}${p.gs&&!p.ground?` · ${nf(p.gs*1.852)} km/h`:''}</dd>
   <dt>Flieger</dt><dd>${esc([p.cs,p.type,p.reg].filter(Boolean).join(' · ')||'—')}</dd>
@@ -1742,9 +1755,10 @@ function updateStatus(){
 }
 function render(){
  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.t===st.tab)));
- document.body.className='t-'+st.tab+(st.sel?' hassel':'');
+ document.body.className='t-'+st.tab+(st.sel||st.selF?' hassel':'');
  {const f=document.querySelector('footer.credits'),to=document.body.classList.contains('t-radar')&&matchMedia('(max-width:900px)').matches?$('#radar'):$('#content');if(f&&to&&f.parentNode!==to)to.appendChild(f)}   // Fußnote in jeder Ansicht erreichbar (Handy-Radar blendet #content aus)
- {const p=st.sel&&planes.find(x=>x.hex===st.sel);$('#toMap').textContent=p?`✈ ${pLabel(p)} auf der Karte zeigen`:''}
+ {const p=st.sel&&planes.find(x=>x.hex===st.sel),f=!p&&findFlight(st.selF),a=f&&f.kind==='dep'&&PAIR.get(f),ap=a&&a.p&&!a.p.ghost?a.p:null;
+  $('#toMap').dataset.inb=ap?fid(a):'';$('#toMap').textContent=p?`✈ ${pLabel(p)} auf der Karte zeigen`:ap?`✈ Flugzeug für ${f.flights[0]} zeigen (${a.flights[0]})`:f?`✈ ${f.flights[0]} im Radar`:''}
  for(const v of ['ci','arr','dep'])$('#v-'+v).classList.toggle('on',st.tab===v||(st.tab==='radar'&&v==='ci'));
  if(st.tab==='ci'||st.tab==='radar')renderCheckin();
  if(st.tab==='arr')renderBoard('arr');
@@ -1869,6 +1883,15 @@ function ensureOnMap(p){
 // Nur wenn die Karte zu klein ist und das Fenster den Flieger auf beiden Seiten verdecken würde,
 // wird sie direkt nach dem Antippen ein kleines Stück verschoben.
 let justSel=false;
+function noPlaneWhy(f){
+ const i=f.info||'';
+ if(f.kind==='dep'){
+  if(/gestartet|abgeflogen/i.test(i))return 'gestartet, aber kein Flieger sicher erkennbar (Empfang oder Rufzeichen)';
+  return 'noch nicht gestartet';
+ }
+ if(/gelandet/i.test(i))return 'schon gelandet';
+ return 'noch nicht gestartet, außer Reichweite oder kein Flieger eindeutig erkennbar';
+}
 function placeInfo(p){
  const box=$('#rinfo');box.classList.remove('top','sl','sr');
  if(!p||!VW)return;
@@ -1886,7 +1909,7 @@ function placeInfo(p){
 document.addEventListener('click',e=>{
  if(e.target.closest('#rclose')){st.sel=null;st.selF=null;render();return}
  if(e.target.closest('#settings,#scopeBox,button[data-past],[data-more],#togglePast,#colBtn,#colPanel'))return;
- if(e.target.closest('#toMap')){st.tab='radar';store.set('tab',st.tab);render();if(!VW_init){VW_init=true;setRange(st.range||100)}const p=planes.find(x=>x.hex===st.sel);if(p){renderScope();ensureOnMap(p)}render();return}
+ if(e.target.closest('#toMap')){const ib=$('#toMap').dataset.inb;if(ib){st.selF=ib;const a=findFlight(ib);st.sel=a&&a.p?a.p.hex:null}st.tab='radar';store.set('tab',st.tab);render();if(!VW_init){VW_init=true;setRange(st.range||100)}const p=st.sel&&planes.find(x=>x.hex===st.sel);renderScope();if(p)ensureOnMap(p);render();return}
  const fl=e.target.closest('[data-fid]');if(fl){selectFlight(fl.dataset.fid);return}
  const t=e.target.closest('[data-hex]');if(t)selectHex(t.dataset.hex);
 });
