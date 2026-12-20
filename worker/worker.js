@@ -149,7 +149,18 @@ export default {
   async fetch(request, env, ctx) {
     if (request.method === 'OPTIONS') return new Response(null, { headers: CORS });
     const url = new URL(request.url);
-    if (url.pathname === '/robots.txt') return new Response('User-agent: *\nAllow: /state\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain' } });
+    if (url.pathname === '/robots.txt') return new Response('User-agent: *\nAllow: /state\nAllow: /hex\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain' } });
+    // /hex?ids=abc123,def456: einzelne Flugzeuge nach Kennung, auch weit außerhalb des Umkreises (z. B. Abflug
+    // nach Edinburgh eine Stunde nach dem Start). Höchstens 12 Kennungen, je 10 s zwischengespeichert.
+    if (url.pathname === '/hex') {
+      const ids = [...new Set((url.searchParams.get('ids') || '').toLowerCase().split(',').filter(h => /^[0-9a-f]{6}$/.test(h)))].slice(0, 12);
+      const errors = [], out = [];
+      await Promise.all(ids.map(async h => {
+        try { const j = await getJSON(`https://api.adsb.lol/v2/hex/${h}`); for (const a of (j.ac || [])) { const s = slim(a); if (s) out.push(s); } }
+        catch (e) { errors.push('adsb.lol ' + h + ': ' + e.message); }
+      }));
+      return new Response(JSON.stringify({ generated: Math.floor(Date.now() / 1000), source: 'adsb.lol', aircraft: out, errors }), { headers: { ...CORS, 'Cache-Control': 'no-store' } });
+    }
     if (url.pathname !== '/state') {
       return new Response(JSON.stringify({ ok: true, hint: '/state liefert Positionen und Flughafentafel für INN' }), { headers: CORS });
     }

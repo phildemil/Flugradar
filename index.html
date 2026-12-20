@@ -398,7 +398,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='1.45 · 20.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='1.46 · 20.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -532,7 +532,7 @@ function prepare(){
  // Anflug ist laut Tafel schon gelandet
  const G=data.generated;
  for(const [hex,e] of Object.entries(STICKY)){
-  if(planes.some(x=>x.hex===hex)||G-e.seen>15*60||G<e.seen||!e.snap)continue;
+  if(planes.some(x=>x.hex===hex)||G-e.seen>15*60||G<e.seen||!e.snap||!e.snap.c||e.snap.lat==null)continue;
   const f=findFlight(e.f);if(!f||f.p)continue;
   if(e.k==='arr'&&/gelandet/i.test(f.info||''))continue;
   const g={...e.snap,ghost:true,lostAt:e.seen,lastSeen:e.seen,genAt:e.seen,fl:f};
@@ -977,6 +977,17 @@ async function loadLive(){
    }else if(forced){const le=ERRLOG[ERRLOG.length-1];throw new Error(le&&Date.now()-le.at<15000?le.t:P+' direkt: keine Antwort')}   // bei fester Wahl bewusst kein Ersatz
   }
   if(!j)throw werr||new Error('leer');
+  // Zugeordnete Flieger, die außerhalb des Umkreises (≈460 km) geflogen sind, einzeln nach Kennung nachholen –
+  // sonst verschwindet z. B. der Edinburgh-Abflug eine Stunde nach dem Start von der Karte.
+  try{
+   const have=new Set((j.aircraft||[]).map(a=>a.hex)),G0=Math.floor(Date.now()/1000);
+   const miss=Object.entries(STICKY).filter(([h,e])=>!have.has(h)&&G0-e.seen<20*60).map(([h])=>h).slice(0,12);
+   if(miss.length){
+    const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),10000);
+    const r=await fetch(WORKER_URL.replace(/\/state$/,'/hex')+'?ids='+miss.join(',')+'&t='+Date.now(),{cache:'no-store',signal:ctl.signal});clearTimeout(to);
+    if(r.ok){const x=await r.json();j.aircraft=[...(j.aircraft||[]),...(x.aircraft||[]).filter(a=>a.hex&&!have.has(a.hex))]}
+   }
+  }catch(e){logErr('Worker /hex: '+(e.name==='AbortError'?'keine Antwort':e.message))}
   if(!(j.aircraft||[]).length&&!(j.board&&(j.board.arrivals||[]).length))throw new Error('leer');
   if(SRC.os!=='aus'&&!(Array.isArray(j.os)&&j.os.length))directOS();
   const routes=new Map(baseAc.filter(a=>a.cs&&a.route).map(a=>[a.cs,a.route]));
