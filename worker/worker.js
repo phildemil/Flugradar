@@ -1,5 +1,5 @@
 // Flugradar INN – Cloudflare Worker
-// Holt bei Bedarf frische Flugzeugpositionen (adsb.lol, adsb.fi, airplanes.live, adsb.one – zusammengelegt) und die Innsbrucker Flughafentafel
+// Holt bei Bedarf frische Flugzeugpositionen (adsb.lol) und die Innsbrucker Flughafentafel
 // und gibt beides als JSON an die App. Zwischenspeicher: Positionen 15 s, Tafel 60 s – so werden die Quellen
 // höchstens alle paar Sekunden gefragt, egal wie viele Geräte die App offen haben.
 // Daten: adsb.lol unter ODbL 1.0, adsb.fi nur privat/nicht-kommerziell, Tafel © Flughafen Innsbruck.
@@ -39,13 +39,10 @@ async function getJSON(url) {
   return r.json();
 }
 
-// Alle Quellen gleichzeitig fragen und die Flugzeuge zusammenlegen: jede hat eigene Empfänger und sieht andere Flieger.
+// adsb.fi, airplanes.live und adsb.one sperren Cloudflare (HTTP 403) – daher nur adsb.lol. Alle Quellen gleichzeitig fragen und die Flugzeuge zusammenlegen: jede hat eigene Empfänger und sieht andere Flieger.
 // Nach HTTP 429/403 wird nur die betroffene Quelle eine Weile in Ruhe gelassen. Der letzte gute Stand (höchstens 3 min alt) bleibt als Notlösung.
 const SOURCES = [
   ['adsb.lol', `https://api.adsb.lol/v2/point/${APT.lat}/${APT.lon}/${RADIUS_NM}`],
-  ['adsb.fi', `https://opendata.adsb.fi/api/v2/lat/${APT.lat}/lon/${APT.lon}/dist/${RADIUS_NM}`],
-  ['airplanes.live', `https://api.airplanes.live/v2/point/${APT.lat}/${APT.lon}/${RADIUS_NM}`],
-  ['adsb.one', `https://api.adsb.one/v2/point/${APT.lat}/${APT.lon}/${RADIUS_NM}`],
 ];
 const PS = { good: null, goodAt: 0, wait: Object.fromEntries(SOURCES.map(x => [x[0], 0])) };
 async function positions(errors) {
@@ -186,7 +183,7 @@ export default {
     ]);
     const brd = brdW.b, errors = [...pos.errs, ...brdW.errs];
     const out = {
-      _lizenz: 'Positionen: adsb.lol (ODbL 1.0) bzw. adsb.fi (privat, nicht-kommerziell). Flugtafel: Flughafen Innsbruck.',
+      _lizenz: 'Positionen: adsb.lol (ODbL 1.0). Flugtafel: Flughafen Innsbruck.',
       generated: pos.at, source: pos.source, airport: APT, aircraft: pos.aircraft, board: brd, errors,
     };
     return new Response(JSON.stringify(out), { headers: { ...CORS, 'Cache-Control': 'no-store' } });
