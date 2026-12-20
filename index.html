@@ -174,7 +174,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
     .mmb:hover{color:var(--ink)}.mmb.on{background:var(--ink);border-color:var(--ink);color:var(--panel)}
     .ctab tr.mmrow td{padding:0 0 10px!important;background:transparent;border-top:0}.mm{position:sticky;left:8px;margin:0 8px;border-radius:12px;overflow:hidden;border:1px solid var(--line)}.mm svg{display:block}
     .ctab tr.over+tr.mmrow{display:none}
-    .mmnote{padding:8px 12px 10px;font:600 13px/1.35 Barlow,sans-serif;color:var(--ink);background:var(--panel);white-space:normal;border-top:1px solid var(--line)}
+    .mmnote{padding:8px 12px 10px;font:600 13px/1.35 Barlow,sans-serif;color:var(--ink);background:var(--panel);white-space:nowrap;overflow:hidden;border-top:1px solid var(--line)}
     .mm{--ctry:#c3c7cd;--land:#ffffff;--sea:#dcedf8;--river:#b3d4ea;--geo:#b4b8bf;--geotxt:#7d838c;--mapink:#1c1d20;--mapink2:#3d3a35;--panel:#ffffff;--ink:#121418;--mute:#5f656d;--line:#dcdcd6;--arr:#ff4a1c;--dep:#1d6fff;--oth:#8a9099}
     @media (prefers-color-scheme:dark){.mm{--ctry:#3d4757;--land:#1b212b;--sea:#12161d;--river:#2a3442;--geo:#3d4757;--geotxt:#8b94a3;--mapink:#f0f2f5;--mapink2:#c9ced6;--panel:#1b212b;--ink:#f0f2f5;--mute:#8b94a3;--line:#303846}}
     .mm text{font-family:Barlow,sans-serif}
@@ -409,7 +409,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='1.56 · 20.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='1.57 · 20.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -1420,12 +1420,13 @@ function drawMini(el,f){
  }else{
 
  }
- // Hinweistext als normaler, umbrechender Text unter der Karte (nichts abgeschnitten)
+ // Hinweistext unter der Karte, einzeilig mit Laufschrift (nichts abgeschnitten)
  const note=p?'':'Kein Flugzeug zugeordnet – '+noPlaneWhy(f)+'.';
  const old=el.querySelector('svg');
  if(old){old.setAttribute('viewBox',`0 0 ${W} ${H}`);old.innerHTML=h}
  else el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="Karte ${esc(f.flights[0])}">${h}</svg><div class="mmnote"></div>`;
- const nb=el.querySelector('.mmnote');if(nb){nb.textContent=note;nb.hidden=!note}
+ // Laufschrift wie in den Kacheln, falls der Text nicht in eine Zeile passt (nur bei Änderung neu setzen, sonst springt sie)
+ const nb=el.querySelector('.mmnote');if(nb&&nb.dataset.t!==note){nb.dataset.t=note;nb.innerHTML=tk(note);nb.hidden=!note}
  el.style.height='auto';
 }
 setInterval(()=>{if(!document.hidden&&OPENMM.size)drawMinis()},1000);
