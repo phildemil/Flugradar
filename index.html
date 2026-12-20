@@ -398,7 +398,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='1.38 · 19.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='1.39 · 20.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -851,6 +851,27 @@ async function directOS(){
  }catch(e){DOS.fail=true;logErr('OpenSky-Datei: '+(e.name==='TypeError'?'nicht erreichbar':e.message))}
  DOS.at=Date.now();DOS.busy=false;
 }
+// Route aus der freien Datenbank adsbdb.com, wenn die GitHub-Datei zu einem Rufzeichen keine Route hat (typisch bei
+// Buchstaben-Rufzeichen wie TRA39L). Nur Flugzeuge in der Nähe, nur Airlines von der Tafel, jedes Rufzeichen höchstens
+// alle 30 min. Wird die Route nicht angezeigt oder enthält sie INN nicht, ändert sich nichts.
+const ADB={m:new Map(),busy:false};
+async function adbLookup(list){
+ if(ADB.busy)return;ADB.busy=true;let got=false;
+ try{
+  const todo=list.filter(a=>{const e=ADB.m.get(a.cs);return !e||Date.now()-e.at>(e.r?6*3600e3:30*60e3)}).slice(0,6);
+  await Promise.all(todo.map(async a=>{
+   try{
+    const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),8000);
+    const r=await fetch('https://api.adsbdb.com/v0/callsign/'+encodeURIComponent(a.cs),{signal:ctl.signal});clearTimeout(to);
+    if(r.status===404){ADB.m.set(a.cs,{at:Date.now(),r:null});return}
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    const fr=(((await r.json()).response||{}).flightroute)||{},o=fr.origin&&fr.origin.icao_code,d=fr.destination&&fr.destination.icao_code;
+    ADB.m.set(a.cs,{at:Date.now(),r:o&&d?[o,d]:null});if(o&&d)got=true;
+   }catch(e){ADB.m.set(a.cs,{at:Date.now()-25*60e3,r:null});logErr('adsbdb: '+(e.name==='TypeError'||e.name==='AbortError'?'nicht erreichbar':e.message))}
+  }));
+ }finally{ADB.busy=false}
+ if(got){for(const a of LIVE.ac||[]){const e=ADB.m.get(a.cs);if(e&&e.r&&!a.route)a.route=e.r}applyLive();prepare();render()}
+}
 async function loadLive(){
  if(!data||document.hidden||Date.now()<LIVE.nextTry||SRC.pos==='github')return;
  try{
@@ -880,13 +901,14 @@ async function loadLive(){
   if(!(j.aircraft||[]).length&&!(j.board&&(j.board.arrivals||[]).length))throw new Error('leer');
   if(SRC.os!=='aus'&&!(Array.isArray(j.os)&&j.os.length))directOS();
   const routes=new Map(baseAc.filter(a=>a.cs&&a.route).map(a=>[a.cs,a.route]));
-  for(const a of j.aircraft||[])a.route=routes.get(a.cs)||null;   // Routen aus der letzten GitHub-Datei übernehmen
+  for(const a of j.aircraft||[]){const e=ADB.m.get(a.cs);a.route=routes.get(a.cs)||(e&&e.r)||null}   // Routen aus der letzten GitHub-Datei, sonst aus adsbdb
   LIVE.ac=(j.aircraft||[]).length?j.aircraft:(data.aircraft||[]);
   LIVE.board=j.board&&((j.board.arrivals||[]).length||(j.board.departures||[]).length)?j.board:null;
   if(Array.isArray(j.os)&&(j.os.length||!(j.errors||[]).some(e=>/OpenSky/.test(e))))LIVE.os=j.os;   // bei Fehler den letzten Stand behalten
   LIVE.at=Date.now();LIVE.gen=nn(j.generated)||Math.floor(Date.now()/1000);LIVE.src=(j.source||'?')+' (live)';LIVE.ok=true;
   data.errors=j.errors||[];for(const e of data.errors)logErr(e);
   applyLive();prepare();rememberAirlines();render();
+  adbLookup((j.aircraft||[]).filter(a=>a.cs&&!a.route&&!a.ground&&a.lat!=null&&dist(a.lat,a.lon,apt.lat,apt.lon)<150&&BOARD_PREF.has(a.cs.slice(0,3))));
  }catch(e){LIVE.ok=false;LIVE.err=e.name==='TypeError'||e.name==='AbortError'?'nicht erreichbar':(e.message||String(e));LIVE.nextTry=Date.now()+60000;logErr('Worker: '+LIVE.err);updateStatus()}
 }
 
