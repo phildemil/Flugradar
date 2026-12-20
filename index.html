@@ -271,7 +271,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
   </style>
   <footer class="credits">
     Quellen: Flugtafel <a href="https://www.innsbruck-airport.com/" target="_blank" rel="noopener">Flughafen Innsbruck</a> ·
-    Flugzeugpositionen <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a>, Daten unter <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL 1.0</a>, ersatzweise <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a> ·
+    Flugzeugpositionen <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a>, Daten unter <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL 1.0</a>, dazu <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a>, <a href="https://airplanes.live" target="_blank" rel="noopener">airplanes.live</a> und <a href="https://adsb.one" target="_blank" rel="noopener">adsb.one</a> ·
     Routen <a href="https://github.com/vradarserver/standing-data" target="_blank" rel="noopener">VRS standing data</a> (CC0) ·
     Herkunft und Ziel der Flüge <a href="https://opensky-network.org" target="_blank" rel="noopener">The OpenSky Network</a> (nicht-kommerzielle Nutzung) ·
     Flughäfen <a href="https://ourairports.com/data/" target="_blank" rel="noopener">OurAirports</a> (gemeinfrei) ·
@@ -398,7 +398,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='1.35 · 19.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='1.36 · 19.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -798,23 +798,41 @@ function slimAc(a){
   alt:alt==null?null:Math.round(alt),ground,gs:Math.round(nn(a.gs)||0),trk:trk==null?null:Math.round(trk),vr:Math.round(nn(a.baro_rate)??nn(a.geom_rate)??0),
   seen:Math.round(nn(a.seen_pos)??nn(a.seen)??0)};
 }
-const DIRECT={wait:0};
+const DIRECT={w:{}};   // je Quelle: bis wann pausiert (nach 403/429)
+// Alle öffentlichen Quellen im readsb/ADSBExchange-v2-Format; jede hat eigene Empfänger und sieht andere Flieger.
+const DSRC=[
+ ['adsb.lol',`https://api.adsb.lol/v2/point/${apt.lat}/${apt.lon}/250`],
+ ['adsb.fi',`https://opendata.adsb.fi/api/v2/lat/${apt.lat}/lon/${apt.lon}/dist/250`],
+ ['airplanes.live',`https://api.airplanes.live/v2/point/${apt.lat}/${apt.lon}/250`],
+ ['adsb.one',`https://api.adsb.one/v2/point/${apt.lat}/${apt.lon}/250`]];
+const DNAMES=DSRC.map(x=>x[0]);
+// Listen {aircraft,generated} zusammenlegen: je Flugzeug gilt der frischere Standort
+function mergeLists(ls){
+ const G=Math.max(...ls.map(l=>l.generated||0)),m=new Map();
+ for(const l of ls)for(const a of l.aircraft||[]){const k=a.hex||a.cs,t=(a.seen||0)+(G-(l.generated||G)),o=m.get(k);if(!o||t<o.t)m.set(k,{a,t})}
+ return{aircraft:[...m.values()].map(x=>x.a),generated:G};
+}
 async function directPositions(only){
- if(Date.now()<DIRECT.wait){if(only)logErr('Direkt '+only+': pausiert (Quelle hat gebremst, 60 s)');return null}
- for(const [n,u] of [['adsb.lol',`https://api.adsb.lol/v2/point/${apt.lat}/${apt.lon}/250`],['adsb.fi',`https://opendata.adsb.fi/api/v2/lat/${apt.lat}/lon/${apt.lon}/dist/250`]].filter(x=>!only||x[0]===only)){
+ const use=DSRC.filter(x=>!only||x[0]===only);
+ const res=await Promise.all(use.map(async([n,u])=>{
+  if(Date.now()<(DIRECT.w[n]||0)){if(only)logErr('Direkt '+n+': pausiert (Quelle hat gebremst, 60 s)');return null}
   try{
    const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),8000);
    const r=await fetch(u,{cache:'no-store',signal:ctl.signal});clearTimeout(to);
    if(!r.ok)throw new Error('HTTP '+r.status);
    const j=await r.json(),ac=(j.ac||j.aircraft||[]).map(slimAc).filter(Boolean);
-   if(ac.length)return{source:n+' direkt',aircraft:ac,generated:Math.floor((nn(j.now)||Date.now())/1000)};
+   if(ac.length)return{n,aircraft:ac,generated:Math.floor((nn(j.now)||Date.now())/1000)};
    logErr('Direkt '+n+': leere Antwort');
   }catch(e){
    logErr('Direkt '+n+': '+(e.name==='AbortError'?'Zeitüberschreitung (8 s)':e.name==='TypeError'?'blockiert/nicht erreichbar (CORS?)':e.message));
-   if(/403|429/.test(e.message))DIRECT.wait=Date.now()+60000;
+   if(/403|429/.test(e.message))DIRECT.w[n]=Date.now()+60000;
   }
- }
- return null;
+  return null;
+ }));
+ const ok=res.filter(Boolean);
+ if(!ok.length)return null;
+ const m=mergeLists(ok);
+ return{source:ok.map(x=>x.n).join(' + ')+' direkt',aircraft:m.aircraft,generated:m.generated,n:ok.length};
 }
 // OpenSky ist von Cloudflare und aus dem Browser nicht erreichbar. Ein Skript auf einem eigenen Rechner (Home Assistant)
 // holt die Liste alle 5 Minuten und legt sie in den GitHub-Zweig „data“ – von dort liest die App sie.
@@ -839,7 +857,7 @@ async function loadLive(){
  if(!data||document.hidden||Date.now()<LIVE.nextTry||SRC.pos==='github')return;
  try{
   let j=null,werr=null;
-  const P=SRC.pos,forced=P==='adsb.lol'||P==='adsb.fi';
+  const P=SRC.pos,forced=DNAMES.includes(P);
   // Auto: Worker UND das eigene Gerät fragen gleichzeitig und die Flugzeuge zusammenlegen – jede Quelle sieht
   // manchmal ein Flugzeug nicht (Empfänger, Zwischenspeicher, Sperre), die Vereinigung verpasst am wenigsten.
   const dp=P==='auto'||forced?directPositions(forced?P:null):null;
@@ -855,10 +873,8 @@ async function loadLive(){
     if(!j)j={errors:[]};
     if(forced||!(j.aircraft||[]).length){j.aircraft=d.aircraft;j.generated=d.generated;j.source=d.source}
     else{
-     const G=Math.max(nn(j.generated)||0,d.generated),age=(a,g)=>(a.seen||0)+(G-g),m=new Map();
-     for(const a of j.aircraft)m.set(a.hex||a.cs,{a,t:age(a,nn(j.generated)||G)});
-     for(const a of d.aircraft){const k=a.hex||a.cs,o=m.get(k),t=age(a,d.generated);if(!o||t<o.t)m.set(k,{a,t})}
-     j.aircraft=[...m.values()].map(x=>x.a);j.generated=G;j.source=(j.source||'Worker')+' + '+d.source;
+     const m=mergeLists([{aircraft:j.aircraft,generated:nn(j.generated)||d.generated},d]);
+     j.aircraft=m.aircraft;j.generated=m.generated;j.source='Worker + '+d.source;
     }
    }else if(forced){const le=ERRLOG[ERRLOG.length-1];throw new Error(le&&Date.now()-le.at<15000?le.t:P+' direkt: keine Antwort')}   // bei fester Wahl bewusst kein Ersatz
   }
@@ -1363,26 +1379,26 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-ss]');if(b
 document.addEventListener('click',e=>{const bx=document.getElementById('srcInfo');if(!bx||e.target.closest('[data-ss]'))return;const mi=e.target.closest('[data-mi]');if(mi){bx.classList.remove('on');if(mi.dataset.mi==='set')openSettings();else{st.tab='ci';store.set('tab','ci');st.ciView='table';store.set('ciView2','table');render();const p=$('#colPanel');p.hidden=false;renderColPanel();p.scrollIntoView({block:'nearest',behavior:'smooth'})}return}if(e.target.closest('#status,#gear')){bx.classList.toggle('on');srcInfo()}else if(!e.target.closest('#srcInfo'))bx.classList.remove('on')});
 function setSrc(k,v){
  SRC[k]=v;store.set('src'+k,v);
- if(k==='pos'){LIVE.ac=null;LIVE.at=0;LIVE.ok=null;LIVE.err='';LIVE.nextTry=0;DIRECT.wait=0}
+ if(k==='pos'){LIVE.ac=null;LIVE.at=0;LIVE.ok=null;LIVE.err='';LIVE.nextTry=0;DIRECT.w={}}
  if(k==='os'){DOS.at=0;DOS.fail=false}
  srcInfo();
  load().then(()=>{loadLive();if(k==='os')directOS()});
 }
-const srcName=()=>!data||!data.source?'–':/ \+ .*direkt/.test(data.source)?'beide':/direkt/.test(data.source)?'direkt':/live/.test(data.source)?'Worker':'GitHub';
+const srcName=()=>!data||!data.source?'–':/^Worker \+ /.test(data.source)?'beide':/direkt/.test(data.source)?'direkt':/live/.test(data.source)?'Worker':'GitHub';
 const segHtml=(k,o)=>`<span class="seg" role="group">${o.map(([v,t])=>`<button data-ss="${k}" data-v="${v}" aria-pressed="${SRC[k]===v}">${t}</button>`).join('')}</span>`;
 function srcInfo(){
  const bx=document.getElementById('srcInfo');if(!bx||!data)return;
  const age=m=>m==null?'':m<1?' · gerade eben':' · vor '+Math.round(m)+' min',pa=(Date.now()/1000-data.generated)/60;
  const tb=data.board&&data.board.fetched?(Date.now()/1000-data.board.fetched)/60:null;
  const live=LIVE.ok&&Date.now()-LIVE.at<60000;
- const pos={beide:'Worker und dein Gerät (adsb.lol/adsb.fi) zusammengelegt, '+(data.aircraft||[]).length+' Flugzeuge',Worker:'Cloudflare-Worker holt sie von adsb.lol',direkt:'dein Gerät holt sie selbst von '+String(data.source).replace(/ direkt.*$/,'')+(SRC.pos==='auto'?' (der Worker war gesperrt)':''),GitHub:'nur der Stand von GitHub (alle paar Minuten), kein Live'}[srcName()]||'keine';
- const curPos={beide:'Worker + '+String(data.source).replace(/^.* \+ /,'').replace(/ direkt.*$/,'')+' (zusammengelegt)',direkt:String(data.source).replace(/ direkt.*$/,'')+' (dein Gerät)',Worker:'Worker (adsb.lol)',GitHub:'GitHub-Stand, kein Live'}[srcName()]||'keine';
+ const pos={beide:'Worker und dein Gerät ('+String(data.source).replace(/^Worker \+ /,'').replace(/ direkt$/,'')+') zusammengelegt, '+(data.aircraft||[]).length+' Flugzeuge',Worker:'Cloudflare-Worker holt sie von adsb.lol',direkt:'dein Gerät holt sie selbst von '+String(data.source).replace(/ direkt$/,'')+(SRC.pos==='auto'?' (der Worker war gesperrt)':''),GitHub:'nur der Stand von GitHub (alle paar Minuten), kein Live'}[srcName()]||'keine';
+ const curPos={beide:String(data.source).replace(/ direkt$/,'')+' (zusammengelegt)',direkt:String(data.source).replace(/ direkt.*$/,'')+' (dein Gerät)',Worker:'Worker (adsb.lol)',GitHub:'GitHub-Stand, kein Live'}[srcName()]||'keine';
  const posErr=LIVE.ok===false?'KEINE LIVE-DATEN – '+(LIVE.err||'Fehler'):null;
  const curOs=SRC.os==='aus'?'aus':data.os&&data.os.length?data.os.length+(data.os.length===1?' Flug':' Flüge')+' aus der GitHub-Datei'+(DOS.age!=null?(DOS.age<90?', '+Math.round(DOS.age)+' min alt':', '+Math.round(DOS.age/60)+' h alt'):''):'keine Liste';
  const narrow=matchMedia('(max-width:900px)').matches,cb=document.getElementById('colBtn'),cr=document.querySelector('footer.credits');
  bx.innerHTML=(narrow?`<section class="ms"><button class="mi" data-mi="set"><span>Check-in-Zeiten<small>Öffnet/Schließt pro Airline, Airlines ausblenden</small></span><i>›</i></button><button class="mi" data-mi="col"><span>Spalten<small>Tabelle im Check-in</small></span><i>›</i></button>`:'')+`
 <section class="ms"><h3>Datenquellen wählen</h3>
-<p class="sw">Positionen von</p>${segHtml('pos',[['auto','Auto'],['worker','Worker'],['adsb.lol','adsb.lol'],['adsb.fi','adsb.fi'],['github','GitHub']])}
+<p class="sw">Positionen von</p>${segHtml('pos',[['auto','Auto'],['worker','Worker'],['adsb.lol','adsb.lol'],['adsb.fi','adsb.fi'],['airplanes.live','airplanes.live'],['adsb.one','adsb.one'],['github','GitHub']])}
 <p class="cur">Aktuell: <b>${esc(posErr||curPos)}</b>${posErr?'<br>Angezeigt wird der Stand von GitHub'+esc(age(pa)):esc(age(pa))}</p>
 <p class="sw">OpenSky (Herkunft/Ziel)</p>${segHtml('os',[['auto','Auto'],['aus','Aus']])}
 <p class="cur">Aktuell: <b>${esc(curOs)}</b></p></section>
