@@ -12,7 +12,7 @@
     "BA": { "name": "British Airways", "open": 150, "close": 45, "src": "BA-Website: Kurzstrecke Schluss 45 min; Öffnung laut Flughafen-Regel" },
     "EW": { "name": "Eurowings", "open": 120, "close": 40, "src": "Eurowings: Schalter in der Regel 2 h bis 40 min" },
     "TB": { "name": "TUI fly Belgium", "open": 150, "close": 45, "src": "Keine offizielle Angabe gefunden, Drittquelle: Schluss meist 45 min – bitte prüfen" },
-    "OS": { "name": "Austrian Airlines", "open": 150, "close": 40, "src": "Flughafen-Regel; laut Flughafen bei Austrian leicht abweichend – bitte prüfen" }
+    "OS": { "name": "Austrian Airlines", "open": 120, "close": 30, "src": "Arbeitsplan Check-in 19.12.2026: Austrian 120 min bis 30 min" }
   },
   "flights": {}
 }
