@@ -398,7 +398,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='1.39 · 20.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='1.40 · 20.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -644,6 +644,26 @@ function matchBoard(){
     const e=p.ground?0:k==='arr'?etaMin(p):-(p.d/(Math.max(p.gs,60)*1.852)*60);
     return e!=null&&Math.abs(t0+e*60000-tt)<45*60000})());
    if(cand.length===1){f.p=cand[0];cand[0].fl=f}
+  }
+  // Dritter Versuch, nur Anflüge (z. B. Transavia mit Buchstaben-Rufzeichen TRA39L, ohne brauchbare Route):
+  // Airline und Flugzeugtyp passen zur Tafel, der Flieger sinkt Richtung INN, die Ankunftszeit passt (±20 min) –
+  // und es gibt GENAU EINEN solchen Flieger für den Flug und GENAU EINEN solchen Flug für den Flieger. Sonst nichts.
+  if(k==='arr'){
+   const opts=new Map();
+   for(const x of rest){
+    const f=x.f;if(f.p||done(x))continue;
+    const ty=String(f.type||'').toUpperCase(),tt=fTime(f);
+    if(!ty)continue;
+    const ls=planes.filter(p=>!p.fl&&!p.ground&&p.cs&&x.pref.has(p.cs.slice(0,3))&&String(p.type||'').toUpperCase()===ty
+     &&p.c.k==='arr'&&p.toward&&p.vr<-150&&p.d<60&&sane(p,f)&&(()=>{const e=etaMin(p);return e!=null&&Math.abs(tNow+e*60000-tt)<20*60000})());
+    if(ls.length)opts.set(f,ls);
+   }
+   for(const [f,ls] of opts){
+    if(ls.length!==1)continue;
+    const p=ls[0];
+    if([...opts].some(([g,l])=>g!==f&&l.includes(p)))continue;
+    f.p=p;p.fl=f;
+   }
   }
   // Keine Vermutungen mehr: Flüge ohne eindeutigen Treffer (Rufzeichen, OpenSky, Route) bleiben ohne Flugzeug.
  }
