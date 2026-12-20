@@ -398,7 +398,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='1.44 · 20.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='1.45 · 20.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -1496,6 +1496,8 @@ function srcInfo(){
  const curOs=SRC.os==='aus'?'aus':data.os&&data.os.length?data.os.length+(data.os.length===1?' Flug':' Flüge')+' aus der GitHub-Datei'+(DOS.age!=null?(DOS.age<90?', '+Math.round(DOS.age)+' min alt':', '+Math.round(DOS.age/60)+' h alt'):''):'keine Liste';
  const narrow=matchMedia('(max-width:900px)').matches,cb=document.getElementById('colBtn'),cr=document.querySelector('footer.credits');
  bx.innerHTML=(narrow?`<section class="ms"><button class="mi" data-mi="set"><span>Check-in-Zeiten<small>Öffnet/Schließt pro Airline, Airlines ausblenden</small></span><i>›</i></button><button class="mi" data-mi="col"><span>Spalten<small>Tabelle im Check-in</small></span><i>›</i></button>`:'')+`
+<section class="ms"><h3>Benachrichtigung</h3>
+<label class="mi"><span>Check-in schließt bald<small>${esc(ntNote())}</small></span><input type="checkbox" id="ntOn"${NT.on?' checked':''} style="width:22px;height:22px;flex:none;accent-color:var(--ink)"></label></section>
 <section class="ms"><h3>Datenquellen wählen</h3>
 <p class="sw">Positionen von</p>${segHtml('pos',[['auto','Auto'],['worker','Worker'],['adsb.lol','adsb.lol'],['adsb.fi','adsb.fi'],['github','GitHub']])}
 <p class="cur">Aktuell: <b>${esc(posErr||curPos)}</b>${posErr?'<br>Angezeigt wird der Stand von GitHub'+esc(age(pa)):esc(age(pa))}</p>
@@ -1505,6 +1507,55 @@ function srcInfo(){
 <div><span>Flugtafel</span><em>${data.board?'Worker holt sie vom Flughafen Innsbruck'+esc(age(tb)):'fehlt'}</em></div>
 <div><span>Zustand</span><em>${live?'live':'nicht live'+(LIVE.ok===false?' ('+esc(LIVE.err||'')+')':'')}</em></div></section>`+(narrow&&cr?`<section class="ms"><details><summary>Quellen, Version, Hinweise</summary><span class="cr">${cr.innerHTML.replace(/ id="ver"/,"")}</span></details></section>`:'');
 }
+// ---------- Benachrichtigung: 10 min vor Annahmeschluss ----------
+// Nur im Browser: kommt verlässlich, solange Bandplan offen ist (auch im Hintergrund). Schließt Android den Tab
+// oder legt das Handy schlafen, kann eine Meldung verspätet kommen oder ausfallen.
+const NT={on:store.get('notify',false),done:store.get('notified',{}),err:''};
+const NT_MIN=10;
+const ntPerm=()=>'Notification' in window?Notification.permission:'unsupported';
+function ntNote(){
+ if(NT.err)return NT.err;
+ if(!NT.on)return NT_MIN+' min vor „Letzte Annahme“ · aus';
+ const p=ntPerm();
+ return p==='granted'?NT_MIN+' min vor „Letzte Annahme“ · an (nur solange Bandplan offen ist)':p==='denied'?'Vom Browser blockiert – in den Website-Einstellungen erlauben':'Erlaubnis fehlt';
+}
+async function ntReg(){
+ if(!('serviceWorker' in navigator))return null;
+ try{return await navigator.serviceWorker.register('sw.js')}catch(e){return null}
+}
+async function ntShow(title,body,tag){
+ const o={body,tag,renotify:true,vibrate:[300,120,300],requireInteraction:true,lang:'de'};
+ try{const r=await ntReg();if(r){await navigator.serviceWorker.ready;await r.showNotification(title,o);return true}}catch(e){}
+ try{new Notification(title,o);return true}catch(e){NT.err='Meldung konnte nicht angezeigt werden';return false}
+}
+async function ntToggle(on){
+ NT.err='';
+ if(on){
+  if(ntPerm()==='unsupported'){NT.err='Dieser Browser kann keine Benachrichtigungen';on=false}
+  else{
+   const p=ntPerm()==='granted'?'granted':await Notification.requestPermission();
+   if(p!=='granted'){NT.err='Nicht erlaubt – in den Website-Einstellungen des Browsers erlauben';on=false}
+   else ntReg();
+  }
+ }
+ NT.on=on;store.set('notify',on);srcInfo();if(on)ntCheck();
+}
+function ntCheck(){
+ if(!NT.on||ntPerm()!=='granted'||!data||!data.board)return;
+ const now=Date.now();let ch=false;
+ for(const [k,t] of Object.entries(NT.done))if(now-t>24*3600e3){delete NT.done[k];ch=true}
+ for(const f of deps()){
+  const c=ciOf(f),left=c.close-now,id=(f.flights[0]||'')+'@'+f.time+'@'+((data.board.day)||'');
+  if(left<=0||left>NT_MIN*60000||NT.done[id])continue;
+  NT.done[id]=now;ch=true;
+  const min=Math.max(1,Math.round(left/60000));
+  ntShow(`Annahme schließt: ${f.flights[0]} ${f.place}`,`Letzte Annahme ${hmMs(c.close)} – noch ${min} min · ${f.airline||''}`.trim(),id);
+ }
+ if(ch)store.set('notified',NT.done);
+}
+document.addEventListener('change',e=>{if(e.target&&e.target.id==='ntOn')ntToggle(e.target.checked)});
+setInterval(ntCheck,30000);
+if(NT.on&&ntPerm()==='granted')ntReg();
 function updateStatus(){
  const s=$('#status'),t=s.querySelector('.long'),sh=s.querySelector('.short');
  if(!data){s.className=loadErr?'err':'';t.textContent=loadErr?'Daten nicht erreichbar':'Lade Daten …';sh.textContent=loadErr?'Fehler':'…';return}
@@ -1525,7 +1576,7 @@ function render(){
  if(st.tab==='ci'||st.tab==='radar')renderCheckin();
  if(st.tab==='arr')renderBoard('arr');
  if(st.tab==='dep')renderBoard('dep');
- renderScope();renderRadarSide();updateStatus();
+ renderScope();renderRadarSide();updateStatus();ntCheck();
 }
 
 // ---------- Einstellungen ----------
