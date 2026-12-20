@@ -398,7 +398,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='1.42 · 20.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='1.43 · 20.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -469,6 +469,10 @@ function classify(p){
  }
  return{k:null};
 }
+// Gemerkte Zuordnungen Flugzeug→Flug (bleiben auch nach Neuladen): einmal eindeutig zugeordnet, bleibt der Flieger
+// seinem Flug treu – auch wenn er kurz aus den Daten fällt oder die strengen Regeln ihn später nicht mehr bestätigen.
+// {hex:{f:fid, k:'arr'|'dep', first:Sek., seen:Sek., snap:{letzter Stand}}}
+let STICKY=store.get('sticky',{});
 let lastSel=null,BOARD_PREF=new Set(); // letzter bekannter Stand des ausgewählten Fliegers
 // Flugspur: die letzten 25 min jedes Fliegers (solange die App offen ist). Zeigt Warteschleifen und Anflugbögen.
 const TRAIL=new Map();let trailGen=0;
@@ -482,6 +486,22 @@ function addTrail(){
   if(!last||dist(last[0],last[1],a.lat,a.lon)>.4)tr.push([a.lat,a.lon,t]);
  }
  for(const [h,tr] of TRAIL){while(tr.length&&t-tr[0][2]>25*60000)tr.shift();if(!tr.length)TRAIL.delete(h)}
+}
+function rememberMatches(){
+ const G=data.generated;let ch=false;
+ for(const p of planes){
+  if(p.ghost||!p.fl)continue;
+  const id=fid(p.fl),o=STICKY[p.hex];
+  // dieselbe Flug-Kennung hatte vorher ein anderer Flieger: der neue (Rufzeichen-Treffer) gewinnt
+  for(const [h,e] of Object.entries(STICKY))if(h!==p.hex&&e.f===id){delete STICKY[h];ch=true}
+  const {fl,maybe,hint,...snap}=p;
+  STICKY[p.hex]={f:id,k:p.fl.kind,first:o&&o.f===id?o.first:G,seen:G,snap};ch=true;
+ }
+ // Aufräumen: 20 min nicht gesehen, Abflug älter als 2 h, Anflug älter als 4 h, oder Flug nicht mehr auf der Tafel
+ for(const [h,e] of Object.entries(STICKY)){
+  if(G-e.seen>20*60||G-e.first>(e.k==='dep'?2:4)*3600||(data.board&&!findFlight(e.f))){delete STICKY[h];ch=true}
+ }
+ if(ch)store.set('sticky',STICKY);
 }
 function prepare(){
  addTrail();
@@ -505,8 +525,19 @@ function prepare(){
   return p;
  });
  matchBoard();
+ rememberMatches();
  // Ausgewählter Flieger ist in den neuen Daten nicht mehr dabei (gelandet, Empfang im Tal abgerissen …):
  // mit letzter Position stehen lassen statt kommentarlos verschwinden – höchstens 15 Minuten
+ // Zugeordnete Flieger, die gerade fehlen: bis 15 min mit letzter Position stehen lassen (blass) – außer der
+ // Anflug ist laut Tafel schon gelandet
+ const G=data.generated;
+ for(const [hex,e] of Object.entries(STICKY)){
+  if(planes.some(x=>x.hex===hex)||G-e.seen>15*60||G<e.seen||!e.snap)continue;
+  const f=findFlight(e.f);if(!f||f.p)continue;
+  if(e.k==='arr'&&/gelandet/i.test(f.info||''))continue;
+  const g={...e.snap,ghost:true,lostAt:e.seen,lastSeen:e.seen,genAt:e.seen,fl:f};
+  f.p=g;planes.push(g);
+ }
  if(st.sel&&!planes.some(x=>x.hex===st.sel)&&lastSel&&lastSel.hex===st.sel){
   const lost=lastSel.lostAt||data.generated;
   if(data.generated-lost<=15*60)planes.push({...lastSel,ghost:true,lostAt:lost,lastSeen:lastSel.lastSeen||lastSel.genAt});
@@ -594,6 +625,18 @@ function matchBoard(){
     }
    }
    if(!f.p&&pref.size)rest.push({f,pref});
+  }
+  // Gemerkte Zuordnung: Flieger, der schon einmal eindeutig zu diesem Flug gehörte, bekommt ihn wieder.
+  // Nur ein Rufzeichen-Treffer (oben) hat Vorrang.
+  for(const f of b[kind]){
+   if(f.p)continue;
+   const id=fid(f);
+   for(const [hex,e] of Object.entries(STICKY)){
+    if(e.f!==id)continue;
+    const p=planes.find(x=>x.hex===hex);
+    if(p&&!p.fl){f.p=p;p.fl=f}
+    break;
+   }
   }
   // OpenSky: meldet pro Flugzeug (Kennung) Herkunft bzw. Ziel und die Zeit. Passt Ort + Airline + Zeit zu genau einem
   // Flug der Tafel, ist die Zuordnung eindeutig – auch bei Buchstaben-Rufzeichen (EZY68CN …).
@@ -699,7 +742,7 @@ const tOf=t=>{
 function shownInfo(f){
  const t=f.info||'';
  const m=/^(gelandet|gestartet)\s*(\d{1,2}:\d{2})?/i.exec(t);
- const stillAir=m&&/gelandet/i.test(m[1])&&f.p&&!f.p.ground&&f.p.d>5;
+ const stillAir=m&&/gelandet/i.test(m[1])&&f.p&&!f.p.ground&&!f.p.ghost&&f.p.d>5;
  return{t,c:stillAir?'':chipClass(f),note:stillAir?'laut Radar noch in der Luft':''};
 }
 // Schätzung bis zur Landung ab Datenstand: Strecke mit aktueller Geschwindigkeit plus Zuschlag für Sinkflug
@@ -1132,9 +1175,9 @@ function renderCheckin(){
 // ---------- Ankünfte / Abflüge (Tafel + Live) ----------
 const thead=cols=>`<thead><tr>${cols.map((c,i)=>`<th class="${c[1]||''}${i===0?' stick':''}">${c[0]}</th>`).join('')}</tr></thead>`;
 function flightRow(f,o={st:true,lv:true}){
- const p=f.p,live=!!p,k=f.kind,i=shownInfo(f);
+ const p=f.p,gh=!!(p&&p.ghost),live=!!p&&!gh,k=f.kind,i=shownInfo(f);
  const alt=live&&!p.ground&&p.alt!=null?`${nf(p.alt)} ft`:'';
- const liveTx=live?`<span class="livedot"></span>${esc([alt,nf(p.d)+' km',p.guess?'vermutet':''].filter(Boolean).join(' · '))}`:'';
+ const liveTx=live?`<span class="livedot"></span>${esc([alt,nf(p.d)+' km',p.guess?'vermutet':''].filter(Boolean).join(' · '))}`:gh?`<span style="color:var(--mute)">Signal weg seit ${hm(p.lastSeen)}</span>`:'';
  return `<tr class="${k}${live?' live':''}${f.past?' past':''}${st.selF===fid(f)?' pick':''}" data-fid="${esc(fid(f))}" tabindex="0">
   <td class="n stick">${esc(f.time)}</td>
   <td class="n">${esc(f.flights[0]||'')}${f.flights.length>1?`<small class="cs2"><span>${esc(f.flights.slice(1).join(' · '))}</span></small>`:''}</td>
@@ -1162,7 +1205,7 @@ function renderBoard(kind){
  const all=(data.board&&data.board[kind==='arr'?'arrivals':'departures'])||[],now=Date.now();
  // vergangen = laut Flughafen erledigt, länger als 15 min her, und nicht mehr in der Luft
  const t=f=>{const m=/(\d{1,2}:\d{2})/.exec(f.info||'');return tOf(m?m[1]:f.time)};
- const isPast=f=>f.past&&now-t(f)>GRACE&&!(f.p&&!f.p.ground);
+ const isPast=f=>f.past&&now-t(f)>GRACE&&!(f.p&&!f.p.ground&&!f.p.ghost);
  const past=all.filter(isPast),fl=all.filter(f=>!isPast(f));
  const extra=planes.filter(p=>p.c.k===kind&&!p.fl).sort((a,b)=>kind==='arr'?(arrEta(a)??etaNow(a)??999)-(arrEta(b)??etaNow(b)??999):a.d-b.d);
  const o={st:[...all].some(f=>shownInfo(f).t||f.p),lv:[...all].some(f=>f.p)},nc=5+(o.st?1:0)+(o.lv?1:0);
