@@ -174,6 +174,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
     .mmb:hover{color:var(--ink)}.mmb.on{background:var(--ink);border-color:var(--ink);color:var(--panel)}
     .ctab tr.mmrow td{padding:0 0 10px!important;background:transparent;border-top:0}.mm{position:sticky;left:8px;margin:0 8px;border-radius:12px;overflow:hidden;border:1px solid var(--line)}.mm svg{display:block}
     .ctab tr.over+tr.mmrow{display:none}
+    .mmlive{animation:mmpulse 1.6s ease-in-out infinite}@keyframes mmpulse{50%{opacity:.35}}@media (prefers-reduced-motion:reduce){.mmlive{animation:none}}
     .mmnote{padding:8px 12px 10px;font:600 13px/1.35 Barlow,sans-serif;color:var(--ink);background:var(--panel);white-space:nowrap;overflow:hidden;border-top:1px solid var(--line)}
     .mm{--ctry:#c3c7cd;--land:#ffffff;--sea:#dcedf8;--river:#b3d4ea;--geo:#b4b8bf;--geotxt:#7d838c;--mapink:#1c1d20;--mapink2:#3d3a35;--panel:#ffffff;--ink:#121418;--mute:#5f656d;--line:#dcdcd6;--arr:#ff4a1c;--dep:#1d6fff;--oth:#8a9099}
     @media (prefers-color-scheme:dark){.mm{--ctry:#3d4757;--land:#1b212b;--sea:#12161d;--river:#2a3442;--geo:#3d4757;--geotxt:#8b94a3;--mapink:#f0f2f5;--mapink2:#c9ced6;--panel:#1b212b;--ink:#f0f2f5;--mute:#8b94a3;--line:#303846}}
@@ -409,7 +410,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='1.57 · 20.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='1.58 · 20.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -1414,11 +1415,27 @@ function drawMini(el,f){
   h+=`<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${p.trk||0}) scale(2.3)"${p.ghost?' opacity=".5"':''}><path d="${PLANE}" fill="${col}" stroke="var(--panel)" stroke-width=".7"/></g>`;
   const t1=(via?via.flights[0]+' (für '+f.flights[0]+')':f.flights[0])+(sure(p)?' ✓':'');
   const t2=p.ghost?`Signal weg seit ${hm(p.lastSeen)}`:[p.ground?'am Boden':p.alt!=null?nf(p.alt*0.3048)+' m':'',nf(p.d)+' km'].filter(Boolean).join(' · ');
-  const r=x<W-150,tx=x+(r?20:-20),ty=Math.max(18,Math.min(H-24,y-4));
-  const lab=(t,yy,fs,fw,c)=>`<text x="${tx.toFixed(1)}" y="${yy.toFixed(1)}" text-anchor="${r?'start':'end'}" font-size="${fs}" font-weight="${fw}" fill="${c}" stroke="var(--panel)" stroke-width="3.5" paint-order="stroke" class="mapt">${esc(t)}</text>`;
+  // Beschriftung rechts, links, darüber oder darunter – dort, wo sie INN, das Signal-Schild und den Rand nicht berührt
+  const lw=Math.max(t1.length*8.4,t2.length*6.9),ix=X(0),iy=Y(0);
+  const cand=[['start',x+20,y-4],['end',x-20,y-4],['middle',x,y-30],['middle',x,y+30]];
+  const box=([a,tx,ty])=>{const l=a==='start'?tx:a==='end'?tx-lw:tx-lw/2;return [l,ty-14,l+lw,ty+20]};
+  const bad=b=>b[0]<4||b[2]>W-4||b[1]<36||b[3]>H-4||!(b[2]<ix-16||b[0]>ix+16||b[3]<iy-16||b[1]>iy+16);
+  const [anc,tx,ty]=cand.find(c=>!bad(box(c)))||cand[x<W-150?0:1];
+  const lab=(t,yy,fs,fw,c)=>`<text x="${tx.toFixed(1)}" y="${yy.toFixed(1)}" text-anchor="${anc}" font-size="${fs}" font-weight="${fw}" fill="${c}" stroke="var(--panel)" stroke-width="3.5" paint-order="stroke" class="mapt">${esc(t)}</text>`;
   h+=lab(t1,ty,14,800,'var(--mapink)')+lab(t2,ty+16,12,600,'var(--mapink2)');
  }else{
 
+ }
+ // Signal-Anzeige rechts oben: grün = live, gelb = Daten etwas älter, rot = Signal weg bzw. kein Flieger
+ {
+  let age=null;
+  if(p)age=p.ghost?Date.now()/1000-(p.lastSeen||0):Math.max(0,Date.now()/1000-(data.generated||0))+(p.seen||0);
+  const sig=!p?['var(--mute)','kein Signal']:p.ghost||age>120?['#e5484d',`Signal weg · ${Math.max(1,Math.round(age/60))} min`]
+   :age>45?['#e0a526',`vor ${Math.round(age)} s`]:['#30a46c','live'];
+  const tw=sig[1].length*6.6+30,x0=W-tw-8;
+  h+=`<g><rect x="${x0.toFixed(1)}" y="8" width="${tw.toFixed(1)}" height="22" rx="11" fill="var(--panel)" opacity=".92"/>
+   <circle cx="${(x0+12).toFixed(1)}" cy="19" r="4.5" fill="${sig[0]}"${sig[1]==='live'?' class="mmlive"':''}/>
+   <text x="${(x0+21).toFixed(1)}" y="23" font-size="12" font-weight="700" fill="var(--mapink)" class="mapt">${esc(sig[1])}</text></g>`;
  }
  // Hinweistext unter der Karte, einzeilig mit Laufschrift (nichts abgeschnitten)
  const note=p?'':'Kein Flugzeug zugeordnet – '+noPlaneWhy(f)+'.';
