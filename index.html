@@ -400,7 +400,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='1.52 · 20.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='1.53 · 20.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -491,6 +491,33 @@ function addTrail(){
 }
 // Umlauf: welche Ankunft bringt das Flugzeug für welchen Abflug? Zuerst die übliche Nummernfolge (U2 8701 → U2 8702),
 // sonst der nächste freie Abflug derselben Airline 25 min bis 3 h nach der Ankunft (z. B. HV 6605 → HV 6926).
+// Gelandete Flugzeuge: Ankunft → Kennung (hex) des Flugzeugs, das tatsächlich in INN gelandet ist. Daraus weiß der
+// zugehörige Abflug sicher, welches Flugzeug er ist. Bleibt nach Neuladen erhalten, wird nach 14 h vergessen.
+let LANDED=store.get('landed',{});
+const akey=a=>'arr:'+a.flights[0]+'@'+a.time;
+function learnLandings(){
+ const b=data&&data.board;if(!b)return;
+ const now=Date.now();let ch=false;
+ for(const [k,v] of Object.entries(LANDED))if(now-v.at>14*3600e3){delete LANDED[k];ch=true}
+ const hexes=new Set(Object.values(LANDED).map(v=>v.hex));
+ for(const p of planes){
+  if(p.ghost||p.far)continue;
+  // knapp vor bzw. auf der Piste in INN (Platzhöhe ~1900 ft)
+  const low=p.ground?p.d<4:(p.d<12&&p.alt!=null&&p.alt<7000&&p.vr<=100);
+  if(!low||(p.fl&&p.fl.kind==='dep'))continue;
+  let a=p.fl&&p.fl.kind==='arr'?p.fl:null;
+  if(!a&&p.cs&&!hexes.has(p.hex)){
+   // nicht zugeordnet: die eine Ankunft dieser Airline um diese Zeit (±25 min), die noch kein Flugzeug hat
+   const c=(b.arrivals||[]).filter(f=>!LANDED[akey(f)]&&Math.abs(fTime(f)-now)<25*60000
+    &&(f.flights||[]).some(fn=>(IATA2ICAO[String(fn).split(' ')[0]]||[]).includes(p.cs.slice(0,3))));
+   if(c.length===1){a=c[0];if(a.p&&a.p!==p&&!a.p.ghost)a.p.fl=null;a.p=p;p.fl=a}
+  }
+  if(!a)continue;
+  const k=akey(a);
+  if(!LANDED[k]||LANDED[k].hex!==p.hex){LANDED[k]={hex:p.hex,reg:p.reg||'',at:now};hexes.add(p.hex);ch=true}
+ }
+ if(ch)store.set('landed',LANDED);
+}
 let PAIR=new Map();
 function pairRotations(){
  PAIR=new Map();const b=data&&data.board;if(!b)return;
@@ -537,10 +564,11 @@ function prepare(){
   p.c=classify(p);
   return p;
  });
+ pairRotations();
  matchBoard();
+ learnLandings();
  planes=planes.filter(p=>!p.far||p.fl);   // Flieger rund um fremde Startflughäfen nur, wenn sie zu einem INN-Anflug gehören
  rememberMatches();
- pairRotations();
  // Ausgewählter Flieger ist in den neuen Daten nicht mehr dabei (gelandet, Empfang im Tal abgerissen …):
  // mit letzter Position stehen lassen statt kommentarlos verschwinden – höchstens 15 Minuten
  // Zugeordnete Flieger, die gerade fehlen: bis 15 min mit letzter Position stehen lassen (blass) – außer der
@@ -634,6 +662,8 @@ function matchBoard(){
    {const ll=placeLL(f.place);
     if(ll&&p.d>(k==='dep'?50:150)&&dist(ll[0],ll[1],p.lat,p.lon)>120
      &&adiff(bearing(apt.lat,apt.lon,p.lat,p.lon),bearing(apt.lat,apt.lon,ll[0],ll[1]))>45)return false}
+   // Ankunft ist schon gelandet (Flugzeug bekannt): ein Flieger weiter weg in der Luft ist schon der nächste Abflug
+   if(k==='arr'&&LANDED[akey(f)]&&p.d>15)return false;
    // Anflug weit draußen: geschätzte Ankunft darf höchstens 60 min neben der Tafelzeit liegen
    if(k==='arr'&&p.d>150&&Math.abs(tNow+etaReal(p)*60000-fTime(f))>60*60000)return false;
    const m=/(gestartet|abgeflogen|gelandet)\s*(\d{1,2}:\d{2})/i.exec(f.info||'');if(!m)return true;
@@ -658,6 +688,15 @@ function matchBoard(){
    }
    if(!f.p&&pref.size)rest.push({f,pref});
   }
+  // Umlauf: Für einen Abflug ist bekannt, welches Flugzeug mit der zugehörigen Ankunft gelandet ist – dann zählt nur
+  // genau dieses Flugzeug (egal mit welchem Rufzeichen es wieder startet). Ist es gerade nicht zu sehen: lieber keins.
+  if(k==='dep')for(const f of b[kind]){
+   const a=PAIR.get(f),L=a&&LANDED[akey(a)];
+   f.knownHex=L?L.hex:null;
+   if(f.p||!L)continue;
+   const p=planes.find(x=>x.hex===L.hex);
+   if(p&&!p.fl&&sane(p,f)){f.p=p;p.fl=f}
+  }
   // Gemerkte Zuordnung: Flieger, der schon einmal eindeutig zu diesem Flug gehörte, bekommt ihn wieder.
   // Nur ein Rufzeichen-Treffer (oben) hat Vorrang.
   for(const f of b[kind]){
@@ -666,6 +705,7 @@ function matchBoard(){
    for(const [hex,e] of Object.entries(STICKY)){
     if(e.f!==id)continue;
     const p=planes.find(x=>x.hex===hex);
+    if(f.knownHex&&hex!==f.knownHex){delete STICKY[hex];break}
     if(p&&!p.fl){if(sane(p,f)){f.p=p;p.fl=f}else delete STICKY[hex]}   // passt zeitlich nicht mehr (z. B. Abflug noch am Gate): vergessen
     break;
    }
@@ -781,6 +821,13 @@ function matchBoard(){
     if([...opts].some(([g,l])=>g!==f&&l.includes(p)))continue;
     f.p=p;p.fl=f;
    }
+  }
+  // Abflug mit bekanntem Umlauf-Flugzeug: andere Flieger nur, wenn das Rufzeichen die Flugnummer trägt
+  if(k==='dep')for(const f of b[kind]){
+   if(!f.knownHex||!f.p||f.p.hex===f.knownHex)continue;
+   const n=String(f.flights[0]||'').split(' ')[1]||'',cs=String(f.p.cs||'').slice(3);
+   if(n&&cs.replace(/^0+/,'')===n.replace(/^0+/,''))continue;
+   f.p.fl=null;f.p=null;
   }
   // Keine Vermutungen mehr: Flüge ohne eindeutigen Treffer (Rufzeichen, OpenSky, Route) bleiben ohne Flugzeug.
  }
@@ -1173,7 +1220,7 @@ const doneText=c=>`geschlossen seit ${dur(c.now-c.close)}`;
 function inbOf(f,narrow){
  const a=PAIR.get(f);if(!a)return null;
  const i=a.info||'',land=/gelandet\s*(\d{1,2}:\d{2})/i.exec(i),erw=/(erwartet|voraussichtlich|neue zeit)\s*(\d{1,2}:\d{2})/i.exec(i);
- const air=a.p&&!a.p.ghost&&!a.p.ground,e=air?arrEta(a.p):null,tip=a.flights[0]+' aus '+a.place;
+ const L=LANDED[akey(a)],air=a.p&&!a.p.ghost&&!a.p.ground,e=air?arrEta(a.p):null,tip=a.flights[0]+' aus '+a.place+(L&&L.reg?' · '+L.reg:'');
  // Handy: kurz, passt unter die Flugnummer
  if(land)return {cls:'ib-ok',txt:narrow?`✓ da ${land[1]}`:`gelandet ${land[1]}`,tip};
  if(air)return {cls:'ib-air',txt:e==null?(narrow?'Anflug':'im Anflug'):e<1.5?'Landung':narrow?`Anflug ${Math.round(e)}′`:`im Anflug, ~${Math.round(e)} min`,tip};
