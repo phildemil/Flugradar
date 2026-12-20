@@ -398,7 +398,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='1.49 · 20.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='1.50 · 20.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -592,6 +592,11 @@ function rotLearn(b){
  if(ch)store.set('rot',ROT);
 }
 // Flugtafel ↔ Flugzeug: zuerst exakte Rufzeichen (TRA6833), dann eindeutige Airline im Anflug
+// Flugzeugtyp nur grob vergleichen (Familie): die Tafel nennt oft A320, geflogen wird A20N oder A319 – das soll nicht ausschließen
+const famGroup=t=>{t=String(t||'').toUpperCase();if(!t)return '';
+ if(/^A3(18|19|20|21)|^A[12][019]N/.test(t))return 'A320';if(/^B73|^B3[789]M|^B7M/.test(t))return 'B737';
+ if(/^E1[79]\d|^E2[79]\d|^E[79]\d?$/.test(t))return 'EJET';if(/^A22|^BCS/.test(t))return 'A220';if(/^CRJ/.test(t))return 'CRJ';if(/^DH8/.test(t))return 'DH8';return t};
+const famOk=(a,b)=>!famGroup(a)||!famGroup(b)||famGroup(a)===famGroup(b);
 function matchBoard(){
  const b=data.board;if(!b)return;
  const byCs=new Map(planes.filter(p=>p.cs).map(p=>[p.cs,p]));
@@ -719,7 +724,7 @@ function matchBoard(){
     if(k==='arr'&&done(x))continue;
     const ty=String(f.type||'').toUpperCase(),tt=fTime(f);
     if(!ty)continue;
-    const ls=planes.filter(p=>!p.fl&&!p.ground&&p.cs&&x.pref.has(p.cs.slice(0,3))&&String(p.type||'').toUpperCase()===ty
+    const ls=planes.filter(p=>!p.fl&&!p.ground&&p.cs&&x.pref.has(p.cs.slice(0,3))&&famOk(p.type,ty)
      &&(p.c.k===k||p.c.k==null)&&sane(p,f)&&fits(p,f,tt));
     if(ls.length)opts.set(f,ls);
    }
@@ -730,24 +735,24 @@ function matchBoard(){
     f.p=p;p.fl=f;
    }
   }
-  // Start-Zuordnung (Anflüge, Flieger noch nahe dem Startflughafen, z. B. TRA39L kurz nach dem Start in Rotterdam):
-  // Airline und Typ passen, höchstens 120 km vom Startort, steigt bzw. fliegt von dort weg und nicht zu hoch,
-  // die geschätzte Ankunft in INN passt (±25 min, Reiseflugtempo) – und beidseitig eindeutig.
+  // Unterwegs-Zuordnung (Anflüge mit Buchstaben-Rufzeichen, z. B. TRA12K ab Rotterdam): Airline passt, Typ-Familie
+  // passt, Flieger ist am Startort oder auf der Strecke von dort nach INN, fliegt Richtung INN, und die geschätzte
+  // Ankunft passt (±30 min) – beidseitig eindeutig. Bewusst wenige Bedingungen, damit nicht zu viel rausfällt.
   if(k==='arr'){
    const opts=new Map();
    for(const x of rest){
     const f=x.f;if(f.p||done(x))continue;
-    const ll=placeLL(f.place);if(!ll||dist(ll[0],ll[1],apt.lat,apt.lon)<380)continue;
-    const ty=String(f.type||'').toUpperCase(),tt=fTime(f);
+    const ll=placeLL(f.place);if(!ll)continue;
+    const D=dist(ll[0],ll[1],apt.lat,apt.lon);if(D<100)continue;
+    const bo=bearing(apt.lat,apt.lon,ll[0],ll[1]),tt=fTime(f);
     const ls=planes.filter(p=>{
-     if(p.fl||p.ground||!p.cs||!x.pref.has(p.cs.slice(0,3)))return false;
-     if(ty&&p.type&&String(p.type).toUpperCase()!==ty)return false;
-     const d0=dist(ll[0],ll[1],p.lat,p.lon);if(d0>120)return false;
-     if(p.alt!=null&&p.alt>8000+d0*300)return false;          // für die kurze Strecke ab dem Start zu hoch: Überflug
-     if(!(p.vr>300||d0<25))return false;                       // gerade gestartet: steigt (oder ist noch ganz nah am Startort)
-     if(d0>5&&p.trk!=null&&adiff(p.trk,bearing(ll[0],ll[1],p.lat,p.lon))>90)return false;   // fliegt nicht vom Startort weg
-     if(d0>40&&p.trk!=null&&adiff(p.trk,bearing(p.lat,p.lon,apt.lat,apt.lon))>75)return false; // Kurs passt nicht Richtung INN
-     return Math.abs(tNow+etaReal(p)*60000-tt)<25*60000&&sane(p,f);
+     if(p.fl||p.ground||!p.cs||!x.pref.has(p.cs.slice(0,3))||!famOk(p.type,f.type))return false;
+     const d0=dist(ll[0],ll[1],p.lat,p.lon);
+     if(p.d>D+30)return false;                                                        // hinter dem Startort
+     if(d0>120&&adiff(bearing(apt.lat,apt.lon,p.lat,p.lon),bo)>30)return false;      // nicht auf der Strecke
+     if(d0>40&&p.trk!=null&&adiff(p.trk,bearing(p.lat,p.lon,apt.lat,apt.lon))>60)return false; // fliegt nicht Richtung INN
+     if(d0<60&&p.vr<-300)return false;                                                // landet am Startort
+     return Math.abs(tNow+etaReal(p)*60000-tt)<30*60000&&sane(p,f);
     });
     if(ls.length)opts.set(f,ls);
    }
@@ -1024,7 +1029,7 @@ async function loadLive(){
     if(r.ok){const x=await r.json();j.aircraft=[...(j.aircraft||[]),...(x.aircraft||[]).filter(a=>a.hex&&!have.has(a.hex))]}
    }
   }catch(e){logErr('Worker /hex: '+(e.name==='AbortError'?'keine Antwort':e.message))}
-  // Anflüge schon ab dem Start zeigen: rund um die Startflughäfen der nächsten 4 h (außerhalb des Umkreises)
+  // Anflüge schon ab dem Start zeigen: rund um die Startflughäfen der nächsten 4 h und auf der Strecke dorthin (außerhalb des Umkreises)
   // nur die Flieger der Airlines dieser Flüge holen. Höchstens alle 30 s, sonst den letzten Stand weiterverwenden.
   try{
    const brd=j.board&&(j.board.arrivals||[]).length?j.board:data.board,now=Date.now(),pts=[],pre=new Set();
@@ -1034,12 +1039,15 @@ async function loadLive(){
     if(T<now-20*60000||T>now+4*3600e3)continue;
     const ll=placeLL(f.place);if(!ll||dist(ll[0],ll[1],apt.lat,apt.lon)<380)continue;
     for(const fn of f.flights||[]){const c=/^([A-Z0-9]{2})\s/.exec(fn+' ');for(const x of IATA2ICAO[c?c[1]:'']||[])pre.add(x)}
-    if(!pts.some(p=>dist(p[0],p[1],ll[0],ll[1])<60))pts.push(ll);
+    const D=dist(ll[0],ll[1],apt.lat,apt.lon),add=q=>{if(!pts.some(p=>dist(p[0],p[1],q[0],q[1])<60))pts.push(q)};
+    add(ll);
+    // Lücke zwischen Startflughafen und unserem Umkreis (≈460 km) mit einem Punkt auf der Strecke schließen
+    if(D>560){const s=Math.min(1,((D-440)/2+90)/D);add([ll[0]+(apt.lat-ll[0])*s,ll[1]+(apt.lon-ll[1])*s])}
    }
    if(pts.length&&pre.size&&now-AREA.at>30000){
     AREA.at=now;
     const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),12000);
-    const r=await fetch(WORKER_URL.replace(/\/state$/,'/area')+'?pts='+pts.slice(0,5).map(p=>p[0].toFixed(2)+','+p[1].toFixed(2)).join('|')+'&pre='+[...pre].join(','),{cache:'no-store',signal:ctl.signal});clearTimeout(to);
+    const r=await fetch(WORKER_URL.replace(/\/state$/,'/area')+'?pts='+pts.slice(0,8).map(p=>p[0].toFixed(2)+','+p[1].toFixed(2)).join('|')+'&r=100&pre='+[...pre].join(','),{cache:'no-store',signal:ctl.signal});clearTimeout(to);
     if(r.ok){const x=await r.json();AREA.ac=(x.aircraft||[]).map(a=>({...a,far:true}));AREA.got=now}
    }
    if(!pts.length)AREA.ac=[];

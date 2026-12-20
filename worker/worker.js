@@ -147,17 +147,18 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { headers: CORS });
     const url = new URL(request.url);
     if (url.pathname === '/robots.txt') return new Response('User-agent: *\nAllow: /state\nAllow: /hex\nAllow: /area\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain' } });
-    // /area?pts=lat,lon|lat,lon&pre=EZY,TRA: Flugzeuge rund um bis zu 5 Startflughäfen (Radius 60 NM), nur die
+    // /area?pts=lat,lon|lat,lon&pre=EZY,TRA: Flugzeuge rund um bis zu 8 Punkte (Startflughäfen und Strecke, Radius r NM, max. 120), nur die
     // angegebenen Airlines – damit Anflüge nach INN schon ab dem Start (London, Amsterdam …) sichtbar sind.
     if (url.pathname === '/area') {
       const pts = (url.searchParams.get('pts') || '').split('|').map(s => s.split(',').map(Number))
-        .filter(p => p.length === 2 && p.every(isFinite) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180).slice(0, 5)
+        .filter(p => p.length === 2 && p.every(isFinite) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180).slice(0, 8)
         .map(([la, lo]) => [Math.round(la * 10) / 10, Math.round(lo * 10) / 10]);   // gerundet: bessere Zwischenspeicher-Treffer
+      const R = Math.min(120, Math.max(20, +url.searchParams.get('r') || 60));   // Radius in NM
       const pre = new Set((url.searchParams.get('pre') || '').toUpperCase().split(',').filter(x => /^[A-Z]{3}$/.test(x)).slice(0, 12));
       const errors = [], m = new Map();
       await Promise.all(pts.map(async ([la, lo]) => {
         try {
-          const j = await getJSON(`https://api.adsb.lol/v2/point/${la}/${lo}/60`);
+          const j = await getJSON(`https://api.adsb.lol/v2/point/${la}/${lo}/${R}`);
           for (const a of (j.ac || [])) { const s = slim(a); if (s && s.cs && pre.has(s.cs.slice(0, 3))) m.set(s.hex || s.cs, s); }
         } catch (e) { errors.push('adsb.lol ' + la + ',' + lo + ': ' + e.message); }
       }));
