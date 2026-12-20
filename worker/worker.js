@@ -136,7 +136,7 @@ const MEM = new Map();
 async function cached(key, ttl, make, ctx) {
   const e = MEM.get(key), now = Date.now();
   const refresh = async () => { const val = await make(); MEM.set(key, { at: Date.now(), val, busy: false }); return val; };
-  if (!e) return refresh();
+  if (!e || now - e.at >= ttl * 4000) return refresh();   // zu alt (z. B. Instanz lag lange still): nicht den alten Stand liefern, sondern frisch holen
   if (now - e.at >= ttl * 1000 && !(e.busy && now - e.busyAt < 20000)) {
     e.busy = true; e.busyAt = now;
     ctx.waitUntil(refresh().catch(() => { e.busy = false; }));
