@@ -398,7 +398,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='1.47 · 20.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='1.48 · 20.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -802,7 +802,7 @@ const etaNow=p=>{const e=etaMin(p);return e==null?null:e-ageMin()}; // ab jetzt 
 const COUNTRIES=[['DEUTSCHLAND',48.75,10.6],['ÖSTERREICH',47.1,13.1],['ITALIEN',45.95,11.2],['SCHWEIZ',46.85,9.3],['FRANKREICH',47.0,3.5],
  ['TSCHECHIEN',49.8,15.2],['SLOWENIEN',46.15,14.8],['KROATIEN',45.4,16.2],['UNGARN',47.2,19.2],['NIEDERLANDE',52.3,5.6],['BELGIEN',50.6,4.7],
  ['GROSSBRITANNIEN',52.6,-1.6],['POLEN',52.0,19.4],['DÄNEMARK',56.0,9.3],['SPANIEN',40.3,-3.7]];
-const PLACES={london:[51.4,-0.3],bristol:[51.38,-2.72],manchester:[53.35,-2.27],birmingham:[52.45,-1.75],edinburgh:[55.95,-3.36],
+const PLACES={london:[51.4,-0.3],'london lgw':[51.15,-0.18],'london gatwick':[51.15,-0.18],'london ltn':[51.87,-0.37],'london luton':[51.87,-0.37],'london stn':[51.885,0.235],'london stansted':[51.885,0.235],'london lhr':[51.47,-0.45],'london heathrow':[51.47,-0.45],'london city':[51.505,0.05],'london lcy':[51.505,0.05],bristol:[51.38,-2.72],manchester:[53.35,-2.27],birmingham:[52.45,-1.75],edinburgh:[55.95,-3.36],
  glasgow:[55.87,-4.43],leeds:[53.87,-1.66],newcastle:[55.04,-1.69],liverpool:[53.33,-2.85],'east midlands':[52.83,-1.33],
  southampton:[50.95,-1.36],exeter:[50.73,-3.41],belfast:[54.66,-6.22],dublin:[53.42,-6.27],aberdeen:[57.2,-2.2],cardiff:[51.4,-3.34],
  norwich:[52.68,1.28],bournemouth:[50.78,-1.84],doncaster:[53.48,-1.01],humberside:[53.57,-0.35],jersey:[49.21,-2.2],
@@ -813,7 +813,8 @@ const PLACES={london:[51.4,-0.3],bristol:[51.38,-2.72],manchester:[53.35,-2.27],
  'göteborg':[57.66,12.28],oslo:[60.19,11.1],helsinki:[60.32,24.96],tallinn:[59.41,24.83],riga:[56.92,23.97],warschau:[52.17,20.97],
  paris:[49.0,2.55],'zürich':[47.46,8.55],genf:[46.24,6.11],rom:[41.8,12.25],neapel:[40.88,14.29],palma:[39.55,2.74],
  'tel aviv':[32.0,34.88]};
-const placeLL=pl=>{const t=(pl||'').toLowerCase();for(const k in PLACES)if(new RegExp('(^|[^a-zäöüß])'+k+'($|[^a-zäöüß])').test(t))return PLACES[k];return null};
+// längster passender Name gewinnt: „London LGW“ → Gatwick, nicht die Stadtmitte
+const placeLL=pl=>{const t=(pl||'').toLowerCase();let best=null;for(const k in PLACES)if((!best||k.length>best.length)&&new RegExp('(^|[^a-zäöüß])'+k+'($|[^a-zäöüß])').test(t))best=k;return best?PLACES[best]:null};
 // Ein Name für Flieger ohne Flugnummer – überall gleich: Rufzeichen, sonst Kennzeichen, sonst Kennung
 const pName=p=>p.cs||p.reg||p.hex;
 // Beschriftung eines Fliegers: Flugnummer, bei unklarer Zuordnung alle möglichen, sonst Rufzeichen
