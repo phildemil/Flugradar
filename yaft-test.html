@@ -25,6 +25,7 @@ Keine Schlüssel in die Adresse schreiben, wenn du den Link danach teilst.</p>
   <button id="go">Abrufen</button>
   <button id="clr">Leeren</button>
   <button id="inn">INN-Auswertung</button>
+  <button id="org">Herkunft testen</button>
 </div>
 <div id="tab"></div>
 <div id="sum"></div>
@@ -90,6 +91,23 @@ Keine Schlüssel in die Adresse schreiben, wenn du den Link danach teilst.</p>
       window.__inn=js;
     }catch(e){ tab.innerHTML='<p class="bad">Fehler: '+esc(e.message||e)+'</p>'; }
   }
+  async function org(){
+    var tab=document.getElementById('tab'); tab.innerHTML='Lade …';
+    var APS=['LGW','LTN','STN','LHR','LCY','AMS','EIN','FRA','DUS','HAM','BER','VIE','ZRH','MUC','CDG','BRU','MAN','BRS','EDI','BHX','LPL','NCL','GLA','DUB','CPH','ARN'];
+    var h='<div style="overflow:auto"><table><tr style="color:#aeb8c4"><td>Flughafen</td><td>Abflüge</td><td>mit Flugnr.</td><td>mit Kennung</td><td>beides</td><td>Beispiel</td></tr>', schema='';
+    for(var i=0;i<APS.length;i++){
+      try{
+        var r=await fetch('https://yaft.live/api/v1/airport/'+APS[i],{cache:'no-store'}), js=await r.json(), L=js.departures||[];
+        var n=0,m=0,b=0,ex='';
+        L.forEach(function(e){ var no=e.flightNo, rg=deep(e,'reg'); if(no)n++; if(rg)m++; if(no&&rg){ b++; if(!ex) ex=no+' '+rg; if(!schema) schema=Object.keys(e).join(', '); } });
+        h+='<tr style="border-top:1px solid #2a3542"><td>'+APS[i]+'</td><td>'+L.length+'</td><td>'+n+'</td><td>'+m+'</td><td><b>'+b+'</b></td><td>'+esc(ex)+'</td></tr>';
+      }catch(e){ h+='<tr><td>'+APS[i]+'</td><td colspan="5" class="bad">'+esc(e.message||e)+'</td></tr>'; }
+      tab.innerHTML=h+'</table></div>';
+      await new Promise(function(f){setTimeout(f,1200);});
+    }
+    tab.innerHTML=h+'</table></div><p style="color:#aeb8c4;font-size:12px">Felder eines Eintrags mit Flugnummer und Kennung: '+esc(schema)+'</p>';
+  }
+  document.getElementById('org').onclick=org;
   document.getElementById('inn').onclick=inn;
   document.getElementById('go').onclick=go;
   document.getElementById('clr').onclick=function(){u.value='';out.textContent='Noch nichts abgerufen.';sum.innerHTML='';};
