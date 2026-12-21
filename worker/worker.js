@@ -732,7 +732,7 @@ async function observeStarts(env) {
   if (!env.SETTINGS) return 'kein Speicher';
   const obs = await obsLoad(env); obs.bound = obs.bound || {}; obs.deps = obs.deps || {};
   const now = Date.now(), pl = await snapBuild(env, true);
-  for (const f of pl.flights) if (f.dep && f.sched) obs.deps[f.key + '@' + f.sched.slice(0, 10)] = { ap: f.ap, dep: f.dep, sched: f.sched, kind: f.depKind, st: f.status };
+  for (const f of pl.flights) if (f.dep && f.sched && !(f.src && (obs.deps[f.key + '@' + f.sched.slice(0, 10)] || {}).kind === 'Start')) obs.deps[f.key + '@' + f.sched.slice(0, 10)] = { ap: f.ap, dep: f.dep, sched: f.sched, kind: f.depKind, st: f.status };
   for (const [k, v] of Object.entries(obs.deps)) if (now - Date.parse(v.dep) > 36 * 3600e3) delete obs.deps[k];
   for (const [k, v] of Object.entries(obs.bound)) if (now - v.t > 36 * 3600e3) delete obs.bound[k];
   const taken = new Set(Object.values(obs.bound).map(v => v.hex)), log = [];
@@ -755,7 +755,7 @@ async function observeStarts(env) {
   }
   try { await boardTest(env, obs); } catch (e) {}
   try { await csWatch(env, obs); } catch (e) { log.push('Rufzeichen: ' + (e.message || e)); }
-  obs.last = now; obs.log = log.slice(-20);
+  obs.last = now; obs.log = (obs.log || []).concat(log.map(x => new Date(now).toLocaleString('sv-SE', { timeZone: 'Europe/Vienna' }).slice(5, 16) + ' ' + x)).slice(-80);   // Verlauf, um Fehlgriffe nachzusehen
   await env.SETTINGS.put('obs', JSON.stringify(obs));
   return log.join('; ') || 'nichts zu tun';
 }
