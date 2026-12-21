@@ -241,7 +241,7 @@ async function yaftInn(env) {
   if (!r.ok) throw new Error('YAFT HTTP ' + r.status);
   const j = await r.json(), seen = new Set(), act = [];
   for (const [kind, list] of [['dep', j.departures || []], ['arr', j.arrivals || []]])
-    for (const d of list) if (d.kind === 'adsb' && d.flightStatus === 'active' && d.cs && d.icao && !seen.has(d.icao)) { seen.add(d.icao); act.push({ kind, d }); }
+    for (const d of list) if ((d.kind === 'adsb' || d.kind === 'predicted') && d.flightStatus === 'active' && d.cs && d.icao && !seen.has(d.icao)) { seen.add(d.icao); act.push({ kind, d }); }
   const planes = [];
   await Promise.all(act.slice(0, 12).map(async ({ kind, d }) => {
     try {
