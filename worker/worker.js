@@ -145,7 +145,7 @@ async function board(errors, env) {
   let res;
   if (Date.now() < CFG.wait) { errors.push('Flugtafel: Pause nach Fehler, Stand kommt über GitHub'); return null; }
   try {
-    res = await fetch(await boardUrl(env), { headers: { 'User-Agent': UA, Accept: 'text/html' }, signal: AbortSignal.timeout(7000), cf: { cacheTtl: 55, cacheEverything: true } });
+    res = await fetch(await boardUrl(env), { headers: { 'User-Agent': UA, Accept: 'text/html' }, signal: AbortSignal.timeout(7000) });
     if (!res.ok) throw new Error('HTTP ' + res.status);
   } catch (e) { CFG.wait = Date.now() + 300000; errors.push('Flugtafel: ' + e.message); return null; }
   const b = { fetched: Math.floor(Date.now() / 1000) - (parseInt(res.headers.get('age'), 10) || 0), via: 'direkt', updated: null, day: null, arrivals: [], departures: [] };
@@ -659,15 +659,17 @@ function brg(a, b, c, d) { const y = Math.sin((d - b) * RAD) * Math.cos(c * RAD)
 const adiffW = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
 async function obsLoad(env) { try { return JSON.parse((await env.SETTINGS.get('obs')) || '{}'); } catch (e) { return {}; } }
 // Vergleich der beiden Wege zur Tafel (Test): [Zeit, Antwortzeit direkt in ms, Alter des GitHub-Standes in s, Flüge mit anderem Stand, Fehler direkt] – landet in /obs unter „bt“
-async function boardTest(env, list) {
-  const t = Date.now(), hr = +new Date(t).toLocaleString('en-GB', { timeZone: 'Europe/Vienna', hour: '2-digit', hour12: false }); if (hr < 5) return list;
+async function boardTest(env, obs) {
+  const list = obs.bt || [], t = Date.now(), hr = +new Date(t).toLocaleString('en-GB', { timeZone: 'Europe/Vienna', hour: '2-digit', hour12: false });
+  if (hr < 5 || (list.length && t / 1000 - list[list.length - 1][0] < 240)) return;
   const e = [], b = await board(e, env), ms = Date.now() - t;
+  if (b && (b.arrivals.length || b.departures.length)) obs.board = b; obs.boardErr = e[0] || null;   // bei Fehlern bleibt der letzte Stand, die App nimmt dann den neueren von GitHub
   let age = null, diff = null;
   try {
     const r = await fetch('https://phildemil.github.io/Flugradar/data/state.json?x=' + t, { signal: AbortSignal.timeout(8000) }), g = (await r.json()).board;
     if (g) { age = Math.round(Date.now() / 1000 - g.fetched); if (b) { const m = x => new Map(['arrivals', 'departures'].flatMap(k => x[k].map(f => [k + f.flights[0], f.time + f.info]))), A = m(b), G = m(g); diff = [...A].filter(([k, v]) => G.get(k) !== v).length; } }
   } catch (er) {}
-  return list.concat([[Math.round(t / 1000), ms, age, diff, e[0] || null]]).slice(-300);
+  obs.bt = list.concat([[Math.round(t / 1000), ms, age, diff, e[0] || null]]).slice(-300);
 }
 async function observeStarts(env) {
   if (!env.SETTINGS) return 'kein Speicher';
@@ -694,7 +696,7 @@ async function observeStarts(env) {
     if (c.length === 1) { obs.bound[k] = { hex: c[0].hex, cs: c[0].cs, reg: c[0].reg, ap: v.ap, t: now }; taken.add(c[0].hex); log.push(k + ' → ' + c[0].cs); }
     else log.push(k + ': ' + c.length + ' Kandidaten');
   }
-  try { obs.bt = await boardTest(env, obs.bt || []); } catch (e) {}
+  try { await boardTest(env, obs); } catch (e) {}
   obs.last = now; obs.log = log.slice(-20);
   await env.SETTINGS.put('obs', JSON.stringify(obs));
   return log.join('; ') || 'nichts zu tun';
@@ -826,7 +828,7 @@ export default {
     }
     const [pos, brdW] = await Promise.all([
       cached('pos', 12, () => { const e = []; return positions(e).then(v => ({ ...v, errs: e })); }, ctx),
-      cached('board', 60, () => { const e = []; return board(e, env).then(b => ({ b, errs: e })); }, ctx),
+      cached('board', 20, () => obsLoad(env).then(o => ({ b: o.board || null, errs: o.boardErr ? [o.boardErr] : [] })), ctx),
     ]);
     const brd = brdW.b, errors = [...pos.errs, ...brdW.errs];
     // Ein Paket: ?hex=… (verfolgte Flieger außerhalb des Umkreises) und ?pts=…&pre=…&r=… (Startflughäfen) kommen gleich mit
