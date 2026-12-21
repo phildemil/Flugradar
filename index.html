@@ -416,7 +416,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='2.01 · 21.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='2.02 · 21.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -1656,13 +1656,13 @@ function renderPlan(){
   const dpt=e&&e.dep?`${T(e.dep)} <small class="lvs">${e.depKind==='Pushback'?'Pushback':'gestartet'}</small>`:e?`<span style="color:var(--mute)">dort noch nicht gestartet</span>`:'';
   const ye=yflFor(f,'arr'),rg0=(e&&e.reg)||(ye&&ye.reg)||'',reg=rg0?esc(rg0.replace(/^([A-Z]{1,2})([A-Z0-9]{3,5})$/,(m,a,b)=>m.includes('-')?m:a+'-'+b)):'';
   return `<tr class="arr${f.past?' past':''}"><td class="n stick">${esc(f.time)}</td><td class="n">${esc(f.flights[0]||'')}</td><td>${tk(f.place,'w-dest')}${dpt||reg?`<small class="lvs pm">${dpt}${dpt&&reg?' · ':''}${reg}</small>`:''}</td><td>${esc(f.info||'')}</td><td>${delayHtml(d)}</td><td class="hm">${dpt}</td><td class="hm mt">${reg}</td></tr>`};
- const landHtml=f=>{const L=partLanding(f);return L?`<small class="lvs pm">${T(L.t)} ${L.kind==='Gate'?'am Gate':'gelandet'}</small>`:''};
+ const landHtml=f=>{const L=partLanding(f);return L?`<small class="lvs" style="display:block">${T(L.t)} ${L.kind==='Gate'?'am Gate':'gelandet'}</small>`:''};
  const rowD=f=>`<tr class="dep${f.past?' past':''}"><td class="n stick">${esc(f.time)}</td><td class="n">${esc(f.flights[0]||'')}</td><td>${tk(f.place,'w-dest')}${landHtml(f)}</td><td>${esc(f.info||'')}</td><td>${delayHtml(planDelay(f))}</td></tr>`;
  const color=cls==='ok'?'var(--open)':cls==='warn'?'var(--arr)':'var(--arr)';
  el.innerHTML=`<h2><span>${esc(hdr)}</span></h2>`+
   `<p class="mt" style="margin:6px 2px 10px;color:var(--mute);font-size:14px">Gegenstellen mit Daten: ${have.length?have.map(([p,n])=>`${esc(p)} (${esc(srcOf(p))}, ${n})`).join(' · '):'keine'}${miss.length?`<br>Noch ohne Gegenstelle: ${miss.map(([p,n])=>`${esc(p)} (${n})`).join(' · ')}`:''}${PART.err.length?`<br><span style="color:var(--arr)">${esc(PART.err.join(' · '))}</span>`:''}</p>`+
-  `<h2><span>Ankünfte in Innsbruck</span></h2><div class="tw scroll"><table class="ctab btab">${thead([['Zeit'],['Flug'],['Von'],['Tafel'],['Abweichung'],['Dort gestartet','hm'],['Kennzeichen','hm']])}<tbody>${arr.map(rowA).join('')||'<tr><td colspan="7" class="empty">Keine Ankünfte im Plan.</td></tr>'}</tbody></table></div>`+
-  `<h2><span>Abflüge ab Innsbruck</span></h2><div class="tw scroll"><table class="ctab btab">${thead([['Zeit'],['Flug'],['Nach'],['Tafel'],['Abweichung']])}<tbody>${dep.map(rowD).join('')||'<tr><td colspan="5" class="empty">Keine Abflüge im Plan.</td></tr>'}</tbody></table></div>`;
+  `<h2><span>Ankünfte in Innsbruck</span></h2><div class="tw scroll"><table class="ctab btab">${thead([['Zeit'],['Flug'],['Von'],['Tafel'],['Abw.'],['Dort gestartet','hm'],['Kennzeichen','hm']])}<tbody>${arr.map(rowA).join('')||'<tr><td colspan="7" class="empty">Keine Ankünfte im Plan.</td></tr>'}</tbody></table></div>`+
+  `<h2><span>Abflüge ab Innsbruck</span></h2><div class="tw scroll"><table class="ctab btab">${thead([['Zeit'],['Flug'],['Nach'],['Tafel'],['Abw.']])}<tbody>${dep.map(rowD).join('')||'<tr><td colspan="5" class="empty">Keine Abflüge im Plan.</td></tr>'}</tbody></table></div>`;
 }
 setInterval(()=>{if(document.hidden)return;if(st.tab==='plan')renderPlan();else partnersLoad()},60000);setTimeout(partnersLoad,6000);
 
