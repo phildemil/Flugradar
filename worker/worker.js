@@ -552,6 +552,39 @@ async function partnerList(env) {
   return { generated: Math.floor(Date.now() / 1000), flights: out, arrivals, errors, adb: { stand: adb.ok || null, rest: adb.left == null ? null : adb.left } };
 }
 
+// ---- Fertiger Stand der Partnerdaten: sofort ausliefern, im Hintergrund erneuern; fällt ein Flughafen aus, bleibt sein letzter guter Stand (höchstens 3 h) ----
+const SNAP = { at: 0, val: null, busy: 0 };
+async function snapPrev(env) {
+  if (!SNAP.val && env.SETTINGS) { try { const v = JSON.parse((await env.SETTINGS.get('snap')) || 'null'); if (v && v.generated) { SNAP.val = v; SNAP.at = v.generated * 1000; } } catch (e) {} }
+  return SNAP.val;
+}
+function snapKeep(val, prev, now) {
+  const ok = { ...((prev && prev.okAt) || {}) }, bad = new Set();
+  val.errors = val.errors.map(e => {
+    const m = /^([A-Z]{3})(-Ankunft)?: /.exec(e); if (!m) return e;
+    const id = m[1] + (m[2] || ''); bad.add(id);
+    if (!prev || !ok[id] || now - ok[id] > 3 * 3600e3) return e;
+    const list = m[2] ? 'arrivals' : 'flights', day = x => x.key + '@' + (x.sched || '').slice(0, 10);
+    const old = (prev[list] || []).filter(x => x.ap === m[1] && !x.src), ok2 = new Set(old.map(day));
+    val[list] = val[list].filter(x => !(x.ap === m[1] && ok2.has(day(x)))).concat(old);   // eigener letzter Stand geht vor Ersatzquelle
+    return e + ' (zeige letzten Stand)';
+  });
+  for (const a of ['LGW', 'AMS', 'VIE', 'DUS', 'RTM', 'BRU', 'HAM', 'HEL', 'ARN', 'GOT']) for (const id of [a, a + '-Ankunft']) if (!bad.has(id)) ok[id] = now;
+  val.okAt = ok; return val;
+}
+async function snapBuild(env, store) {
+  const prev = await snapPrev(env), val = snapKeep(await partnerList(env), prev, Date.now());
+  SNAP.val = val; SNAP.at = Date.now();
+  if (store && env.SETTINGS) await env.SETTINGS.put('snap', JSON.stringify(val));
+  return val;
+}
+async function snapGet(env, ctx) {
+  const v = await snapPrev(env), now = Date.now();
+  if (!v || now - SNAP.at > 20 * 60000) return snapBuild(env, false);
+  if (now - SNAP.at > 50000 && now - SNAP.busy > 20000) { SNAP.busy = now; ctx.waitUntil(snapBuild(env, false).catch(() => {}).then(() => { SNAP.busy = 0; })); }
+  return v;
+}
+
 // ---- YAFT: Flugnummer → Flugzeug (Kennung, Kennzeichen, Status) für mehrere Flüge auf einmal ----
 async function yaftFlight(env, id) {
   const r = await fetch('https://yaft.live/api/v1/flight/' + id, { headers: { Authorization: 'Bearer ' + env.YAFT_KEY, Accept: 'application/json', 'User-Agent': 'Bandplan-INN/1.0 (privates Hobbyprojekt)' }, cf: { cacheTtl: 30, cacheEverything: true } });
@@ -574,7 +607,7 @@ async function obsLoad(env) { try { return JSON.parse((await env.SETTINGS.get('o
 async function observeStarts(env) {
   if (!env.SETTINGS) return 'kein Speicher';
   const obs = await obsLoad(env); obs.bound = obs.bound || {}; obs.deps = obs.deps || {};
-  const now = Date.now(), pl = await partnerList(env);
+  const now = Date.now(), pl = await snapBuild(env, true);
   for (const f of pl.flights) if (f.dep && f.sched) obs.deps[f.key + '@' + f.sched.slice(0, 10)] = { ap: f.ap, dep: f.dep, sched: f.sched, kind: f.depKind, st: f.status };
   for (const [k, v] of Object.entries(obs.deps)) if (now - Date.parse(v.dep) > 36 * 3600e3) delete obs.deps[k];
   for (const [k, v] of Object.entries(obs.bound)) if (now - v.t > 36 * 3600e3) delete obs.bound[k];
@@ -675,7 +708,7 @@ export default {
       catch (e) { return new Response(JSON.stringify({ error: String(e.message || e) }), { status: 502, headers: CORS }); }
     }
     if (url.pathname === '/partners') {
-      return new Response(JSON.stringify(await partnerList(env)), { headers: { ...CORS, 'Cache-Control': 'no-store' } });
+      return new Response(JSON.stringify(await snapGet(env, ctx)), { headers: { ...CORS, 'Cache-Control': 'no-store' } });
     }
     if (url.pathname === '/yaft') {
       // Offizielle YAFT-API mit persönlichem Schlüssel (600 Abfragen/min), nur lesend und nur bekannte Pfade, kurz zwischengespeichert.
