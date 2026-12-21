@@ -518,10 +518,11 @@ function adbParse(j) {
   for (const dir of ['arrivals', 'departures']) for (const f of (j && j[dir]) || []) {
     const D = f.departure || {}, A = f.arrival || {}, o = dir === 'arrivals' ? D : A, ap = o.airport && o.airport.iata, key = hamKey(f.number);
     const sd = t(D, 'scheduledTime'), sa = t(A, 'scheduledTime'); if (!ap || !key || !sd || !sa || /^Cancel/i.test(f.status || '')) continue;
-    const gone = ADB_GONE.test(f.status || ''), dr = t(D, 'runwayTime'), ar = t(A, 'runwayTime'), here = f.status === 'Arrived';
+    const gone = ADB_GONE.test(f.status || ''), here = f.status === 'Arrived', ar = t(A, 'runwayTime'), end = ar || (here ? t(A, 'revisedTime') : null);
+    const real = x => x && (!end || Date.parse(end) - Date.parse(x) > (Date.parse(sa) - Date.parse(sd)) * 0.5) ? x : null, dr = real(t(D, 'runwayTime'));   // unmögliche Startzeit (Flug hätte weniger als die halbe Planzeit gedauert) verwerfen
     out[(dir === 'arrivals' ? 'A' : 'D') + key + '@' + sd.slice(0, 10)] = {
       dir: dir === 'arrivals' ? 'A' : 'D', ap, key, sd, sa, st: f.status || '',
-      dep: dr || (gone ? t(D, 'revisedTime') : null), dk: dr ? 'Start' : 'Pushback',
+      dep: dr || (gone ? real(t(D, 'revisedTime')) : null), dk: dr ? 'Start' : 'Pushback',
       land: ar || (here ? t(A, 'revisedTime') : null), lk: ar ? 'Landung' : 'Gate', eta: t(A, 'revisedTime'),
       hex: gone && f.aircraft && /^[0-9A-F]{6}$/i.test(f.aircraft.modeS || '') ? f.aircraft.modeS.toLowerCase() : null, cs: f.callSign || null, reg: (f.aircraft && f.aircraft.reg) || null };
   }
