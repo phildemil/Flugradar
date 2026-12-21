@@ -375,7 +375,8 @@ async function partnerArrivals() {
     }
   })().catch(e => errors.push('BRU-Ankunft: ' + (e.message || e)));
   const ham = hamArrivals().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('HAM-Ankunft: ' + (e.message || e)));
-  await Promise.all([vie, dus, rtm, bru, ham]);
+  const bhx = bhxArrivals().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('BHX-Ankunft: ' + (e.message || e)));
+  await Promise.all([vie, dus, rtm, bru, ham, bhx]);
   return { arrivals: out, errors };
 }
 
@@ -405,6 +406,44 @@ async function hamArrivals() {
   return out;
 }
 
+// ---- Birmingham (BHX): Flugliste steht im Seitentext (data-pin-flight), Status „Departed HH:MM“ / „Arrived HH:MM“ in britischer Ortszeit; nur Flüge von/nach Innsbruck ----
+async function bhxFlights(dir) {
+  const r = await fetch('https://www.birminghamairport.co.uk/flights/' + dir + '/', { headers: { 'User-Agent': UA, Accept: 'text/html' }, signal: AbortSignal.timeout(9000), cf: { cacheTtl: 60, cacheEverything: true } });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const html = await r.text(), out = [], re = /data-pin-flight="([^"]+)"/g; let m;
+  while ((m = re.exec(html))) { try { out.push(JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'))); } catch (e) {} }
+  if (!out.length) throw new Error('keine Flüge in der Seite');
+  return out;
+}
+const MON = { Jan: 1, Feb: 2, Mar: 3, Apr: 4, May: 5, Jun: 6, Jul: 7, Aug: 8, Sep: 9, Oct: 10, Nov: 11, Dec: 12 };
+function bhxTimes(f) {
+  const d = /^([A-Z][a-z]{2}) (\d{1,2}), (\d{4})$/.exec(f.departureArrivalDate || ''), t = /^\d{1,2}:\d{2}$/.test(f.departureArrivalTime || '');
+  if (!d || !t || !MON[d[1]]) return null;
+  const sched = londonToUtcMs(d[3] + '-' + MON[d[1]] + '-' + d[2], f.departureArrivalTime);
+  const a = /(?:Departed|Arrived|Landed)\s+(\d{1,2}:\d{2})/i.exec(f.statusText || '');
+  let act = null;
+  if (a) { act = londonToUtcMs(d[3] + '-' + MON[d[1]] + '-' + d[2], a[1]); if (act < sched - 12 * 3600e3) act += 86400e3; else if (act > sched + 12 * 3600e3) act -= 86400e3; }
+  return { sched, act };
+}
+async function bhxDepartures() {
+  const out = [], now = Date.now();
+  for (const f of await bhxFlights('departures')) {
+    if (f.originDestinationCode !== 'INN') continue;
+    const k = hamKey(f.flightNumber), t = bhxTimes(f); if (!k || !t || Math.abs(now - t.sched) > 40 * 3600e3) continue;
+    out.push({ ap: 'BHX', key: k, sched: new Date(t.sched).toISOString(), dep: /^Departed/i.test(f.statusText || '') && t.act ? new Date(t.act).toISOString() : null, depKind: 'Start', status: f.statusText || '' });
+  }
+  return out;
+}
+async function bhxArrivals() {
+  const out = [], now = Date.now();
+  for (const f of await bhxFlights('arrivals')) {
+    if (f.originDestinationCode !== 'INN') continue;
+    const k = hamKey(f.flightNumber), t = bhxTimes(f); if (!k || !t || Math.abs(now - t.sched) > 40 * 3600e3) continue;
+    out.push({ ap: 'BHX', key: k, sched: new Date(t.sched).toISOString(), land: /^(Arrived|Landed)/i.test(f.statusText || '') && t.act ? new Date(t.act).toISOString() : null, kind: 'Landung' });
+  }
+  return out;
+}
+
 async function partnerList(env) {
   const out = [], errors = [];
   const lgw = lgwDepartures().then(list => {
@@ -425,7 +464,8 @@ async function partnerList(env) {
   const rtm = rtmDepartures().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('RTM: ' + (e.message || e)));
   const bru = bruDepartures().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('BRU: ' + (e.message || e)));
   const ham = hamDepartures().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('HAM: ' + (e.message || e)));
-  await Promise.all([lgw, ams, vie, dus, rtm, bru, ham]);
+  const bhx = bhxDepartures().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('BHX: ' + (e.message || e)));
+  await Promise.all([lgw, ams, vie, dus, rtm, bru, ham, bhx]);
   try {
     if (env.SETTINGS) {
       const obs = await obsLoad(env), have = new Set(out.map(f => f.key + '@' + (f.sched || '').slice(0, 10)));
@@ -450,7 +490,7 @@ async function yaftFlight(env, id) {
 }
 
 // ---- Startbeobachtung: Meldet ein Abflughafen „gestartet“, wird das Flugzeug rund um den Flughafen gesucht und mit der Flugnummer verknüpft ----
-const OBS_APT = { LGW: [51.1481, -0.1903], VIE: [48.1103, 16.5697], DUS: [51.2895, 6.7668], BRU: [50.9014, 4.4844], HAM: [53.6304, 9.9882] }, OBS_INN = [47.2602, 11.344];
+const OBS_APT = { LGW: [51.1481, -0.1903], VIE: [48.1103, 16.5697], DUS: [51.2895, 6.7668], BRU: [50.9014, 4.4844], HAM: [53.6304, 9.9882], BHX: [52.4539, -1.7480] }, OBS_INN = [47.2602, 11.344];
 const OBS_ICAO = { U2: ['EZY', 'EJU'], DS: ['EZS'], BA: ['BAW', 'EFW', 'CFE', 'SHT'], HV: ['TRA'], EW: ['EWG', 'EWL', 'EWE'], OS: ['AUA'], TB: ['JAF'] };
 const RAD = Math.PI / 180;
 function distKm(a, b, c, d) { const p = (c - a) * RAD, q = (d - b) * RAD, x = Math.sin(p / 2) ** 2 + Math.cos(a * RAD) * Math.cos(c * RAD) * Math.sin(q / 2) ** 2; return 12742 * Math.asin(Math.sqrt(x)); }
