@@ -29,7 +29,7 @@ function slim(a) {
     lat: +lat.toFixed(4), lon: +lon.toFixed(4), alt: alt == null ? null : Math.round(alt), ground,
     gs: Math.round(num(a.gs) || 0), trk: trk == null ? null : Math.round(trk), vr: Math.round(vr),
     seen: Math.round(num(a.seen_pos) ?? num(a.seen) ?? 0),
-    ...(a.route && a.route.from && a.route.to ? { rt: [a.route.from, a.route.to, num(a.route.count) || 1] } : {}),   // vom Netz beobachtete Strecke dieses Rufzeichens (7 Tage)
+    ...(a.route && a.route.from && a.route.to ? { rt: [a.route.from, a.route.to, num(a.route.count) || 1, a.route.from_iata || '', a.route.to_iata || ''] } : {}),   // vom Netz beobachtete Strecke dieses Rufzeichens (7 Tage)
   };
 }
 
@@ -674,6 +674,7 @@ async function observeStarts(env) {
     let c = ac.filter(a => a.cs && icaos.includes(a.cs.slice(0, 3)) && !taken.has(a.hex) && !a.ground && a.alt != null && a.alt > 500
       && adiffW(brg(la, lo, a.lat, a.lon), toInn) <= 50 && (a.trk == null || adiffW(a.trk, toInn) <= 70)
       && distKm(la, lo, a.lat, a.lon) <= el * 14 + 25 && distKm(la, lo, a.lat, a.lon) >= Math.max(0, el * 3 - 10));
+    c = c.filter(a => !(a.rt && a.rt[2] >= 3 && a.rt[0] !== APT.icao && a.rt[1] !== APT.icao && !/^LOI/.test(a.rt[0]) && !/^LOI/.test(a.rt[1])));   // fliegt laut Netz regelmäßig woanders hin
     if (c.length > 1) { const z = c.filter(a => a.rt && a.rt[1] === APT.icao); if (z.length === 1) c = z; }   // mehrere Kandidaten: nur einer fliegt diese Strecke regelmäßig
     if (c.length === 1) { obs.bound[k] = { hex: c[0].hex, cs: c[0].cs, reg: c[0].reg, ap: v.ap, t: now }; taken.add(c[0].hex); log.push(k + ' → ' + c[0].cs); }
     else log.push(k + ': ' + c.length + ' Kandidaten');

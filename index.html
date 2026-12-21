@@ -416,7 +416,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='2.11 · 21.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='2.12 · 21.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -654,6 +654,9 @@ function rememberMatches(){
  }
  if(ch)store.set('sticky2',STICKY);
 }
+// Vom Netz beobachtete Strecke des Rufzeichens (mind. 3-mal in 7 Tagen), weder von noch nach INN: sicher keiner unserer Flüge.
+// Ausnahme Tiroler Flugfelder (LOI…): reißt der Empfang im Inntal ab, könnte das Netz eine Landung in INN dorthin gelegt haben.
+const flownElsewhere=rt=>!!rt&&rt[2]>=3&&rt[0]!==apt.icao&&rt[1]!==apt.icao&&!/^LOI/.test(rt[0])&&!/^LOI/.test(rt[1]);
 function prepare(){
  addTrail();
  const prevSel=st.sel?planes.find(x=>x.hex===st.sel&&!x.ghost):null;
@@ -672,7 +675,7 @@ function prepare(){
   const rawR=r;   // bleibt als Hinweis erhalten, auch wenn die Route INN nicht enthält (siehe hintPick)
   if(r&&x.cs&&/[A-Z]/.test(x.cs.slice(3))&&!r.codes.includes(apt.icao))r=null;
   const p={...x,d,toward,bd,r,rawR,fl:null,maybe:null,guess:false,hint:null};
-  p.c=classify(p);
+  p.c=classify(p);p.other=flownElsewhere(x.rt);
   return p;
  });
  pairRotations();
@@ -938,7 +941,7 @@ function matchBoard(){
     if(k==='arr'&&done(x))continue;
     const ty=String(f.type||'').toUpperCase(),tt=fTime(f);
     if(!ty)continue;
-    const ls=planes.filter(p=>!p.fl&&!p.ground&&p.cs&&x.pref.has(p.cs.slice(0,3))&&famOk(p.type,ty)
+    const ls=planes.filter(p=>!p.fl&&!p.ground&&p.cs&&!(k==='dep'&&p.other)&&x.pref.has(p.cs.slice(0,3))&&famOk(p.type,ty)
      &&(p.c.k===k||p.c.k==null)&&sane(p,f)&&fits(p,f,tt));
     if(ls.length)opts.set(f,ls);
    }
@@ -961,7 +964,7 @@ function matchBoard(){
     const D=dist(ll[0],ll[1],apt.lat,apt.lon);if(D<100)continue;
     const bo=bearing(apt.lat,apt.lon,ll[0],ll[1]),tt=fTime(f);
     const ls=planes.filter(p=>{
-     if(p.fl||p.ground||!p.cs||!x.pref.has(p.cs.slice(0,3))||!famOk(p.type,f.type))return false;
+     if(p.fl||p.ground||!p.cs||p.other||!x.pref.has(p.cs.slice(0,3))||!famOk(p.type,f.type))return false;
      const d0=dist(ll[0],ll[1],p.lat,p.lon);
      if(p.d>D+30)return false;                                                        // hinter dem Startort
      if(d0>120&&adiff(bearing(apt.lat,apt.lon,p.lat,p.lon),bo)>30)return false;      // nicht auf der Strecke
@@ -2002,7 +2005,7 @@ function renderRadarSide0(){
   return;
  }
  const f=p.fl,k=kindOf(p);
- const route=p.r?p.r.names.map((n,i)=>`${esc(n)} (${esc(p.r.iata[i])})`).join(' → '):(f||p.maybe?routeText(p):p.c.est?'Route unbekannt – Kurs/Sinkflug deutet auf INN':'Route unbekannt');
+ const route=p.r?p.r.names.map((n,i)=>`${esc(n)} (${esc(p.r.iata[i])})`).join(' → '):(f||p.maybe?routeText(p):p.c.est?'Route unbekannt – Kurs/Sinkflug deutet auf INN':p.rt?`Meist ${esc(p.rt[3]||p.rt[0])} → ${esc(p.rt[4]||p.rt[1])}`:'Route unbekannt');
  box.className='on';
  box.innerHTML=`<h3><span>${esc(f?f.flights[0]:pLabel(p))}</span><button id="rclose" aria-label="Schließen">×</button></h3><div style="font-weight:600;margin-bottom:4px">${route}</div>${p.ghost?`<p style="margin:0 0 6px;color:var(--warn);font-weight:600">Seit ${hm(p.lastSeen||p.lostAt)} nicht mehr empfangen – ${!/FlyItaly/.test(data.source||'')&&ERRLOG.some(e=>Date.now()-e.at<15*60000&&/429|Sperre/.test(e.t))?'das Radarnetz hat die Abfragen zeitweise gesperrt (429), die Position kommt nach, sobald es wieder geht':(p.alt!=null&&p.alt>2500)||p.d>60?'Empfangslücke, der Flieger ist weiter unterwegs':(p.alt!=null&&p.alt<1500&&p.d<40)?'vermutlich gelandet oder im Tal nicht mehr zu empfangen':'Empfang abgerissen, Ursache unklar'}. Angezeigt wird die letzte bekannte Position.</p>`:''}<dl>
   ${f?`<dt>Tafel</dt><dd>${esc(f.time)} · ${esc(shownInfo(f).t)}</dd>`:''}${f&&howOf(p)?`<dt>Zuordnung</dt><dd${sure(p)?' style="color:var(--open);font-weight:600"':''}>${esc(HOW_TXT[howOf(p)])}</dd>`:''}${p.guess?'<dt>Zuordnung</dt><dd><b>vermutet</b> (nur Airline + Zeit)</dd>':''}
