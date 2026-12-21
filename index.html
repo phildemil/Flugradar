@@ -412,7 +412,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='1.69 · 21.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='1.70 · 21.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -1098,8 +1098,7 @@ function slimAc(a){
 const DIRECT={w:{}};   // je Quelle: bis wann pausiert (nach 403/429)
 // Alle öffentlichen Quellen im readsb/ADSBExchange-v2-Format; jede hat eigene Empfänger und sieht andere Flieger.
 const DSRC=[
- ['adsb.lol',`https://api.adsb.lol/v2/point/${apt.lat}/${apt.lon}/250`],
- ['adsb.fi',`https://opendata.adsb.fi/api/v2/lat/${apt.lat}/lon/${apt.lon}/dist/250`]];
+ ['adsb.lol',`https://api.adsb.lol/v2/point/${apt.lat}/${apt.lon}/250`]];   // adsb.fi sendet keine CORS-Header – im Browser nie erreichbar; adsb.lol erlaubt nur ~500 Abrufe pro Tag und IP
 const DNAMES=DSRC.map(x=>x[0]);
 // Listen {aircraft,generated} zusammenlegen: je Flugzeug gilt der frischere Standort
 function mergeLists(ls){
@@ -1120,7 +1119,7 @@ async function directPositions(only){
    logErr('Direkt '+n+': leere Antwort');
   }catch(e){
    logErr('Direkt '+n+': '+(e.name==='AbortError'?'Zeitüberschreitung (8 s)':e.name==='TypeError'?'blockiert/nicht erreichbar (CORS?)':e.message));
-   if(/403|429/.test(e.message))DIRECT.w[n]=Date.now()+60000;
+   if(/403|429/.test(e.message)||e.name==='TypeError')DIRECT.w[n]=Date.now()+(e.name==='TypeError'?300000:60000);
   }
   return null;
  }));
@@ -1177,13 +1176,15 @@ async function loadLive(){
   const P=SRC.pos,forced=DNAMES.includes(P);
   // Auto: Worker UND das eigene Gerät fragen gleichzeitig und die Flugzeuge zusammenlegen – jede Quelle sieht
   // manchmal ein Flugzeug nicht (Empfänger, Zwischenspeicher, Sperre), die Vereinigung verpasst am wenigsten.
-  const dp=P==='auto'||forced?directPositions(forced?P:null):null;
+  let dp=forced?directPositions(P):null;
   try{
    const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),20000);
    const r=await fetch(WORKER_URL+'?t='+Date.now(),{cache:'no-store',signal:ctl.signal});clearTimeout(to);
    if(!r.ok)throw new Error('HTTP '+r.status);
    j=await r.json();
   }catch(e){werr=e}
+  // Auto: das eigene Gerät fragt adsb.lol nur, wenn der Worker nichts oder nur Altes liefert (adsb.lol erlaubt ~500 Abrufe pro Tag)
+  if(!dp&&P==='auto'&&(!j||!(j.aircraft||[]).length||Date.now()/1000-(nn(j.generated)||0)>120))dp=directPositions(null);
   if(dp){
    const d=await dp;
    if(d){
@@ -1888,7 +1889,7 @@ function srcInfo(){
 <section class="ms"><h3>Benachrichtigung</h3>
 <label class="mi"><span>Check-in schließt bald<small>${esc(ntNote())}</small></span><input type="checkbox" id="ntOn"${NT.on?' checked':''} style="width:22px;height:22px;flex:none;accent-color:var(--ink)"></label></section>
 <section class="ms"><h3>Datenquellen wählen</h3>
-<p class="sw">Positionen von</p>${segHtml('pos',[['auto','Auto'],['worker','Worker'],['adsb.lol','adsb.lol'],['adsb.fi','adsb.fi'],['github','GitHub']])}
+<p class="sw">Positionen von</p>${segHtml('pos',[['auto','Auto'],['worker','Worker'],['adsb.lol','adsb.lol'],['github','GitHub']])}
 <p class="cur">Aktuell: <b>${esc(posErr||curPos)}</b>${posErr?'<br>Angezeigt wird der Stand von GitHub'+esc(age(pa)):esc(age(pa))}</p>
 <p class="sw">OpenSky (Herkunft/Ziel)</p>${segHtml('os',[['auto','Auto'],['aus','Aus']])}
 <p class="cur">Aktuell: <b>${esc(curOs)}</b></p></section>
