@@ -303,6 +303,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <style>
 #radar{display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--line);min-height:0;overflow:auto}
 .rhead{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px 4px;flex-wrap:wrap}
+.rsel{background:var(--panel);color:var(--ink);border:1px solid var(--geo);border-radius:8px;padding:6px 8px;font:600 13px inherit}
 .rhead b{font:700 20px "Barlow Condensed",sans-serif}
 .seg{display:flex;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:2px}
 .seg button{border:0;background:none;height:32px;padding:0 10px;border-radius:7px;font-weight:600;color:var(--mute);cursor:pointer;font-size:14px}
@@ -348,6 +349,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
   <div class="rhead"><b>Radar INN</b>
     <div class="seg" id="range"><button data-r="50">50 km</button><button data-r="100">100 km</button><button data-r="200">200 km</button><button data-r="1000">Europa</button></div>
     <label class="oth"><input type="checkbox" id="others"> Nicht auf der Tafel</label>
+    <select id="rsrc" class="rsel" aria-label="Quelle der Radaransicht"><option value="own">Unser System</option><option value="yaft">YAFT</option></select>
   </div>
   <div class="legend"><span><i style="background:var(--arr)"></i>AN = Ankunft INN</span><span><i style="background:var(--dep)"></i>AB = Abflug INN</span><span><i style="background:var(--oth)"></i>Überflug</span></div>
   <div class="scope" id="scopeBox"><svg id="scope" aria-label="Radarkarte – mit Mausrad oder zwei Fingern zoomen, ziehen zum Verschieben"></svg>
@@ -414,7 +416,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='1.79 · 21.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='1.80 · 21.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -449,7 +451,7 @@ const durS=ms=>{const m=Math.max(0,Math.round(ms/60000));return m<60?`${m} min`:
 const dur=ms=>{const m=Math.max(0,Math.round(ms/60000));return m<60?`${m} min`:`${Math.floor(m/60)} h ${String(m%60).padStart(2,'0')} min`};
 let SYNC_HOOK=null;
 const store={get(k,d){try{const v=localStorage.getItem('flugradar_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('flugradar_'+k,JSON.stringify(v))}catch(e){}if(SYNC_HOOK)SYNC_HOOK(k)},del(k){try{localStorage.removeItem('flugradar_'+k)}catch(e){}if(SYNC_HOOK)SYNC_HOOK(k)}};
-const st={selF:null,ciView:store.get('ciView2','table'),tab:store.get('tab','ci'),range:store.get('range',100),others:store.get('others2',false),sel:null,showPast:false};
+const st={selF:null,ciView:store.get('ciView2','table'),tab:store.get('tab','ci'),range:store.get('range',100),others:store.get('others2',false),rsrc:store.get('rsrc','own'),sel:null,showPast:false};
 // Datenquellen von Hand wählen (pro Gerät gemerkt): pos = Positionen, os = OpenSky-Liste für Herkunft/Ziel
 const SRC={pos:store.get('srcpos','auto'),os:store.get('srcos','auto')};
 let data=null,loadErr='',planes=[],apt={icao:'LOWI',iata:'INN',name:'Innsbruck',lat:47.2602,lon:11.3439};
@@ -1816,7 +1818,24 @@ function livePos(p){
 setInterval(()=>{const bx=$('#scopeBox');if(!document.hidden&&bx.clientWidth&&!bx.classList.contains('drag'))renderScope()},1000);
 let rafPending=false;
 function renderScopeSoon(){if(!rafPending){rafPending=true;requestAnimationFrame(()=>{rafPending=false;renderScope()})}}
-function renderScope(){
+// Radar-Quelle: „Unser System“ (Tafel + Positionsdaten + Zuordnung) oder „YAFT“ (alles, was YAFT bei Innsbruck meldet, ohne Tafel)
+function yaftPlanes(){
+ let Y;try{Y=YIN}catch(e){return []}
+ if(!data)return [];
+ const age=Date.now()/1000-Y.t/1000,out=[];
+ for(const y of Y.planes){
+  const seen=Math.round((y.seen||0)+age);if(seen>300)continue;
+  const d=dist(y.lat,y.lon,apt.lat,apt.lon),bd=y.trk!=null?adiff(y.trk,bearing(y.lat,y.lon,apt.lat,apt.lon)):null;
+  const other=(y.kind==='arr'?y.depIata:y.arrIata)||'';
+  const pseudo={yp:1,kind:y.kind,flights:[y.cs],place:other,time:y.dep?hm(y.dep):'',info:'',status:'',airline:y.desc||'',type:y.type||'',viaYaft:{hex:y.hex}};
+  const p={...y,seen,d,toward:bd!=null&&d>3&&bd<70,bd,r:null,rawR:null,fl:pseudo,maybe:null,guess:false,hint:null,c:{k:y.kind},genAt:data.generated};
+  pseudo.p=p;out.push(p);
+ }
+ return out;
+}
+const withY=fn=>{if(st.rsrc!=='yaft'||!data)return fn();const keep=planes;planes=yaftPlanes();try{return fn()}finally{planes=keep}};
+function renderScope(){return withY(renderScope0)}
+function renderScope0(){
  const box=$('#scopeBox'),svg=$('#scope');
  if(!box.clientWidth)return;
  if(box.clientWidth!==VW||box.clientHeight!==VH){const c=[view.cx,view.cy],keep=view.u*Math.min(VW,VH);VW=box.clientWidth;VH=box.clientHeight;view.u=keep/Math.min(VW,VH);[view.cx,view.cy]=c}
@@ -1993,11 +2012,12 @@ function zoomAt(f,sx,sy){
  $('#zhome').addEventListener('click',()=>{st.range=store.get('range',100)||100;setRange(st.range);renderScope()});
  window.addEventListener('resize',renderScopeSoon);
 }
-function renderRadarSide(){
+function renderRadarSide(){return withY(renderRadarSide0)}
+function renderRadarSide0(){
  const arr=planes.filter(p=>kindOf(p)==='arr'&&!p.ghost).sort((a,b)=>(a.ground-b.ground)||((arrEta(a)??etaNow(a)??999)-(arrEta(b)??etaNow(b)??999)));
  const dep=planes.filter(p=>kindOf(p)==='dep'&&!p.ghost).sort((a,b)=>a.d-b.d);
  const li=(p,k)=>{const lab=pLabel(p),pl=p.fl?p.fl.place:p.maybe?p.maybe.map(f=>f.place).join(' oder '):(p.r?p.r.names[k==='arr'?Math.max(0,p.r.codes.indexOf(apt.icao)-1):Math.min(p.r.codes.length-1,p.r.codes.indexOf(apt.icao)+1)]:'');
-  return `<button class="rl ${k}${st.sel===p.hex?' sel':''}" ${p.fl?`data-fid="${esc(fid(p.fl))}"`:`data-hex="${esc(p.hex)}"`}><div style="min-width:0">${tkH(`<b>${esc(lab)}</b> <span>${esc(pl||(p.fl?'':'nicht auf der Tafel'))}</span>`)}</div><div class="r">${nf(p.d)} km${k==='arr'&&etaTxt(p)?' · '+etaTxt(p).replace('laut Radar ',''):''}</div></button>`};
+  return `<button class="rl ${k}${st.sel===p.hex?' sel':''}" ${p.fl&&!p.fl.yp?`data-fid="${esc(fid(p.fl))}"`:`data-hex="${esc(p.hex)}"`}><div style="min-width:0">${tkH(`<b>${esc(lab)}</b> <span>${esc(pl||(p.fl?'':'nicht auf der Tafel'))}</span>`)}</div><div class="r">${nf(p.d)} km${k==='arr'&&etaTxt(p)?' · '+etaTxt(p).replace('laut Radar ',''):''}</div></button>`};
  $('#rlist').innerHTML=`<h4>Im Anflug auf ${esc(apt.iata)}</h4>${arr.length?arr.map(p=>li(p,'arr')).join(''):'<p class="empty">Gerade keine.</p>'}<h4>Abflüge von ${esc(apt.iata)} in der Luft</h4>${dep.length?dep.map(p=>li(p,'dep')).join(''):'<p class="empty">Gerade keine.</p>'}`;
  const p=st.sel&&planes.find(x=>x.hex===st.sel),box=$('#rinfo');
  if(!p){
@@ -2207,6 +2227,8 @@ $('#sReset').addEventListener('click',()=>{OVR={airlines:{},hidden:[],removed:{}
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.tab=b.dataset.t;store.set('tab',st.tab);render();if(st.tab==='radar'&&!VW_init){VW_init=true;setRange(st.range||100);renderScope()}});
 let VW_init=false;
 $('#range').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.range=+b.dataset.r;store.set('range',st.range);setRange(st.range);renderScope()});
+$('#rsrc').value=st.rsrc;
+$('#rsrc').addEventListener('change',e=>{st.rsrc=e.target.value==='yaft'?'yaft':'own';store.set('rsrc',st.rsrc);st.sel=null;st.selF=null;renderScope();renderRadarSide()});
 $('#others').checked=st.others;
 $('#others').addEventListener('change',e=>{st.others=e.target.checked;store.set('others2',st.others);renderScope()});
 function tableEdge(){const w=$('#ciTableWrap');w.classList.toggle('more-r',w.scrollWidth-w.scrollLeft-w.clientWidth>2)}
@@ -2231,7 +2253,7 @@ const fid=f=>f?`${f.kind}:${f.flights[0]}@${f.time}`:null;
 function findFlight(id){const b=data&&data.board;if(!b||!id)return null;return[...b.arrivals,...b.departures].find(f=>fid(f)===id)||null}
 function selectHex(hex,fromMap){
  if(st.sel===hex){st.sel=null;st.selF=null}
- else{st.sel=hex;const p=planes.find(x=>x.hex===hex);st.selF=p&&p.fl?fid(p.fl):null;if(p){ensureOnMap(p);justSel=true}}
+ else{st.sel=hex;const p=(st.rsrc==='yaft'?yaftPlanes():planes).find(x=>x.hex===hex);st.selF=p&&p.fl?fid(p.fl):null;if(p){ensureOnMap(p);justSel=true}}
  render();revealSelection(fromMap);
 }
 function selectFlight(id){
