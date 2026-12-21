@@ -416,7 +416,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='2.12 · 21.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='2.13 · 21.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -1135,7 +1135,7 @@ const nn=v=>typeof v==='number'&&isFinite(v)?v:null;
 function applyLive(){
  if(SRC.pos==='github'||!LIVE.ac||Date.now()-LIVE.at>90000)return false;
  data.aircraft=LIVE.ac;data.generated=LIVE.gen;data.source=LIVE.src;
- if(LIVE.board)data.board=LIVE.board;
+ if(LIVE.board&&(!data.board||(LIVE.board.fetched||0)>=(data.board.fetched||0)))data.board=LIVE.board;   // immer der neuere Stand: direkt vom Worker oder über GitHub
  return true;
 }
 // Protokoll: Fehler der Quellen mit Uhrzeit (letzte 40, nur wenn sich der Text ändert)
@@ -1638,7 +1638,7 @@ function renderPlan(){
  if(!arr.length&&!dep.length){hdr='Heute noch kein Tagesplan veröffentlicht';cls='bad'}
  else if(day&&day!==today){hdr=`Der Plan der Tafel ist vom ${day.split('-').reverse().join('.')} – für heute gibt es ihn noch nicht`;cls='bad'}
  else if(stale>45*60){hdr=`Tagesplan ${today.split('-').reverse().join('.')} · Stand der Tafel ${hm(b.fetched)} (alt)`;cls='warn'}
- else hdr=`Tagesplan ${today.split('-').reverse().join('.')} · ${arr.length} Ankünfte, ${dep.length} Abflüge · Tafel-Stand ${hm(b.fetched)}`;
+ else hdr=`Tagesplan ${today.split('-').reverse().join('.')} · ${arr.length} Ankünfte, ${dep.length} Abflüge · Tafel-Stand ${hm(b.fetched)} (${b.via==='direkt'?'direkt':'über GitHub'})`;
  const places=new Map();for(const f of [...arr,...dep])places.set(f.place,(places.get(f.place)||0)+1);
  const partOf=f=>{for(const fn of f.flights||[]){const k=fkey(fn);const e=PART.list.find(x=>x.key===k&&x.sched&&viDay(new Date(x.sched).getTime())===day);if(e)return e}return null};
  // Orte ohne eigene Liste, für die AeroDataBox Flüge liefert
