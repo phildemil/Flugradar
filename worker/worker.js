@@ -272,6 +272,43 @@ async function rtmDepartures() {
   return out;
 }
 
+// ---- Brüssel (BRU): Liste der Flüge nach Innsbruck + je Flug Detailabfrage (Status, tatsächliche Startzeit, Kennzeichen) ----
+const BRU_API = 'https://digitalservices-webapi.brusselsairport.be/api/v1';
+const BRU_MEM = new Map();
+async function bruJson(url) {
+  const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(7000) });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+async function bruDetail(id) {
+  const c = BRU_MEM.get(id), now = Date.now();
+  if (c && (c.done || now - c.t < 60000)) return c.v;
+  const r = ((await bruJson(BRU_API + '/ffp/flights/' + encodeURIComponent(id))).results || [])[0] || {};
+  const t = r.departure_flight && r.departure_flight.take_off_time;
+  const done = r.status === 'DEPARTED' && t && t.actual_take_off_time;
+  let reg = '';
+  if (done) { try { reg = (((await bruJson(BRU_API + '/ffp/flights/' + encodeURIComponent(id) + '/aircrafts')).results || [])[0] || {}).registration_number || ''; } catch (e) {} }
+  const v = { status: r.status || '', dep: done ? t.actual_take_off_time : null, reg };
+  BRU_MEM.set(id, { t: now, done: !!done, v });
+  if (BRU_MEM.size > 80) BRU_MEM.delete(BRU_MEM.keys().next().value);
+  return v;
+}
+async function bruDepartures() {
+  const d0 = new Date(Date.now() - 24 * 3600e3).toISOString().slice(0, 10), d1 = new Date(Date.now() + 36 * 3600e3).toISOString().slice(0, 10);
+  const j = await bruJson(BRU_API + '/flights?from=' + d0 + 'T00:00:00.000Z&until=' + d1 + 'T23:59:00.000Z&sortByScheduleTime=asc&size=30&page=0&direction=DEPARTURE&alwaysSearchNames=true&alsoSearchViaAirports=true&text=Innsbruck');
+  const out = [], now = Date.now();
+  for (const f of j.flights || []) {
+    if (!f.airport || f.airport.iata !== 'INN') continue;
+    const o = f.operatingFlightIdentification || {}, m = /^([A-Z0-9]{2})\s*0*(\d+[A-Z]?)$/.exec(String(o.flightNumber || '').trim()); if (!m) continue;
+    const st = Date.parse(f.scheduleTime), e = { ap: 'BRU', key: m[1] + m[2], sched: new Date(st).toISOString(), dep: null, depKind: 'Start', status: '' };
+    if (now - st < 8 * 3600e3 && st - now < 3 * 3600e3 && o.flightId) {
+      try { const v = await bruDetail(o.flightId); e.status = v.status; e.dep = v.dep; if (v.reg) e.reg = v.reg; } catch (er) {}
+    }
+    out.push(e);
+  }
+  return out;
+}
+
 async function partnerList(env) {
   const out = [], errors = [];
   const lgw = lgwDepartures().then(list => {
@@ -290,7 +327,8 @@ async function partnerList(env) {
   const vie = viennaDepartures().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('VIE: ' + (e.message || e)));
   const dus = dusDepartures().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('DUS: ' + (e.message || e)));
   const rtm = rtmDepartures().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('RTM: ' + (e.message || e)));
-  await Promise.all([lgw, ams, vie, dus, rtm]);
+  const bru = bruDepartures().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('BRU: ' + (e.message || e)));
+  await Promise.all([lgw, ams, vie, dus, rtm, bru]);
   try {
     if (env.SETTINGS) {
       const obs = await obsLoad(env), have = new Set(out.map(f => f.key + '@' + (f.sched || '').slice(0, 10)));
@@ -313,7 +351,7 @@ async function yaftFlight(env, id) {
 }
 
 // ---- Startbeobachtung: Meldet ein Abflughafen „gestartet“, wird das Flugzeug rund um den Flughafen gesucht und mit der Flugnummer verknüpft ----
-const OBS_APT = { LGW: [51.1481, -0.1903], VIE: [48.1103, 16.5697], DUS: [51.2895, 6.7668] }, OBS_INN = [47.2602, 11.344];
+const OBS_APT = { LGW: [51.1481, -0.1903], VIE: [48.1103, 16.5697], DUS: [51.2895, 6.7668], BRU: [50.9014, 4.4844] }, OBS_INN = [47.2602, 11.344];
 const OBS_ICAO = { U2: ['EZY', 'EJU'], DS: ['EZS'], BA: ['BAW', 'EFW', 'CFE', 'SHT'], HV: ['TRA'], EW: ['EWG', 'EWL', 'EWE'], OS: ['AUA'], TB: ['JAF'] };
 const RAD = Math.PI / 180;
 function distKm(a, b, c, d) { const p = (c - a) * RAD, q = (d - b) * RAD, x = Math.sin(p / 2) ** 2 + Math.cos(a * RAD) * Math.cos(c * RAD) * Math.sin(q / 2) ** 2; return 12742 * Math.asin(Math.sqrt(x)); }
