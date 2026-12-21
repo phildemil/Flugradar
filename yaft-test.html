@@ -26,6 +26,7 @@ Keine Schlüssel in die Adresse schreiben, wenn du den Link danach teilst.</p>
   <button id="clr">Leeren</button>
   <button id="inn">INN-Auswertung</button>
   <button id="org">Herkunft testen</button>
+  <button id="skel">Struktur</button>
 </div>
 <div id="tab"></div>
 <div id="sum"></div>
@@ -107,6 +108,17 @@ Keine Schlüssel in die Adresse schreiben, wenn du den Link danach teilst.</p>
     }
     tab.innerHTML=h+'</table></div><p style="color:#aeb8c4;font-size:12px">Felder eines Eintrags mit Flugnummer und Kennung: '+esc(schema)+'</p>';
   }
+  function skel(o,d){
+    if(o===null) return 'null';
+    if(Array.isArray(o)) return o.length? '['+o.length+'× '+skel(o[0],d+1)+']' : '[]';
+    if(typeof o==='object'){ if(d>5) return '{…}'; var pad='  '.repeat(d+1), out='{\n'; Object.keys(o).forEach(function(k){ out+=pad+k+': '+skel(o[k],d+1)+'\n'; }); return out+'  '.repeat(d)+'}'; }
+    return typeof o==='string'? JSON.stringify(o.slice(0,40)) : String(o);
+  }
+  document.getElementById('skel').onclick=async function(){
+    var url=u.value.trim(); if(!url) return; out.textContent='Lade …'; sum.innerHTML='';
+    try{ var r=await fetch(url,{cache:'no-store'}), js=await r.json(); out.textContent=skel(js,0); sum.innerHTML='<p>Struktur (Arrays zeigen nur das erste Element):</p>'; }
+    catch(e){ out.textContent='Fehler: '+(e.message||e); }
+  };
   document.getElementById('org').onclick=org;
   document.getElementById('inn').onclick=inn;
   document.getElementById('go').onclick=go;
