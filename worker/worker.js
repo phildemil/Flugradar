@@ -376,7 +376,8 @@ async function partnerArrivals() {
   })().catch(e => errors.push('BRU-Ankunft: ' + (e.message || e)));
   const ham = hamArrivals().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('HAM-Ankunft: ' + (e.message || e)));
   const bhx = bhxArrivals().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('BHX-Ankunft: ' + (e.message || e)));
-  await Promise.all([vie, dus, rtm, bru, ham, bhx]);
+  const hel = helArrivals().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('HEL-Ankunft: ' + (e.message || e)));
+  await Promise.all([vie, dus, rtm, bru, ham, bhx, hel]);
   return { arrivals: out, errors };
 }
 
@@ -444,6 +445,32 @@ async function bhxArrivals() {
   return out;
 }
 
+// ---- Helsinki (HEL): offene Finavia-Liste (ganze Woche); Abflug = Off-Block (Pushback), Ankunft = tatsächliche Landung; nur Flüge von/nach Innsbruck ----
+async function helFlights() {
+  const r = await fetch('https://www.finavia.fi/en/api/flights/all/hel/now', { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(9000), cf: { cacheTtl: 60, cacheEverything: true } });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const j = await r.json(); if (!j || !Array.isArray(j.dep) || !Array.isArray(j.arr)) throw new Error('unerwartetes Format');
+  return j;
+}
+async function helDepartures() {
+  const out = [], now = Date.now();
+  for (const f of (await helFlights()).dep) {
+    if (!f.destinationAirport || f.destinationAirport.iataCode !== 'INN') continue;
+    const k = hamKey(String(f.flightNumbers || '').split(',')[0]), st = Date.parse(f.scheduled); if (!k || !st || Math.abs(now - st) > 40 * 3600e3) continue;
+    out.push({ ap: 'HEL', key: k, sched: new Date(st).toISOString(), dep: f.statusCode === 'DEP' && f.offBlockTime ? new Date(f.offBlockTime).toISOString() : null, depKind: 'Pushback', status: f.statusText || '' });
+  }
+  return out;
+}
+async function helArrivals() {
+  const out = [], now = Date.now();
+  for (const f of (await helFlights()).arr) {
+    if (!f.originAirport || f.originAirport.iataCode !== 'INN') continue;
+    const k = hamKey(String(f.flightNumbers || '').split(',')[0]), st = Date.parse(f.scheduled); if (!k || !st || Math.abs(now - st) > 40 * 3600e3) continue;
+    out.push({ ap: 'HEL', key: k, sched: new Date(st).toISOString(), land: f.statusCode === 'LAN' && f.actualTime ? new Date(f.actualTime).toISOString() : null, kind: 'Landung' });
+  }
+  return out;
+}
+
 async function partnerList(env) {
   const out = [], errors = [];
   const lgw = lgwDepartures().then(list => {
@@ -465,7 +492,8 @@ async function partnerList(env) {
   const bru = bruDepartures().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('BRU: ' + (e.message || e)));
   const ham = hamDepartures().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('HAM: ' + (e.message || e)));
   const bhx = bhxDepartures().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('BHX: ' + (e.message || e)));
-  await Promise.all([lgw, ams, vie, dus, rtm, bru, ham, bhx]);
+  const hel = helDepartures().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('HEL: ' + (e.message || e)));
+  await Promise.all([lgw, ams, vie, dus, rtm, bru, ham, bhx, hel]);
   try {
     if (env.SETTINGS) {
       const obs = await obsLoad(env), have = new Set(out.map(f => f.key + '@' + (f.sched || '').slice(0, 10)));
@@ -490,7 +518,7 @@ async function yaftFlight(env, id) {
 }
 
 // ---- Startbeobachtung: Meldet ein Abflughafen „gestartet“, wird das Flugzeug rund um den Flughafen gesucht und mit der Flugnummer verknüpft ----
-const OBS_APT = { LGW: [51.1481, -0.1903], VIE: [48.1103, 16.5697], DUS: [51.2895, 6.7668], BRU: [50.9014, 4.4844], HAM: [53.6304, 9.9882], BHX: [52.4539, -1.7480] }, OBS_INN = [47.2602, 11.344];
+const OBS_APT = { LGW: [51.1481, -0.1903], VIE: [48.1103, 16.5697], DUS: [51.2895, 6.7668], BRU: [50.9014, 4.4844], HAM: [53.6304, 9.9882], BHX: [52.4539, -1.7480], HEL: [60.3172, 24.9633] }, OBS_INN = [47.2602, 11.344];
 const OBS_ICAO = { U2: ['EZY', 'EJU'], DS: ['EZS'], BA: ['BAW', 'EFW', 'CFE', 'SHT'], HV: ['TRA'], EW: ['EWG', 'EWL', 'EWE'], OS: ['AUA'], TB: ['JAF'] };
 const RAD = Math.PI / 180;
 function distKm(a, b, c, d) { const p = (c - a) * RAD, q = (d - b) * RAD, x = Math.sin(p / 2) ** 2 + Math.cos(a * RAD) * Math.cos(c * RAD) * Math.sin(q / 2) ** 2; return 12742 * Math.asin(Math.sqrt(x)); }
