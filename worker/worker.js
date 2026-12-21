@@ -758,6 +758,7 @@ const PLACE_IATA = { amsterdam: 'AMS', wien: 'VIE', 'london lgw': 'LGW', 'london
 // ---- Beobachter (Durable Object): verfolgt die Innsbruck-Flüge vom Einschalten des Transponders bis nach der Landung und zeichnet die Spur auf ----
 // Fragt gezielt nach Rufzeichen und Kennzeichen (bis 50 je Abfrage, weltweit, auch am Boden) – läuft unabhängig davon, ob die App offen ist.
 const TK = { tick: 15000 };
+const regForms = x => /^N\d/.test(x) ? [x] : [x.replace(/^([DGFI]|[A-Z0-9]{2})/, '$1-'), x];   // Kennzeichen mit und ohne Bindestrich abfragen
 function csKeys(log) {   // mitgeschriebene Landungen/Starts: Rufzeichen → Flugnummer, nur wenn eindeutig und an mindestens 2 Tagen gesehen
   const m = new Map();
   for (const [key, L] of Object.entries(log || {})) for (const x of L) { const o = m.get(x[1]) || m.set(x[1], {}).get(x[1]), id = x[4] + key; o[id] = (o[id] || 0) + (x[7] === x[1] ? 2 : 1); }
@@ -811,11 +812,11 @@ export class Tracker {
     if (!T.w) { T.at = Math.floor(now / 1000); await this.s.storage.put('tr', T); return 120000; }
     const L = [...w.cs.keys()].sort((a, b) => ((w.cs.get(b) || [])[3] || 0) - ((w.cs.get(a) || [])[3] || 0)).slice(0, 150), jobs = [];
     for (let i = 0; i < L.length; i += 50) jobs.push('callsign/' + L.slice(i, i + 50).join(','));
-    if (w.regs.size && c.n++ % 2 === 0) jobs.push('reg/' + [...w.regs.keys()].slice(0, 50).join(','));
+    if (w.regs.size && c.n++ % 2 === 0) jobs.push('reg/' + [...w.regs.keys()].slice(0, 25).flatMap(regForms).join(','));
     let err = null;
     await Promise.all(jobs.map(async j => {
       const r = await fetch('https://api.flyitalyadsb.com/v2/' + j + ',?fields=light', { headers: { 'X-Api-Key': FIA.key, 'User-Agent': UA }, signal: AbortSignal.timeout(8000) }).catch(e => { err = e.name; return null; });
-      if (!r) return; if (!r.ok) { err = 'HTTP ' + r.status; return; }
+      if (!r || r.status === 404) return; if (!r.ok) { err = 'HTTP ' + r.status; return; }
       T.used = +r.headers.get('x-fia-used-month') || T.used;
       const J = await r.json(), at0 = tSec(num(J.now) || now);
       for (const raw of J.ac || []) {
