@@ -414,7 +414,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='1.78 · 21.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='1.79 · 21.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -794,6 +794,8 @@ function matchBoard(){
    if(notYet(p,f))return false;
    // Ankunft schon gelandet: ein Flugzeug weit weg von INN (auch am Boden, z. B. in Graz) ist längst woanders
    if(k==='arr'&&p.d>15&&(LANDED[akey(f)]||/gelandet/i.test(f.info||'')))return false;
+   // Abflug ist laut Tafel schon gestartet: ein Flugzeug weit weg am Boden ist längst irgendwo gelandet und fliegt einen anderen Flug
+   if(k==='dep'&&p.d>15&&p.ground&&/(gestartet|abgeflogen)/i.test(f.info||''))return false;
    if(p.ground)return true;
    // Richtung muss stimmen: ein Abflug nach Bristol fliegt nicht Richtung Kroatien, ein Anflug aus London kommt nicht
    // von Süden. Geprüft wird die Lage des Fliegers von INN aus gegenüber der Richtung zum Ziel- bzw. Startort.
