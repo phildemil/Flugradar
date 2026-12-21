@@ -1,0 +1,13 @@
+name: probe-edi
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Einmaliger Test, ob die Seite normal antwortet
+        run: |
+          for u in https://www.edinburghairport.com/flights/arrivals https://www.edinburghairport.com/flights/departures; do
+            code=$(curl -s -o /tmp/p.html -w '%{http_code}' -A 'Bandplan/1.0 (private hobby project)' "$u")
+            echo "$u -> HTTP $code, $(wc -c </tmp/p.html) Bytes"
+            grep -qi 'just a moment' /tmp/p.html && echo "  Browserprüfung (Cloudflare) aktiv" || echo "  keine Browserprüfung erkannt"
+          done
