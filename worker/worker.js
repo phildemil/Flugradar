@@ -213,6 +213,12 @@ function cleanSettings(x) {
   const k = (x && x.cols) || {};
   out.cols.order = (Array.isArray(k.order) ? k.order : []).filter(c => COLK.includes(c));
   out.cols.hidden = (Array.isArray(k.hidden) ? k.hidden : []).filter(c => COLK.includes(c));
+  const BCK = ['time', 'flight', 'place', 'airline', 'type', 'live', 'tafel'], bc = (x && x.bcols) || {};
+  out.bcols = {};
+  for (const kd of ['arr', 'dep']) {
+    const q = bc[kd] || {};
+    out.bcols[kd] = { order: (Array.isArray(q.order) ? q.order : []).filter(c => BCK.includes(c)), hidden: (Array.isArray(q.hidden) ? q.hidden : []).filter(c => BCK.includes(c)) };
+  }
   out.ciView = x && x.ciView === 'gantt' ? 'gantt' : 'table';
   out.range = [50, 100, 200, 1000].includes(x && x.range) ? x.range : 100;
   out.others = !!(x && x.others);
