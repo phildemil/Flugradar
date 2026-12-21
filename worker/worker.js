@@ -98,9 +98,9 @@ async function positions(errors) {
   return { source: null, aircraft: [], at: Math.floor(Date.now() / 1000) };
 }
 // Einzelne Flugzeuge weltweit: bei FlyItalyADSB bis zu 50 in einer Abfrage; adsb.lol nur, wenn das nicht geht
-async function hexList(ids, errors) {
+async function hexList(ids, errors, noFia) {
   if (!ids.length) return [];
-  if (FIA.key && Date.now() >= PS.wait.FlyItalyADSB) {
+  if (!noFia && FIA.key && Date.now() >= PS.wait.FlyItalyADSB) {
     try { const j = await getJSON('https://api.flyitalyadsb.com/v2/icao/' + ids.slice().sort().join(',') + ',?fields=light&with=route'); return (j.ac || []).map(slim).filter(Boolean); }
     catch (e) { errors.push('FlyItalyADSB: ' + e.message); }
   }
@@ -112,10 +112,10 @@ async function hexList(ids, errors) {
   return out;
 }
 // Flugzeuge rund um mehrere Punkte (Radius R in NM), nur bestimmte Airlines. Nahe Punkte teilen sich eine Abfrage (bis 500 km).
-async function areaList(pts, pre, R, errors) {
+async function areaList(pts, pre, R, errors, noFia) {
   const m = new Map(), km = R * 1.852, near = s => pts.some(p => distKm(p[0], p[1], s.lat, s.lon) <= km), take = s => { if (s && s.cs && (!pre || pre.has(s.cs.slice(0, 3))) && near(s)) m.set(s.hex || s.cs, s); };
   let rest = pts.slice();
-  if (FIA.key && Date.now() >= PS.wait.FlyItalyADSB) {
+  if (!noFia && FIA.key && Date.now() >= PS.wait.FlyItalyADSB) {
     const jobs = [];
     while (rest.length && jobs.length < 4) {
       const reach = c => rest.filter(p => distKm(c[0], c[1], p[0], p[1]) <= 495 - km), c = rest.slice().sort((a, b) => reach(b).length - reach(a).length)[0], in1 = reach(c);
@@ -200,7 +200,7 @@ const MEM = new Map();
 async function cached(key, ttl, make, ctx) {
   const e = MEM.get(key), now = Date.now();
   const refresh = async () => { const val = await make(); MEM.set(key, { at: Date.now(), val, busy: false }); return val; };
-  if (!e || now - e.at >= ttl * 4000) return refresh();   // zu alt (z. B. Instanz lag lange still): nicht den alten Stand liefern, sondern frisch holen
+  if (!e || now - e.at >= ttl * 4000) return refresh();   // zu alt (z. B. Instanz lag lange still): frisch holen statt alten Stand liefern
   if (now - e.at >= ttl * 1000 && !(e.busy && now - e.busyAt < 20000)) {
     e.busy = true; e.busyAt = now;
     ctx.waitUntil(refresh().catch(() => { e.busy = false; }));
@@ -247,7 +247,7 @@ async function amsFlights(env) {
   for (const day of [0, 1]) {
     const d = new Date(Date.now() + day * 86400000 + 3600000).toISOString().slice(0, 10);
     for (let page = 0; page < 4; page++) {
-      const r = await fetch(`https://api.schiphol.nl/public/public-flights/v4/flights?flightDirection=D&route=INN&scheduleDate=${d}&page=${page}`, {
+      const r = await fetch('https://api.schiphol.nl/public/public-flights/v4/flights?flightDirection=D&route=INN&scheduleDate=' + d + '&page=' + page, {
         headers: { Authorization: 'Bearer ' + tok, Accept: 'application/json', app_id: env.SCHIPHOL_ID },
       });
       if (!r.ok) throw new Error('Flights HTTP ' + r.status + ' ' + (await r.text()).slice(0, 200));
@@ -729,6 +729,112 @@ async function csWatch(env, obs) {
   }
   if (neu) await env.SETTINGS.put('cslog', JSON.stringify(log));
 }
+// ---- Innsbruck-Rufzeichen: welche Rufzeichen flogen in den letzten Wochen von oder nach INN? (Flughistorie von FlyItalyADSB, 1-mal je Tag geholt) ----
+async function csiLoad(env) { try { return JSON.parse((await env.SETTINGS.get('csi')) || '{}'); } catch (e) { return {}; } }
+async function csiUpdate(env) {
+  if (!FIA.key) return;
+  const c = await csiLoad(env), now = Date.now(), d = c.d || (c.d = {}), miss = [];
+  for (let i = 1; i <= 6; i++) { const day = new Date(now - i * 86400e3).toISOString().slice(0, 10); if (i === 1 && new Date(now).getUTCHours() < 3) continue; for (const k of ['A', 'D']) if (!d[day + k]) miss.push([day, k]); }
+  if (!miss.length || now - (c.t || 0) < 240000) return;
+  c.t = now;
+  for (const [day, k] of miss.slice(0, 2)) {
+    try {
+      const r = await fetch('https://api.flyitalyadsb.com/v2/flights/airport/INN?type=' + (k === 'A' ? 'arrivals' : 'departures') + '&date=' + day, { headers: { 'X-Api-Key': FIA.key, 'User-Agent': UA }, signal: AbortSignal.timeout(8000) });
+      if (!r.ok) continue;
+      const L = (await r.json()).flights || [];
+      d[day + k] = L.map(f => { const o = (k === 'A' ? f.from : f.to) || {}; return [String(f.callsign || '').trim(), o.airport || '', o.iata || '']; }).filter(x => /^[A-Z]{3}\d/.test(x[0]) && x[1] && x[1] !== APT.icao);
+    } catch (e) {}
+  }
+  for (const k of Object.keys(d)) if (now - Date.parse(k.slice(0, 10)) > 28 * 86400e3) delete d[k];
+  await env.SETTINGS.put('csi', JSON.stringify(c));
+}
+function csiMap(c) {   // Rufzeichen → { k: A/D, ic, ia, n }; fliegt eines uneinheitlich, zählt die häufigste Strecke
+  const m = new Map();
+  for (const [key, L] of Object.entries((c && c.d) || {})) for (const [cs, ic, ia] of L) { const o = m.get(cs) || m.set(cs, {}).get(cs), id = key.slice(10) + ic; (o[id] = o[id] || { k: key.slice(10), ic, ia, n: 0 }).n++; }
+  return new Map([...m].map(([cs, o]) => [cs, Object.values(o).sort((a, b) => b.n - a.n)[0]]));
+}
+const PLACE_IATA = { amsterdam: 'AMS', wien: 'VIE', 'london lgw': 'LGW', 'london gatwick': 'LGW', eindhoven: 'EIN', rotterdam: 'RTM', manchester: 'MAN', bristol: 'BRS', birmingham: 'BHX', edinburgh: 'EDI', newcastle: 'NCL', hamburg: 'HAM', 'düsseldorf': 'DUS', 'brüssel': 'BRU', antwerpen: 'ANR', dublin: 'DUB', 'london ltn': 'LTN', 'london luton': 'LTN', 'london stn': 'STN', 'london stansted': 'STN', 'london lcy': 'LCY', 'london city': 'LCY', kopenhagen: 'CPH', billund: 'BLL', helsinki: 'HEL', stockholm: 'ARN', 'göteborg': 'GOT', warschau: 'WAW', 'tel aviv': 'TLV' };
+
+// ---- Beobachter (Durable Object): verfolgt die Innsbruck-Flüge vom Einschalten des Transponders bis nach der Landung und zeichnet die Spur auf ----
+// Fragt gezielt nach Rufzeichen und Kennzeichen (bis 50 je Abfrage, weltweit, auch am Boden) – läuft unabhängig davon, ob die App offen ist.
+const TK = { tick: 15000 };
+function csKeys(log) {   // mitgeschriebene Landungen/Starts: Rufzeichen → Flugnummer, nur wenn eindeutig und an mindestens 2 Tagen gesehen
+  const m = new Map();
+  for (const [key, L] of Object.entries(log || {})) for (const x of L) { const o = m.get(x[1]) || m.set(x[1], {}).get(x[1]), id = x[4] + key; o[id] = (o[id] || 0) + (x[7] === x[1] ? 2 : 1); }
+  return new Map([...m].filter(([, o]) => Object.keys(o).length === 1 && Object.values(o)[0] >= 2).map(([cs, o]) => [cs, Object.keys(o)[0]]));
+}
+function tkWanted(board, csi, adb, snap, near, now, keys) {   // Eintrag: [A/D, ICAO, IATA, wie oft gesehen, Flugnummer falls bekannt]
+  const cs = new Map(), regs = new Map(), al = f => { const m = /^([A-Z0-9]{2})\s/.exec((f.flights[0] || '') + ' '); return (m && CS_ICAO[m[1]]) || []; };
+  for (const [k, kind] of [['arrivals', 'A'], ['departures', 'D']]) for (const f of (board && board[k]) || []) {
+    const inf = f.info || '', m = /(\d{1,2}:\d{2})/.exec(inf), T = viennaMs(board.day, m ? m[1] : f.time), M = 60000;
+    if (/annul|gestrichen|cancel/i.test(inf)) continue;
+    if (kind === 'A' ? /gelandet/i.test(inf) ? now - T > 10 * M : now - T > 120 * M || T - now > 300 * M : /gestartet/i.test(inf) ? now - T > 240 * M : T - now > 60 * M || now - T > 180 * M) continue;
+    const ap = PLACE_IATA[String(f.place || '').toLowerCase().trim()], ic = al(f), key = hamKey(f.flights[0]);
+    for (const [c, o] of csi) if (o.k === kind && ic.includes(c.slice(0, 3)) && (!ap || o.ia === ap)) { const y = keys && keys.get(c); cs.set(c, [kind, o.ic, o.ia, o.n, y && y[0] === kind ? y.slice(1) : null]); }
+    const x = Object.values(adb || {}).find(q => q.key === key && q.dir === kind && Math.abs(Date.parse(kind === 'A' ? q.sa : q.sd) - T) < 6 * 3600e3);
+    if (x && x.cs) { const y = cs.get(x.cs); cs.set(x.cs, [kind, (y && y[1]) || '', x.ap, (y && y[3]) || 0, key]); }   // AeroDataBox nennt das Rufzeichen zur Flugnummer
+    if (kind === 'A') { const s = ((snap && snap.flights) || []).find(q => q.key === key && q.reg && Math.abs(Date.parse(q.sched) - T) < 6 * 3600e3); if (s) regs.set(s.reg.replace(/-/g, ''), ['A', '', s.ap, 0, key]); }   // Kennzeichen vom Abflughafen
+    for (const n of Object.values(near || {})) if (ic.includes(n.cs.slice(0, 3)) && !cs.has(n.cs)) cs.set(n.cs, null);   // im Anflug gesehen, Strecke noch unbekannt
+  }
+  return { cs, regs };
+}
+function tkPoint(tr, a, t) {   // Punkt anhängen, Geraden ausdünnen
+  const p = [a.lat, a.lon, t, a.ground ? 0 : a.alt], P = tr.p, l = P[P.length - 1], v = P[P.length - 2];
+  if (l && (t <= l[2] || distKm(l[0], l[1], p[0], p[1]) < (a.ground ? 0.05 : 0.3))) return;
+  if (l && v && t - v[2] < 75 && !a.ground && adiffW(brg(v[0], v[1], l[0], l[1]), brg(l[0], l[1], p[0], p[1])) < 2 && Math.abs(p[3] - v[3]) < 2500) P[P.length - 1] = p; else P.push(p);
+  if (P.length > 500) P.splice(1, 1);
+}
+export class Tracker {
+  constructor(state, env) { this.s = state; this.env = env; this.T = null; this.c = { at: 0, csiAt: 0, n: 0 }; }
+  async load() { if (!this.T) this.T = (await this.s.storage.get('tr')) || { t: {}, at: 0 }; return this.T; }
+  async fetch(req) {
+    const T = await this.load(), u = new URL(req.url), full = u.searchParams.get('tr') === '1', now = Math.floor(Date.now() / 1000);
+    if (!(await this.s.storage.getAlarm())) await this.s.storage.setAlarm(Date.now() + 500);
+    const trk = Object.values(T.t).filter(x => now - x.a.at < 1500).map(x => ({ ...x.a, kn: x.kn, ...(full ? { tr: x.p } : {}) }));
+    return new Response(JSON.stringify({ at: T.at, trk, info: { gesucht: T.w || 0, naechster: T.next || 0, fehler: T.err || null, verbraucht: T.used || null } }), { headers: { 'Content-Type': 'application/json' } });
+  }
+  async alarm() {
+    let next = 60000;
+    try { next = await this.tick(); } catch (e) { (await this.load()).err = String(e.message || e).slice(0, 120); }
+    this.T.next = next; await this.s.storage.setAlarm(Date.now() + next);
+  }
+  async tick() {
+    const env = this.env, T = await this.load(), now = Date.now(), c = this.c; FIA.key = (env.FLYITALY_KEY || '').trim();
+    if (!FIA.key) return 600000;
+    const js = async k => { try { return JSON.parse((await env.SETTINGS.get(k)) || '{}'); } catch (e) { return {}; } };
+    if (now - c.at > 60000) { const o = await js('obs'); c.board = o.board; c.near = o.near; c.adb = (await js('adb')).flights; c.snap = await js('snap'); c.at = now; }
+    if (!c.csi || now - c.csiAt > 600000) { c.csi = csiMap(await csiLoad(env)); c.keys = csKeys(await js('cslog')); c.csiAt = now; }
+    const w = c.board && c.board.day ? tkWanted(c.board, c.csi, c.adb, c.snap, c.near, now, c.keys) : { cs: new Map(), regs: new Map() };
+    for (const x of Object.values(T.t)) if (x.a.cs && now / 1000 - x.a.at < 1200 && !w.cs.has(x.a.cs)) w.cs.set(x.a.cs, x.kn);
+    T.w = w.cs.size + w.regs.size;
+    for (const [h, x] of Object.entries(T.t)) if (now / 1000 - x.a.at > 1500) delete T.t[h];
+    if (!T.w) { T.at = Math.floor(now / 1000); await this.s.storage.put('tr', T); return 120000; }
+    const L = [...w.cs.keys()].sort((a, b) => ((w.cs.get(b) || [])[3] || 0) - ((w.cs.get(a) || [])[3] || 0)).slice(0, 150), jobs = [];
+    for (let i = 0; i < L.length; i += 50) jobs.push('callsign/' + L.slice(i, i + 50).join(','));
+    if (w.regs.size && c.n++ % 2 === 0) jobs.push('reg/' + [...w.regs.keys()].slice(0, 50).join(','));
+    let err = null;
+    await Promise.all(jobs.map(async j => {
+      const r = await fetch('https://api.flyitalyadsb.com/v2/' + j + ',?fields=light', { headers: { 'X-Api-Key': FIA.key, 'User-Agent': UA }, signal: AbortSignal.timeout(8000) }).catch(e => { err = e.name; return null; });
+      if (!r) return; if (!r.ok) { err = 'HTTP ' + r.status; return; }
+      T.used = +r.headers.get('x-fia-used-month') || T.used;
+      const J = await r.json(), at0 = tSec(num(J.now) || now);
+      for (const raw of J.ac || []) {
+        const a = slim(raw); if (!a || !a.hex) continue;
+        const at = at0 - (a.seen || 0); if (at0 - at > 300) continue;
+        const k1 = w.cs.get(a.cs) || null, k2 = w.regs.get((a.reg || '').replace(/-/g, '')) || null, kn = k2 && !(k1 && k1[4]) && !(a.ground === false && !k1) ? k2 : k1, o = T.t[a.hex];
+        if (o && o.a.cs !== a.cs && a.cs && o.a.cs && at - o.a.at > 0) delete T.t[a.hex];   // neues Rufzeichen: neuer Flug, neue Spur
+        const x = T.t[a.hex] || (T.t[a.hex] = { p: [], a: null, kn }); if (x.a && at < x.a.at) continue;
+        delete a.seen; delete a.desc; x.a = { ...a, at }; x.kn = kn || x.kn; tkPoint(x, a, at);
+      }
+    }));
+    T.err = err; T.at = Math.floor(now / 1000); await this.s.storage.put('tr', T);
+    return err === 'HTTP 429' ? 60000 : TK.tick * Math.max(1, Math.ceil(jobs.length / 2));
+  }
+}
+async function trkGet(env, full) {
+  if (!env.TRACK) return null;
+  const r = await env.TRACK.get(env.TRACK.idFromName('inn')).fetch('https://t/get' + (full ? '?tr=1' : '')); return r.json();
+}
 async function observeStarts(env) {
   if (!env.SETTINGS) return 'kein Speicher';
   const obs = await obsLoad(env); obs.bound = obs.bound || {}; obs.deps = obs.deps || {};
@@ -812,6 +918,8 @@ export default {
     FIA.key = (env.FLYITALY_KEY || '').trim();
     ctx.waitUntil(kickGithub(env).then(r => console.log('cron', r)));
     ctx.waitUntil(adbTick(env).then(r => console.log('adb', r)).catch(e => console.log('adb-Fehler', e.message)));
+    ctx.waitUntil(csiUpdate(env).catch(e => console.log('csi-Fehler', e.message)));
+    ctx.waitUntil(trkGet(env, false).then(r => console.log('Beobachter', JSON.stringify(r && r.info))).catch(e => console.log('Beobachter-Fehler', e.message)));   // hält den Beobachter am Laufen
     ctx.waitUntil(observeStarts(env).then(r => console.log('obs', r)).catch(e => console.log('obs-Fehler', e.message)));
   },
   async fetch(request, env, ctx) {
@@ -864,6 +972,7 @@ export default {
       return new Response(JSON.stringify({ generated: Math.floor(Date.now() / 1000), flights: out }), { headers: { ...CORS, 'Cache-Control': 'no-store' } });
     }
     if (url.pathname === '/cslog') return new Response((await env.SETTINGS.get('cslog')) || '{}', { headers: { ...CORS, 'Cache-Control': 'no-store' } });
+    if (url.pathname === '/trk') return new Response(JSON.stringify(await trkGet(env, url.searchParams.get('tr') === '1')), { headers: { ...CORS, 'Cache-Control': 'no-store' } });
     if (url.pathname === '/obs') {
       if (!env.SETTINGS) return new Response(JSON.stringify({ error: 'kein Speicher' }), { status: 502, headers: CORS });
       let obs = await obsLoad(env);
@@ -886,17 +995,22 @@ export default {
     if (url.pathname !== '/state') {
       return new Response(JSON.stringify({ ok: true, hint: '/state liefert Positionen und Flughafentafel für INN' }), { headers: CORS });
     }
-    const [pos, brdW] = await Promise.all([
+    const [posAll, brdW] = await Promise.all([
       cached('pos', 12, () => { const e = []; return positions(e).then(v => ({ ...v, errs: e })); }, ctx),
       cached('board', 20, () => obsLoad(env).then(o => ({ b: o.board || null, errs: o.boardErr ? [o.boardErr] : [] })), ctx),
     ]);
+    // ?net=fia oder ?net=lol: nur dieses eine Netz zeigen (zum Vergleichen)
+    const net = { fia: 'FlyItalyADSB', lol: 'adsb.lol' }[url.searchParams.get('net')] || null, nowMs = Date.now(), nets = {};
+    for (const [n] of SOURCES) { const L = PS.last[n]; nets[n] = { n: L ? L.v.aircraft.length : null, alter: L ? Math.round((nowMs - L.t) / 1000) : null, pause: Math.max(0, Math.ceil((PS.wait[n] - nowMs) / 1000)) }; }
+    const one = net && PS.last[net], pos = !net ? posAll : { ...posAll, source: net, at: one ? one.v.at : Math.floor(nowMs / 1000), aircraft: one && nowMs - one.t < 120000 ? one.v.aircraft : [] };
     const brd = brdW.b, errors = [...pos.errs, ...brdW.errs];
     // Ein Paket: ?hex=… (verfolgte Flieger außerhalb des Umkreises) und ?pts=…&pre=…&r=… (Startflughäfen) kommen gleich mit
     const have = new Set(pos.aircraft.map(a => a.hex)), P = qPts(url), PR = qPre(url);
-    const [far, area] = await Promise.all([hexList(qIds(url, 'hex', 40).filter(h => !have.has(h)), errors).catch(() => []), P.length && PR.size ? areaList(P, PR, Math.min(120, Math.max(20, +url.searchParams.get('r') || 60)), errors).catch(() => null) : null]);
+    const [far, area] = await Promise.all([hexList(qIds(url, 'hex', 40).filter(h => !have.has(h)), errors, net === 'adsb.lol').catch(() => []), P.length && PR.size ? areaList(P, PR, Math.min(120, Math.max(20, +url.searchParams.get('r') || 60)), errors, net === 'adsb.lol').catch(() => null) : null]);
+    const full = url.searchParams.get('tr') === '1', tk = net === 'adsb.lol' ? null : await cached('trk' + full, full ? 12 : 8, () => trkGet(env, full), ctx).catch(() => null);   // verfolgte Innsbruck-Flüge, mit tr=1 samt ganzer Spur
     const out = {
       _lizenz: 'Positionen: FlyItalyADSB (flyitalyadsb.com, CC BY-SA 4.0), adsb.lol (ODbL 1.0). Flugtafel: Flughafen Innsbruck.',
-      generated: pos.at, source: pos.source, airport: APT, aircraft: [...pos.aircraft, ...far.filter(a => !have.has(a.hex))], ...(area ? { area } : {}), v: 2, board: brd, errors,
+      generated: pos.at, source: pos.source, airport: APT, aircraft: [...pos.aircraft, ...far.filter(a => !have.has(a.hex))], ...(area ? { area } : {}), ...(tk && tk.trk ? { trk: tk.trk } : {}), nets, v: 2, board: brd, errors,
     };
     return new Response(JSON.stringify(out), { headers: { ...CORS, 'Cache-Control': 'no-store' } });
   },

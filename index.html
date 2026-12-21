@@ -70,7 +70,7 @@ header{padding:calc(env(safe-area-inset-top) + 8px) max(14px,env(safe-area-inset
 #status .short{display:none}.pm{display:none}@media(max-width:600px){.pm{display:block!important}}#openSettings{display:none}
 .gear{width:38px;padding:0;font-size:18px;line-height:1}
 .ms{padding:12px 0;border-top:1px solid var(--line)}.ms:first-child{padding-top:0;border-top:0}.ms:last-child{padding-bottom:0}
-#srcInfo .cur{margin:6px 0 0;font-size:13px;color:var(--mute)}#srcInfo .cur b{display:inline;margin:0;color:var(--ink);font-weight:600}#srcInfo h3{margin:0 0 6px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);font-weight:700}
+#srcInfo .rsel.full{width:100%;margin-top:6px;padding:9px 8px;font-size:15px;background:var(--soft);border:1px solid var(--geo)}#srcInfo .cur+.sw{margin-top:16px}#srcInfo .sr{grid-template-columns:116px 1fr;margin-top:7px}#srcInfo .sr em{display:flex;gap:8px;align-items:baseline}#srcInfo .sr i{flex:none;width:8px;height:8px;border-radius:50%}#srcInfo .cur{margin:6px 0 0;font-size:13px;color:var(--mute)}#srcInfo .cur b{display:inline;margin:0;color:var(--ink);font-weight:600}#srcInfo h3{margin:0 0 6px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);font-weight:700}
 .mi{display:flex;justify-content:space-between;align-items:center;width:100%;border:0;background:none;padding:9px 0;font-weight:600;font-size:15px;cursor:pointer;color:var(--ink);text-align:left}#srcInfo .mi span{color:var(--ink)}#srcInfo .mi small{display:block;font-weight:400;font-size:12px;color:var(--mute);margin-top:1px}.mi i{font-style:normal;color:var(--mute);font-size:20px;line-height:1}
 #srcInfo .ms details{border:0;margin:0;padding:0}#srcInfo summary{font-weight:600;font-size:15px;cursor:pointer;padding:3px 0}
 #srcInfo details .cr{display:block;margin-top:6px;font-size:12px;line-height:1.5;color:var(--mute)}#srcInfo .cr a{color:inherit}
@@ -303,7 +303,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <style>
 #radar{display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--line);min-height:0;overflow:auto}
 .rhead{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px 4px;flex-wrap:wrap}
-.rsel{background:var(--panel);color:var(--ink);border:1px solid var(--geo);border-radius:8px;padding:6px 8px;font:600 13px inherit}
+.rsel{background:var(--panel);color:var(--ink);border:1px solid var(--geo);border-radius:8px;padding:6px 8px;font-family:inherit;font-size:13px;font-weight:600}
 .rhead b{font:700 20px "Barlow Condensed",sans-serif}
 .seg{display:flex;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:2px}
 .seg button{border:0;background:none;height:32px;padding:0 10px;border-radius:7px;font-weight:600;color:var(--mute);cursor:pointer;font-size:14px}
@@ -334,10 +334,13 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 #rinfo dl{display:grid;grid-template-columns:auto 1fr;gap:1px 10px;margin:0}
 #rinfo dt{color:var(--mute)}#rinfo dd{margin:0;font-variant-numeric:tabular-nums}
 #rinfo a{color:var(--dep)}
+#rinfo .rbs{display:flex;gap:8px;margin:8px 0 2px}#rinfo .rbs button{flex:1 1 auto;min-height:36px;padding:0 8px;white-space:nowrap;border:1px solid var(--line);border-radius:8px;background:var(--soft);color:var(--ink);font-family:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
+#rinfo .mi1{display:none}#rinfo.mini dl,#rinfo.mini .rfoot{display:none}#rinfo.mini .mi1{display:block}#rinfo.mini .rbs{margin:6px 0 0}
 #rinfo .rfoot{margin-top:4px;font-size:12.5px;color:var(--mute)}
 .rlist{padding:0 14px 14px}
 .rlist h4{margin:10px 0 4px;font-size:13px;color:var(--mute)}
 .rl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line);cursor:pointer;width:100%;text-align:left;background:none;border-left:0;border-right:0;border-top:0}
+.rl.sel{margin:0 -8px;padding-left:8px;padding-right:8px;width:calc(100% + 16px);border-radius:8px}
 .rl b{font:700 17px "Barlow Condensed",sans-serif}
 .rl span{color:var(--mute);font-size:13px}
 .rl .r{font:700 17px "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
@@ -416,7 +419,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='2.13 · 21.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='2.20 · 22.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -455,7 +458,16 @@ const st={selF:null,ciView:store.get('ciView2','table'),tab:store.get('tab','ci'
 // „Unser System“ arbeitet ohne YAFT (klar getrennt). YAFT dient nur der YAFT-Ansicht am Radar.
 const OWN_USES_YAFT=false;
 // Datenquelle der Positionen von Hand wählen (pro Gerät gemerkt)
-const SRC={pos:store.get('srcpos','auto')};
+const SRC={pos:({worker:'auto','adsb.lol':'lol'})[store.get('srcpos','auto')]||store.get('srcpos','auto'),board:store.get('srcboard','auto')};
+// Auswahl der Datenquellen mit Erklärung, was dabei passiert
+const SRC_OPT={
+ pos:[['auto','Automatisch (empfohlen)','Beide Radarnetze zusammen, dazu die Verfolgung der Innsbruck-Flüge. Fällt ein Netz aus, läuft das andere allein weiter.'],
+  ['fia','Nur FlyItaly','Unser Hauptnetz mit Verfolgung der Innsbruck-Flüge, aber ohne adsb.lol. Zum Testen, was es allein sieht.'],
+  ['lol','Nur adsb.lol','Das Zusatznetz allein, ohne Verfolgung. Es sperrt uns manchmal für eine Minute, dann fehlen Flieger.'],
+  ['github','Nur GitHub (nicht live)','Notlösung: ein Stand alle paar Minuten, die Flieger springen.']],
+ board:[['auto','Automatisch (empfohlen)','Beide Wege laufen, angezeigt wird immer der neuere Stand.'],
+  ['direkt','Nur direkt','Der Worker holt die Tafel alle 5 Minuten selbst. Fehlt sie dort, wird GitHub gezeigt.'],
+  ['github','Nur über GitHub','GitHub holt die Tafel alle 5 Minuten, sie kommt etwa eine Minute später an.']]};
 let data=null,loadErr='',planes=[],apt={icao:'LOWI',iata:'INN',name:'Innsbruck',lat:47.2602,lon:11.3439};
 let RULES={default:{open:150,close:40,src:'Flughafen-Regel'},airlines:{},flights:{},airportOpensAt:'05:00'},rulesTs=0;
 let OVR=store.get('rules_override',{airlines:{}});OVR.airlines=OVR.airlines||{};
@@ -470,9 +482,11 @@ const dist=(a,b,c,d)=>{const x=Math.sin((c-a)*R/2)**2+Math.cos(a*R)*Math.cos(c*R
 const bearing=(a,b,c,d)=>{const y=Math.sin((d-b)*R)*Math.cos(c*R),x=Math.cos(a*R)*Math.sin(c*R)-Math.sin(a*R)*Math.cos(c*R)*Math.cos((d-b)*R);return(Math.atan2(y,x)/R+360)%360};
 const adiff=(a,b)=>{const d=Math.abs(a-b)%360;return d>180?360-d:d};
 
+const fnKey=s=>{const m=/^([A-Z0-9]{2})\s*0*(\d+[A-Z]?)$/.exec(String(s||'').trim());return m?m[1]+m[2]:''};
+const AP_X={EGKK:['LGW','London Gatwick'],EGLL:['LHR','London Heathrow'],EGLC:['LCY','London City'],EGGW:['LTN','London Luton'],EGSS:['STN','London Stansted'],EHAM:['AMS','Amsterdam'],EHEH:['EIN','Eindhoven'],EHRD:['RTM','Rotterdam'],LOWW:['VIE','Vienna'],EDDL:['DUS','Düsseldorf'],EDDH:['HAM','Hamburg'],EDDM:['MUC','Munich'],EDDF:['FRA','Frankfurt'],EBBR:['BRU','Brussels'],EBAW:['ANR','Antwerpen'],EGCC:['MAN','Manchester'],EGGD:['BRS','Bristol'],EGBB:['BHX','Birmingham'],EGPH:['EDI','Edinburgh'],EGNT:['NCL','Newcastle'],EIDW:['DUB','Dublin'],EKCH:['CPH','Copenhagen'],EKBI:['BLL','Billund'],EFHK:['HEL','Helsinki'],ESSA:['ARN','Stockholm'],ESGG:['GOT','Göteborg'],ENGM:['OSL','Oslo'],EPWA:['WAW','Warsaw'],LLBG:['TLV','Tel Aviv'],LSZH:['ZRH','Zurich'],LOWI:['INN','Innsbruck']};
 function routeOf(codes){
  if(!codes||codes.length<2)return null;
- const ap=data.airports||{};
+ const ap=new Proxy(data.airports||{},{get:(o,c)=>o[c]||AP_X[c]});
  return{codes,iata:codes.map(c=>(ap[c]&&ap[c][0])||c),names:codes.map(c=>(ap[c]&&ap[c][1])||c)};
 }
 function classify(p){
@@ -498,20 +512,36 @@ function classify(p){
 let STICKY=store.get('sticky2',{});   // 'sticky2': alte gemerkte Zuordnungen (vor v1.49) verworfen
 let lastSel=null,BOARD_PREF=new Set(); // letzter bekannter Stand des ausgewählten Fliegers
 // Flugspur: die letzten 25 min jedes Fliegers (solange die App offen ist). Zeigt Warteschleifen und Anflugbögen.
-const TRAIL=new Map();let trailGen=0;
+const TRAIL=new Map(),TRK=new Map();let trailGen=0,trkAt=0;   // TRK: vom Worker verfolgte Innsbruck-Flüge (hex → Rufzeichen) mit Spur ab dem Abflughafen
 function addTrail(){
  if(!data||data.generated===trailGen)return;trailGen=data.generated;
  const t=data.generated*1000;
  for(const a of data.aircraft||[]){
-  if(a.lat==null||a.ground)continue;
+  if(a.lat==null||(a.ground&&!TRK.has(a.hex)))continue;
   let tr=TRAIL.get(a.hex);if(!tr){tr=[];TRAIL.set(a.hex,tr)}
   const last=tr[tr.length-1];
-  if(last&&dist(last[0],last[1],a.lat,a.lon)<=.4)continue;
+  if(last&&dist(last[0],last[1],a.lat,a.lon)<=(a.ground?.06:.4))continue;
   // Älterer Stand aus einer anderen Quelle liegt „hinter“ dem Flieger: nicht in die Spur, sonst entsteht ein Zickzack
   if(last&&a.trk!=null&&dist(last[0],last[1],a.lat,a.lon)<15&&adiff(bearing(last[0],last[1],a.lat,a.lon),a.trk)>100)continue;
   tr.push([a.lat,a.lon,t]);
  }
- for(const [h,tr] of TRAIL){while(tr.length&&t-tr[0][2]>25*60000)tr.shift();if(!tr.length)TRAIL.delete(h)}
+ for(const [h,tr] of TRAIL){while(tr.length&&t-tr[0][2]>(TRK.has(h)?8*60:25)*60000)tr.shift();if(!tr.length)TRAIL.delete(h)}
+}
+// Verfolgte Innsbruck-Flüge vom Worker einmischen: Position (auch am Boden des Abflughafens), bekannte Strecke und – einmal pro Minute – die ganze Spur
+function trkMerge(j){
+ if(!j.trk)return;
+ const G=nn(j.generated)||Math.floor(Date.now()/1000),L=j.aircraft||(j.aircraft=[]),ix=new Map(L.map((a,i)=>[a.hex,i]));
+ for(const t of j.trk){
+  const seen=Math.max(0,G-t.at),i=ix.get(t.hex),{tr,at,...a}=t;a.seen=seen;
+  if(i==null){if(seen<=(a.ground?300:90))L.push({...a,far:true})}   // älter: Signal weg, das übernimmt die blasse Anzeige „nicht mehr empfangen“
+  else{const o=L[i];L[i]={...(seen<(o.seen||0)-2?{...o,...a}:o),kn:a.kn,...(o.far?{far:true}:{})}}
+  if(a.kn&&TRK.get(t.hex)!==t.cs){TRK.set(t.hex,t.cs);TRAIL.delete(t.hex)}
+  if(tr&&tr.length&&a.kn){
+   const S=tr.map(p=>[p[0],p[1],p[2]*1000]),e=S[S.length-1][2],loc=(TRAIL.get(t.hex)||[]).filter(p=>p[2]>e+4000);
+   TRAIL.set(t.hex,[...S,...loc]);
+  }
+ }
+ const have=new Set(j.trk.map(t=>t.hex));for(const h of TRK.keys())if(!have.has(h))TRK.delete(h);
 }
 // Umlauf: welche Ankunft bringt das Flugzeug für welchen Abflug? Zuerst die übliche Nummernfolge (U2 8701 → U2 8702),
 // sonst der nächste freie Abflug derselben Airline 25 min bis 3 h nach der Ankunft (z. B. HV 6605 → HV 6926).
@@ -826,6 +856,11 @@ function matchBoard(){
   const etaReal=p=>p.d*1.1/800*60+10;
   const sane=(p,f)=>{
    if(notYet(p,f))return false;
+   // Ankunft, Flieger steht noch am Boden: nur am Abflughafen dieses Fluges und nur, wenn die Zeit bis zur Landung dazu passt
+   if(k==='arr'&&p.ground&&p.d>15){
+    const ll=placeLL(f.place),off=(tNow+(p.d*1.1/800*60+22)*60000-fTime(f))/60000;
+    if((ll&&dist(ll[0],ll[1],p.lat,p.lon)>25)||off<-100||off>75)return false;
+   }
    // Ankunft schon gelandet: ein Flugzeug weit weg von INN (auch am Boden, z. B. in Graz) ist längst woanders
    if(k==='arr'&&p.d>15&&(LANDED[akey(f)]||/gelandet/i.test(f.info||'')))return false;
    // Abflug ist laut Tafel schon gestartet: ein Flugzeug weit weg am Boden ist längst irgendwo gelandet und fliegt einen anderen Flug
@@ -846,7 +881,7 @@ function matchBoard(){
    return !(T<tNow-10*60000&&p.d>20);                       // schon gelandet, aber noch weit weg in der Luft
   };
   for(const f of b[kind]){
-   f.p=null;f.kind=k;f.viaStart=null;f.viaYaft=null;f.viaObs=null;
+   f.p=null;f.kind=k;f.viaStart=null;f.viaYaft=null;f.viaObs=null;f.viaKn=null;
    if(k==='dep'){const ys=yinFor(f);
     if(ys){if(ys.ground&&ys.lat!=null&&dist(ys.lat,ys.lon,apt.lat,apt.lon)>15){noteDepLanding(f,ys.hex,true);continue}
     f.viaYaft={hex:ys.hex};const p=planes.find(x=>x.hex===ys.hex);if(p&&!p.fl){f.p=p;p.fl=f}continue}}
@@ -872,6 +907,38 @@ function matchBoard(){
     }
    }
    if(!f.p&&pref.size)rest.push({f,pref});
+  }
+  // Bekanntes Innsbruck-Rufzeichen (flog in den letzten Wochen dieselbe Strecke): Airline, Ort und Zeit müssen passen. Am Boden des
+  // Abflughafens zählt die Zeit bis zum geplanten Start. Kommen zwei Flüge oder zwei Flieger fast gleich gut infrage, bleibt es offen.
+  {
+   const best=new Map();
+   for(const p of planes){
+    if(p.fl||!p.kn||!p.cs||p.kn[0]!==(k==='arr'?'A':'D'))continue;
+    const c=[];
+    for(const f of b[kind]){
+     if(f.p||(k==='arr'&&/gelandet/i.test(f.info||'')&&p.d>15))continue;
+     const x=rest.find(r=>r.f===f);if(!x||!x.pref.has(p.cs.slice(0,3)))continue;
+     // Flugnummer zu diesem Rufzeichen schon bekannt (AeroDataBox, Abflughafen oder frühere Landungen): nur dieser Flug kommt infrage
+     const byNo=p.kn[4]&&(f.flights||[]).some(n=>fnKey(n)===p.kn[4]);if(p.kn[4]&&!byNo&&b[kind].some(g=>(g.flights||[]).some(n=>fnKey(n)===p.kn[4])))continue;
+     const ll=placeLL(f.place);if(!byNo&&!(p.kn[1]?placeMatch(f.place,p,k):ll&&p.ground&&dist(ll[0],ll[1],p.lat,p.lon)<12))continue;
+     if(!sane(p,f))continue;
+     const D=ll?dist(ll[0],ll[1],apt.lat,apt.lon):800,T=fTime(f);let off;
+     if(k==='arr')off=(tNow+(p.ground&&p.d>15?D*1.1/800*60+22:etaReal(p))*60000-T)/60000;
+     else if(p.d<8)off=(tNow-T)/60000;
+     else if(/gestartet|abgeflogen/i.test(f.info||''))off=(tNow-(p.d*1.05/800*60+5)*60000-T)/60000;
+     else continue;
+     if(off<(k==='arr'?-100:-60)||off>(k==='arr'?75:45))continue;
+     c.push({f,no:!!byNo,off:Math.abs(off)});
+    }
+    c.sort((x,y)=>x.off-y.off);
+    if(!c.length||(c[1]&&!c[0].no&&c[1].off-c[0].off<20))continue;
+    const f=c[0].f;(best.get(f)||best.set(f,[]).get(f)).push({p,no:c[0].no,off:c[0].off});
+   }
+   for(const [f,L] of best){
+    L.sort((x,y)=>y.no-x.no||x.off-y.off);   // bekannte Flugnummer geht vor
+    if(L[1]&&L[1].no===L[0].no&&L[1].off-L[0].off<20)continue;
+    f.p=L[0].p;L[0].p.fl=f;f.viaKn=L[0].p.hex;
+   }
   }
   // Abflughafen/Schiphol hat Flugnummer und Kennung schon vor der Landung geliefert: genau dieses Flugzeug.
   if(k==='arr')for(const f of b[kind]){
@@ -1061,13 +1128,14 @@ const pName=p=>p.cs||p.reg||p.hex;
 const csExact=(p,f)=>(f.flights||[]).some(fn=>{const m=/^([A-Z0-9]{2})\s*0*(\d+)([A-Z]?)$/.exec(String(fn).replace(/\s+/g,' ').trim());return m&&(IATA2ICAO[m[1]]||[]).some(i=>p.cs===i+m[2]+m[3])});
 const howOf=p=>{const f=p&&p.fl;if(!f)return null;if(p.cs&&csExact(p,f))return 'cs';
  if(f.viaYaft&&f.p===p)return 'yaft';
+ if(f.viaKn===p.hex)return 'kn';
  if(f.viaObs&&f.p===p)return 'obs';
  if(f.kind==='dep'&&f.knownHex&&f.knownHex===p.hex)return f.knownSure?'uml':'uml2';
  if(f.kind==='arr'&&LANDED[akey(f)]&&LANDED[akey(f)].hex===p.hex)return 'land';
  if(f.kind==='arr'&&PRE[akey(f)]&&PRE[akey(f)].hex===p.hex)return 'pre';
  if(f.kind==='arr'&&f.viaStart&&f.p===p)return 'start';return 'est'};
-const sure=p=>['cs','uml','land','pre','start','yaft','obs'].includes(howOf(p));
-const HOW_TXT={obs:'✓ sicher – beim Start am Abflughafen beobachtet und der Flugnummer zugeordnet',yaft:'✓ sicher – Flugnummer und Kennung von YAFT',start:'✓ sicher – Start am Abflughafen passt zu Position und Flugzeit, einziges Flugzeug',cs:'✓ sicher – Flugnummer im Rufzeichen',uml:'✓ sicher – dasselbe Flugzeug, das hier gelandet ist',land:'✓ sicher – hier in INN gelandet',pre:'✓ sicher – Flugnummer und Kennung vom Abflughafen',uml2:'wahrscheinlich – hier gelandetes Flugzeug, Umlauf aber nicht eindeutig',est:'geschätzt – Airline, Typ, Richtung und Zeit passen'};
+const sure=p=>['cs','uml','land','pre','start','yaft','obs','kn'].includes(howOf(p));
+const HOW_TXT={kn:'✓ sicher – Rufzeichen fliegt diese Strecke regelmäßig, Zeit passt',obs:'✓ sicher – beim Start am Abflughafen beobachtet und der Flugnummer zugeordnet',yaft:'✓ sicher – Flugnummer und Kennung von YAFT',start:'✓ sicher – Start am Abflughafen passt zu Position und Flugzeit, einziges Flugzeug',cs:'✓ sicher – Flugnummer im Rufzeichen',uml:'✓ sicher – dasselbe Flugzeug, das hier gelandet ist',land:'✓ sicher – hier in INN gelandet',pre:'✓ sicher – Flugnummer und Kennung vom Abflughafen',uml2:'wahrscheinlich – hier gelandetes Flugzeug, Umlauf aber nicht eindeutig',est:'geschätzt – Airline, Typ, Richtung und Zeit passen'};
 const pLabel=p=>p.fl?p.fl.flights[0]+(p.guess?' ?':''):p.maybe?p.maybe.map(f=>f.flights[0]).join(' / ')+' ?':pName(p);
 function arrEta(p){
  if(!p||!p.fl||p.ground||p.ghost)return null;
@@ -1078,10 +1146,12 @@ function arrEta(p){
 // Weicht die Radar-Schätzung von der Tafel ab, wird das dazugeschrieben – sonst widersprechen sich die Zahlen
 const etaTxt=p=>{const e=arrEta(p);if(e==null)return null;const be=(fTime(p.fl)-Date.now())/60000;
  return (Math.abs(e-be)>3?'laut Radar ':'')+(e<1.5?'Landung':`~${Math.round(e)} min`)};
+// Flieger am Boden eines anderen Flughafens: was er dort gerade macht
+const groundTxt=p=>{const o=p.fl?p.fl.place:'';return (p.gs>45?'startet':p.gs>3?'rollt':'steht')+(o?' in '+o:' am Boden, '+nf(p.d)+' km')};
 function liveText(p,k){
  if(p.ground){
   if(p.d<6)return k==='dep'?(p.gs>5?'rollt':'am Boden'):(p.gs>40?'landet':'am Boden');
-  return 'am Boden, '+nf(p.d)+' km';
+  return groundTxt(p);
  }
  if(k==='arr')return etaTxt(p)||nf(p.d)+' km';
  return `${nf(p.d)} km`;
@@ -1115,7 +1185,7 @@ async function load(){
   const r=await fetch(DATA_URL+'?t='+Date.now(),{cache:'no-store'});
   if(!r.ok)throw new Error('HTTP '+r.status);
   data=await r.json();loadErr='';
-  baseAc=data.aircraft||[];
+  baseAc=data.aircraft||[];GHB=data.board&&data.board.fetched||0;
   applyLive();   // frische Daten vom Worker haben Vorrang vor dem Stand aus GitHub
   apt=data.airport||apt;$('#aptName').textContent=`${apt.iata} · ${apt.name}`;
   prepare();
@@ -1130,12 +1200,12 @@ async function load(){
 // Browser abgerufen werden. Die App fragt ihn alle 15 s. Routen kommen weiter aus der GitHub-Datei.
 // Ist der Worker nicht erreichbar, bleibt alles beim Stand aus GitHub und die App versucht es jede Minute neu.
 const WORKER_URL='https://flugradar.phildemil.workers.dev/state';
-let baseAc=[];const LIVE={ac:null,board:null,at:0,gen:0,ok:null,src:null,nextTry:0};
+let baseAc=[],GHB=0;const LIVE={ac:null,board:null,at:0,gen:0,ok:null,src:null,nextTry:0};
 const nn=v=>typeof v==='number'&&isFinite(v)?v:null;
 function applyLive(){
  if(SRC.pos==='github'||!LIVE.ac||Date.now()-LIVE.at>90000)return false;
  data.aircraft=LIVE.ac;data.generated=LIVE.gen;data.source=LIVE.src;
- if(LIVE.board&&(!data.board||(LIVE.board.fetched||0)>=(data.board.fetched||0)))data.board=LIVE.board;   // immer der neuere Stand: direkt vom Worker oder über GitHub
+ if(LIVE.board&&SRC.board!=='github'&&(!data.board||SRC.board==='direkt'||(LIVE.board.fetched||0)>=(data.board.fetched||0)))data.board=LIVE.board;   // immer der neuere Stand: direkt vom Worker oder über GitHub
  return true;
 }
 // Protokoll: Fehler der Quellen mit Uhrzeit (letzte 40, nur wenn sich der Text ändert)
@@ -1231,6 +1301,8 @@ function liveQuery(){
   o.pts=pre.size?pts.length:0;
   if(o.pts&&now-AREA.at>28000){AREA.at=now;o.s+='&pts='+pts.slice(0,8).map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join('|')+'&r=100&pre='+[...pre].join(',')}
  }catch(e){logErr('Zusatzabfrage: '+e.message)}
+ if(SRC.pos==='fia'||SRC.pos==='lol')o.s+='&net='+SRC.pos;
+ if(Date.now()-trkAt>55000)o.s+='&tr=1';   // ganze Spuren nur einmal pro Minute, dazwischen reichen die Positionen
  return o;
 }
 async function loadLive(){
@@ -1264,13 +1336,15 @@ async function loadLive(){
   // Der Worker liefert verfolgte Flieger außerhalb des Umkreises und die Flieger rund um die Startflughäfen im selben Paket mit
   if(j.area){AREA.ac=j.area.map(a=>({...a,far:true}));AREA.got=Date.now()}
   if(!q.pts)AREA.ac=[];
+  if(j.trk&&/[&]tr=1/.test(q.s))trkAt=Date.now();
   if(AREA.ac.length&&Date.now()-AREA.got<120000){const have=new Set((j.aircraft||[]).map(a=>a.hex));j.aircraft=[...(j.aircraft||[]),...AREA.ac.filter(a=>a.hex&&!have.has(a.hex))]}
-  if(!(j.aircraft||[]).length&&!(j.board&&(j.board.arrivals||[]).length))throw new Error('leer');
+  trkMerge(j);
+  if(!(j.aircraft||[]).length&&SRC.pos==='auto'&&!(j.board&&(j.board.arrivals||[]).length))throw new Error('leer');
   const routes=new Map(baseAc.filter(a=>a.cs&&a.route).map(a=>[a.cs,a.route]));
-  for(const a of j.aircraft||[]){const e=ADB.m.get(a.cs);const fix=routes.get(a.cs)||(e&&e.r)||null;a.route=a.rt&&(a.rt[2]>1||!fix)?[a.rt[0],a.rt[1]]:fix}   // vom Netz in den letzten 7 Tagen beobachtete Strecke, sonst GitHub-Datei oder adsbdb
-  LIVE.ac=(j.aircraft||[]).length?j.aircraft:(data.aircraft||[]);
+  for(const a of j.aircraft||[]){const e=ADB.m.get(a.cs);const fix=routes.get(a.cs)||(e&&e.r)||null;a.route=a.kn&&a.kn[1]?(a.kn[0]==='A'?[a.kn[1],apt.icao]:[apt.icao,a.kn[1]]):a.rt&&(a.rt[2]>1||!fix)?[a.rt[0],a.rt[1]]:fix}   // vom Netz in den letzten 7 Tagen beobachtete Strecke, sonst GitHub-Datei oder adsbdb
+  LIVE.ac=(j.aircraft||[]).length||SRC.pos!=='auto'?(j.aircraft||[]):(data.aircraft||[]);
   LIVE.board=j.board&&((j.board.arrivals||[]).length||(j.board.departures||[]).length)?j.board:null;
-  LIVE.at=Date.now();LIVE.gen=nn(j.generated)||Math.floor(Date.now()/1000);LIVE.src=(j.source||'?')+' (live)';LIVE.ok=true;
+  LIVE.nets=j.nets||null;LIVE.trk=j.trk?j.trk.length:null;LIVE.at=Date.now();LIVE.gen=nn(j.generated)||Math.floor(Date.now()/1000);LIVE.src=(j.source||'?')+' (live)';LIVE.ok=true;
   data.errors=j.errors||[];for(const e of data.errors)logErr(e);
   applyLive();prepare();rememberAirlines();render();
   adbLookup((j.aircraft||[]).filter(a=>a.cs&&!a.route&&!a.ground&&a.lat!=null&&dist(a.lat,a.lon,apt.lat,apt.lon)<150&&BOARD_PREF.has(a.cs.slice(0,3))));
@@ -1368,6 +1442,7 @@ function inbOf(f,narrow){
  // Handy: kurz, passt unter die Flugnummer
  if(land)return {cls:'ib-ok',txt:narrow?`✓ da ${land[1]}`:`gelandet ${land[1]}`,tip};
  if(air)return {cls:'ib-air',txt:e==null?(narrow?'Anflug':'im Anflug'):e<1.5?'Landung':narrow?`Anflug ${Math.round(e)}′`:`im Anflug, ~${Math.round(e)} min`,tip};
+ if(a.p&&!a.p.ghost&&a.p.ground&&a.p.d>15&&a.p.gs>3){const w=a.p.gs>45?'startet':'rollt';return {cls:'ib-air',txt:narrow?w:w+' in '+a.place,tip}}   // rollt am Abflughafen
  if(erw)return {cls:'ib-exp',txt:narrow?`erw. ${erw[2]}`:`erwartet ${erw[2]}`,tip};
  return {cls:'ib-plan',txt:narrow?`an ${a.time}`:`geplant ${a.time}`,tip};
 }
@@ -1496,7 +1571,7 @@ function drawMini(el,f){
  if(!p&&f.kind==='dep'){const a=PAIR.get(f);if(a&&a.p){p=a.p;via=a}}
  const ll=placeLL(f.place),pl=ll?km(ll[0],ll[1]):null;
  const pts=[[0,0]];let pp=null;
- if(p){pp=km(...livePos(p));pts.push(pp);for(const t of (TRAIL.get(p.hex)||[]).slice(-40))pts.push(km(t[0],t[1]))}
+ if(p){pp=km(...livePos(p));pts.push(pp);for(const t of (TRAIL.get(p.hex)||[]).slice(TRK.has(p.hex)?0:-40))pts.push(km(t[0],t[1]))}
  else if(pl&&Math.hypot(...pl)<2000)pts.push(pl);
  const xs=pts.map(q=>q[0]),ys=pts.map(q=>q[1]);
  const cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2;
@@ -1516,7 +1591,7 @@ function drawMini(el,f){
  // Eine Linie, eine Bedeutung: durchgezogen = schon geflogen (Spur), gestrichelt = Reststrecke ab dem Flieger
  // (Ankunft bzw. ankommendes Flugzeug: bis INN; Abflug: zum Ziel). Ohne Flieger: gestrichelt nur die Richtung ab INN.
  const dash=(x1,y1,x2,y2,c)=>`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${c}" stroke-width="1.8" stroke-dasharray="6 5" opacity=".8"/>`;
- if(p&&pp&&!p.ground){
+ if(p&&pp&&(!p.ground||(p.d>15&&k==='arr'))){
   if(via||k==='arr')h+=dash(X(pp[0]),Y(pp[1]),X(0),Y(0),col);
   else if(pl)h+=dash(X(pp[0]),Y(pp[1]),X(pl[0]),Y(pl[1]),col);
  }else if(!p&&pl)h+=dash(X(0),Y(0),X(pl[0]),Y(pl[1]),COL[k]);
@@ -1527,12 +1602,12 @@ function drawMini(el,f){
  // INN
  h+=`<circle cx="${X(0).toFixed(1)}" cy="${Y(0).toFixed(1)}" r="13" fill="var(--ink)"/><text x="${X(0).toFixed(1)}" y="${(Y(0)+4).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="800" fill="var(--panel)" class="mapt">${esc(apt.iata)}</text>`;
  if(p){
-  const tr=(TRAIL.get(p.hex)||[]).slice(-40);
+  const tr=(TRAIL.get(p.hex)||[]).slice(TRK.has(p.hex)?0:-40);
   if(tr.length>1)h+=`<path d="${tr.map((t,i)=>{const [a,b]=km(t[0],t[1]);return (i?'L':'M')+X(a).toFixed(1)+' '+Y(b).toFixed(1)}).join('')}L${X(pp[0]).toFixed(1)} ${Y(pp[1]).toFixed(1)}" fill="none" stroke="${col}" stroke-width="2.4" opacity=".45" stroke-linecap="round" stroke-linejoin="round"/>`;
   const x=X(pp[0]),y=Y(pp[1]);
   h+=`<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${p.trk||0}) scale(2.3)"${p.ghost?' opacity=".5"':''}><path d="${PLANE}" fill="${col}" stroke="var(--panel)" stroke-width=".7"/></g>`;
   const t1=(via?via.flights[0]+' (für '+f.flights[0]+')':f.flights[0])+(sure(p)?' ✓':'');
-  const t2=p.ghost?`Signal weg seit ${hm(p.lastSeen)}`:[p.ground?'am Boden':p.alt!=null?nf(p.alt*0.3048)+' m':'',nf(p.d)+' km'].filter(Boolean).join(' · ');
+  const t2=p.ghost?`Signal weg seit ${hm(p.lastSeen)}`:[p.ground?(p.d>15?groundTxt(p):'am Boden'):p.alt!=null?nf(p.alt*0.3048)+' m':'',nf(p.d)+' km'].filter(Boolean).join(' · ');
   // Beschriftung rechts, links, darüber oder darunter – dort, wo sie INN, das Signal-Schild und den Rand nicht berührt
   const lw=Math.max(t1.length*8.4,t2.length*6.9),ix=X(0),iy=Y(0);
   const cand=[['start',x+20,y-4],['end',x-20,y-4],['middle',x,y-30],['middle',x,y+30]];
@@ -1568,7 +1643,7 @@ setInterval(()=>{if(!document.hidden&&OPENMM.size)drawMinis()},1000);
 function flightRow(f,o={st:true,lv:true},bc=['time','flight','place','airline','type','live','tafel']){
  const p=f.p,gh=!!(p&&p.ghost),live=!!p&&!gh,k=f.kind,i=shownInfo(f);
  const alt=live&&!p.ground&&p.alt!=null?`${nf(p.alt)} ft`:'';
- const liveTx=live?`<span class="livedot"></span>${esc([alt,nf(p.d)+' km',p.guess?'vermutet':''].filter(Boolean).join(' · '))}`:gh?`<span style="color:var(--mute)">Signal weg seit ${hm(p.lastSeen)}</span>`:'';
+ const liveTx=live?`<span class="livedot"></span>${esc([p.ground&&p.d>15?'am Boden':alt,nf(p.d)+' km',p.guess?'vermutet':''].filter(Boolean).join(' · '))}`:gh?`<span style="color:var(--mute)">Signal weg seit ${hm(p.lastSeen)}</span>`:'';
  return `<tr class="${k}${live?' live':''}${f.past?' past':''}${st.selF===fid(f)?' pick':''}" data-fid="${esc(fid(f))}" tabindex="0">
   ${bc.map((k,n)=>{const c=BCOLS[k];return `<td class="${[c.td,c.h,n===0?'stick':''].filter(Boolean).join(' ')}">${c.c(f,{liveTx,i,live,p,k:f.kind})}</td>`}).join('')}
  </tr>`+mmRow(f,bc.length);
@@ -1878,10 +1953,10 @@ function renderScope0(){
   }
   items.sort((a,b)=>(b.k==='oth')-(a.k==='oth'));
   for(const {p,k,x,y,out} of items)if(k==='arr'&&!out&&!p.ground&&st.sel===p.hex)h+=`<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${ax.toFixed(1)}" y2="${ay.toFixed(1)}" stroke="var(--arr)" stroke-width="1.6" stroke-dasharray="3 4" stroke-linecap="round" opacity=".85"/>`;
-  for(const {p,k,out} of items){
-   const tr=TRAIL.get(p.hex);if(out||!tr||tr.length<2||p.ground)continue;
-   const d=tr.map(([la,lo])=>{const [kx,ky]=km(la,lo);return px(kx).toFixed(1)+' '+py(ky).toFixed(1)}).join(' L');
-   h+=`<path d="M${d}" fill="none" stroke="${COL[k]}" stroke-width="${st.sel===p.hex?3:2.2}" stroke-linejoin="round" stroke-linecap="round" opacity="${st.sel===p.hex?.7:.4}"/>`;
+  for(const {p,k,x,y,out} of items){
+   const tr=TRAIL.get(p.hex);const full=TRK.has(p.hex);if((out&&!full)||!tr||tr.length<2||(p.ground&&!full))continue;
+   const d=tr.map(([la,lo])=>{const [kx,ky]=km(la,lo);return px(kx).toFixed(1)+' '+py(ky).toFixed(1)}).join(' L')+(full&&!out?` L${x.toFixed(1)} ${y.toFixed(1)}`:'');   // Spur bis zum Flieger durchziehen
+   h+=`<path d="M${d}" fill="none" stroke="${COL[k]}" stroke-width="${st.sel===p.hex?3:2.2}" stroke-linejoin="round" stroke-linecap="round" opacity="${st.sel===p.hex?.9:TRK.has(p.hex)&&k!=='oth'?.65:.4}"/>`;
   }
   // Herkunft (Ankunft) bzw. Ziel (Abflug) am Kartenrand, in der Himmelsrichtung des Ortes; gestrichelt mit dem Flieger verbunden
   const CHIPS=[];
@@ -1921,7 +1996,8 @@ function renderScope0(){
     }
     if(placed)CHIPS.push(c);
    }
-   for(const c of CHIPS)for(const q of c.pl)if(!q.out&&Math.hypot(q.x-c.x,q.y-c.y)>70)
+   const fromStart=q=>{const t=TRAIL.get(q.p.hex),ll=placeLL(q.p.fl.place);return TRK.has(q.p.hex)&&kindOf(q.p)==='arr'&&t&&t.length>1&&ll&&dist(ll[0],ll[1],t[0][0],t[0][1])<40};   // Spur beginnt am Abflughafen: keine gestrichelte Hilfslinie nötig
+   for(const c of CHIPS)for(const q of c.pl)if(!q.out&&!fromStart(q)&&Math.hypot(q.x-c.x,q.y-c.y)>70)
     h+=`<line x1="${c.x.toFixed(1)}" y1="${c.y.toFixed(1)}" x2="${q.x.toFixed(1)}" y2="${q.y.toFixed(1)}" stroke="${COL[c.k]}" stroke-width="1.6" stroke-dasharray="2 5" stroke-linecap="round" opacity="${st.sel===q.p.hex?.9:.45}"/>`;
    for(const c of CHIPS){
     const hex=c.pl[0].p.hex;
@@ -1990,12 +2066,13 @@ function zoomAt(f,sx,sy){
  window.addEventListener('resize',renderScopeSoon);
 }
 function renderRadarSide(){return withY(renderRadarSide0)}
+let MINI=null;
 function renderRadarSide0(){
  const arr=planes.filter(p=>kindOf(p)==='arr'&&!p.ghost).sort((a,b)=>(a.ground-b.ground)||((arrEta(a)??etaNow(a)??999)-(arrEta(b)??etaNow(b)??999)));
  const dep=planes.filter(p=>kindOf(p)==='dep'&&!p.ghost).sort((a,b)=>a.d-b.d);
  const li=(p,k)=>{const lab=pLabel(p),pl=p.fl?p.fl.place:p.maybe?p.maybe.map(f=>f.place).join(' oder '):(p.r?p.r.names[k==='arr'?Math.max(0,p.r.codes.indexOf(apt.icao)-1):Math.min(p.r.codes.length-1,p.r.codes.indexOf(apt.icao)+1)]:'');
-  return `<button class="rl ${k}${st.sel===p.hex?' sel':''}" ${p.fl&&!p.fl.yp?`data-fid="${esc(fid(p.fl))}"`:`data-hex="${esc(p.hex)}"`}><div style="min-width:0">${tkH(`<b>${esc(lab)}</b> <span>${esc(pl||(p.fl?'':'nicht auf der Tafel'))}</span>`)}</div><div class="r">${nf(p.d)} km${k==='arr'&&etaTxt(p)?' · '+etaTxt(p).replace('laut Radar ',''):''}</div></button>`};
- $('#rlist').innerHTML=`<h4>Im Anflug auf ${esc(apt.iata)}</h4>${arr.length?arr.map(p=>li(p,'arr')).join(''):'<p class="empty">Gerade keine.</p>'}<h4>Abflüge von ${esc(apt.iata)} in der Luft</h4>${dep.length?dep.map(p=>li(p,'dep')).join(''):'<p class="empty">Gerade keine.</p>'}`;
+  return `<button class="rl ${k}${st.sel===p.hex?' sel':''}" ${p.fl&&!p.fl.yp?`data-fid="${esc(fid(p.fl))}"`:`data-hex="${esc(p.hex)}"`}><div style="min-width:0">${tkH(`<b>${esc(lab)}</b> <span>${esc(pl||(p.fl?'':'nicht auf der Tafel'))}</span>`)}</div><div class="r">${p.ground&&p.d>15?(p.gs>45?'startet':p.gs>3?'rollt':'steht'):`${nf(p.d)} km${k==='arr'&&etaTxt(p)?' · '+etaTxt(p).replace('laut Radar ',''):''}`}</div></button>`};
+ $('#rlist').innerHTML=`<h4>Unterwegs nach ${esc(apt.iata)}</h4>${arr.length?arr.map(p=>li(p,'arr')).join(''):'<p class="empty">Gerade keine.</p>'}<h4>Abflüge von ${esc(apt.iata)} in der Luft</h4>${dep.length?dep.map(p=>li(p,'dep')).join(''):'<p class="empty">Gerade keine.</p>'}`;
  const p=st.sel&&planes.find(x=>x.hex===st.sel),box=$('#rinfo');
  if(!p){
   const f=findFlight(st.selF);
@@ -2004,15 +2081,15 @@ function renderRadarSide0(){
   box.innerHTML=`<h3><span>${esc(f.flights[0])}</span><button id="rclose" aria-label="Schließen">×</button></h3><div style="font-weight:600;margin-bottom:4px">${f.kind==='arr'?esc(f.place)+' → '+esc(apt.iata):esc(apt.iata)+' → '+esc(f.place)}</div><p style="margin:0 0 6px;color:var(--mute)">Gerade kein Flugzeug zugeordnet – ${noPlaneWhy(f)}.</p>${(()=>{const a=f.kind==='dep'&&PAIR.get(f),x=a&&inbOf(f,false);return x?`<p style="margin:0 0 6px">Flugzeug dafür: <b>${esc(a.flights[0])}</b> aus ${esc(a.place)} – ${esc(x.txt)}</p>`:''})()}<dl><dt>Tafel</dt><dd>${esc(f.time)} · ${esc(shownInfo(f).t)}</dd><dt>Airline</dt><dd>${esc(f.airline)}${f.type?' · '+esc(f.type):''}</dd></dl>`;
   return;
  }
- const f=p.fl,k=kindOf(p);
+ const f=p.fl,k=kindOf(p),mini=VW<520&&MINI===p.hex&&TRK.has(p.hex);if(MINI!==p.hex)MINI=null;
  const route=p.r?p.r.names.map((n,i)=>`${esc(n)} (${esc(p.r.iata[i])})`).join(' → '):(f||p.maybe?routeText(p):p.c.est?'Route unbekannt – Kurs/Sinkflug deutet auf INN':p.rt?`Meist ${esc(p.rt[3]||p.rt[0])} → ${esc(p.rt[4]||p.rt[1])}`:'Route unbekannt');
- box.className='on';
+ box.className='on'+(mini?' mini':'');   // Handy: beim Ansehen der Strecke nur Titel und Knöpfe, damit die Karte frei bleibt
  box.innerHTML=`<h3><span>${esc(f?f.flights[0]:pLabel(p))}</span><button id="rclose" aria-label="Schließen">×</button></h3><div style="font-weight:600;margin-bottom:4px">${route}</div>${p.ghost?`<p style="margin:0 0 6px;color:var(--warn);font-weight:600">Seit ${hm(p.lastSeen||p.lostAt)} nicht mehr empfangen – ${!/FlyItaly/.test(data.source||'')&&ERRLOG.some(e=>Date.now()-e.at<15*60000&&/429|Sperre/.test(e.t))?'das Radarnetz hat die Abfragen zeitweise gesperrt (429), die Position kommt nach, sobald es wieder geht':(p.alt!=null&&p.alt>2500)||p.d>60?'Empfangslücke, der Flieger ist weiter unterwegs':(p.alt!=null&&p.alt<1500&&p.d<40)?'vermutlich gelandet oder im Tal nicht mehr zu empfangen':'Empfang abgerissen, Ursache unklar'}. Angezeigt wird die letzte bekannte Position.</p>`:''}<dl>
-  ${f?`<dt>Tafel</dt><dd>${esc(f.time)} · ${esc(shownInfo(f).t)}</dd>`:''}${f&&howOf(p)?`<dt>Zuordnung</dt><dd${sure(p)?' style="color:var(--open);font-weight:600"':''}>${esc(HOW_TXT[howOf(p)])}</dd>`:''}${p.guess?'<dt>Zuordnung</dt><dd><b>vermutet</b> (nur Airline + Zeit)</dd>':''}
+  ${f?`<dt>Tafel</dt><dd>${esc([f.time,shownInfo(f).t].filter(Boolean).join(' · '))}</dd>`:''}${f&&howOf(p)?`<dt>Zuordnung</dt><dd${sure(p)?' style="color:var(--open);font-weight:600"':''}>${esc(HOW_TXT[howOf(p)])}</dd>`:''}${p.guess?'<dt>Zuordnung</dt><dd><b>vermutet</b> (nur Airline + Zeit)</dd>':''}
   <dt>Distanz</dt><dd>${nf(p.d)} km</dd>${k==='arr'&&etaTxt(p)?`<dt>Landung</dt><dd>${esc(etaTxt(p).replace(/^(laut Radar )(.*)$/,'$2 $1').replace('Landung','jetzt').trim())}</dd>`:''}
-  <dt>Höhe</dt><dd>${p.ground?'am Boden':p.alt!=null?`${nf(p.alt*0.3048)} m`:'—'}${!p.ground&&Math.abs(p.vr||0)>300?(p.vr>0?' · steigt':' · sinkt'):''}${p.gs&&!p.ground?` · ${nf(p.gs*1.852)} km/h`:''}</dd>
+  <dt>Höhe</dt><dd>${p.ground?'am Boden'+(p.d>15?', '+groundTxt(p):''):p.alt!=null?`${nf(p.alt*0.3048)} m`:'—'}${!p.ground&&Math.abs(p.vr||0)>300?(p.vr>0?' · steigt':' · sinkt'):''}${p.gs&&!p.ground?` · ${nf(p.gs*1.852)} km/h`:''}</dd>
   <dt>Flieger</dt><dd>${esc([p.cs,p.type,p.reg].filter(Boolean).join(' · ')||'—')}</dd>
- </dl><div class="rfoot">Stand ${hm(data.generated)} (vor ${Math.round(ageMin())} min) · <a href="https://adsb.lol/?icao=${encodeURIComponent(p.hex)}" target="_blank" rel="noopener">live auf adsb.lol</a></div>`;
+ </dl>${f&&TRK.has(p.hex)?'<div class="rbs"><button data-fit="all">Ganze Strecke</button><button data-fit="near">Zum Flieger</button><button data-fit="info" class="mi1">Details</button></div>':''}<div class="rfoot">Stand ${hm(data.generated)} (vor ${Math.round(ageMin())} min) · <a href="https://adsb.lol/?icao=${encodeURIComponent(p.hex)}" target="_blank" rel="noopener">live auf adsb.lol</a></div>`;
  placeInfo(p);
 }
 
@@ -2028,27 +2105,28 @@ function setSrc(k,v){
 }
 const srcName=()=>!data||!data.source?'–':/^Worker \+ /.test(data.source)?'beide':/direkt/.test(data.source)?'direkt':/live/.test(data.source)?'Worker':'GitHub';
 const segHtml_unused=(k,o)=>`<span class="seg" role="group">${o.map(([v,t])=>`<button data-ss="${k}" data-v="${v}" aria-pressed="${SRC[k]===v}">${t}</button>`).join('')}</span>`;
+// Zustand jeder Quelle: Name, Farbe (open = gut, warn = eingeschränkt, arr = fehlt), Text
+function srcState(){
+ const live=LIVE.ok&&Date.now()-LIVE.at<60000,N=live&&LIVE.nets||{},ag=s=>s==null?'':s<60?` · vor ${Math.max(0,Math.round(s))} s`:` · vor ${Math.round(s/60)} min`,now=Date.now()/1000;
+ const net=(n,off)=>{const x=N[n];if(!live)return['arr','keine Verbindung zum Worker'];if(off)return['oth','abgewählt'];if(!x||x.n==null)return['warn','noch keine Daten'];return x.pause?['warn','kurz gesperrt, noch '+x.pause+' s']:x.alter>90?['warn','alter Stand'+ag(x.alter)]:['open',x.n+' Flieger'+ag(x.alter)]};
+ const pe=PART.err.length,ds=LIVE.board&&LIVE.board.fetched,b=(t,off)=>!t?['arr','fehlt']:[off?'oth':now-t>1200&&new Date().getHours()>=6&&new Date().getHours()<23?'warn':'open',(off?'abgewählt':'Stand '+hm(t))+(off?'':ag(now-t))];
+ return[['FlyItaly',...net('FlyItalyADSB',SRC.pos==='lol'||SRC.pos==='github')],['adsb.lol',...net('adsb.lol',SRC.pos==='fia'||SRC.pos==='github')],
+  ['Verfolgung',...(!live?['arr','keine Verbindung zum Worker']:SRC.pos==='lol'||SRC.pos==='github'?['oth','abgewählt']:LIVE.trk==null?['warn','läuft nicht']:['open',LIVE.trk?LIVE.trk+(LIVE.trk===1?' Innsbruck-Flug':' Innsbruck-Flüge')+' im Blick':'bereit, gerade kein Innsbruck-Flug'])],
+  ['Tafel direkt',...b(ds,SRC.board==='github')],['Tafel GitHub',...b(GHB,SRC.board==='direkt')],
+  ['Partnerflughäfen',...(!PART.t?['warn','wird geladen']:pe?['warn',pe===1?'eine Quelle fehlt gerade':pe+' Quellen fehlen gerade']:['open','alle erreichbar'])]];
+}
 function srcInfo(){
  const bx=document.getElementById('srcInfo');if(!bx||!data)return;
  if(document.activeElement&&document.activeElement.matches&&document.activeElement.matches('[data-sel]'))return;   // Dropdown ist gerade offen: nicht neu zeichnen, sonst klappt er zu
- const age=m=>m==null?'':m<1?' · gerade eben':' · vor '+Math.round(m)+' min',pa=(Date.now()/1000-data.generated)/60;
- const tb=data.board&&data.board.fetched?(Date.now()/1000-data.board.fetched)/60:null;
- const live=LIVE.ok&&Date.now()-LIVE.at<60000;
- const pos={beide:'Worker und dein Gerät ('+String(data.source).replace(/^Worker \+ /,'').replace(/ direkt$/,'')+') zusammengelegt, '+(data.aircraft||[]).length+' Flugzeuge',Worker:'Cloudflare-Worker holt sie von '+String(data.source).replace(/ \(live\)$/,''),direkt:'dein Gerät holt sie selbst von '+String(data.source).replace(/ direkt$/,'')+(SRC.pos==='auto'?' (der Worker war gesperrt)':''),GitHub:'nur der Stand von GitHub (alle paar Minuten), kein Live'}[srcName()]||'keine';
- const curPos={beide:String(data.source).replace(/ direkt$/,'')+' (zusammengelegt)',direkt:String(data.source).replace(/ direkt.*$/,'')+' (dein Gerät)',Worker:'Worker ('+String(data.source).replace(/ \(live\)$/,'')+')',GitHub:'GitHub-Stand, kein Live'}[srcName()]||'keine';
- const posErr=LIVE.ok===false?'KEINE LIVE-DATEN – '+(LIVE.err||'Fehler'):null;
  const narrow=matchMedia('(max-width:900px)').matches,cb=document.getElementById('colBtn'),cr=document.querySelector('footer.credits');
  bx.innerHTML=`<section class="ms"><button class="mi" data-mi="set"><span>Check-in-Zeiten<small>Öffnet/Schließt pro Airline, Airlines ausblenden</small></span><i>›</i></button></section>`+`
 
 <section class="ms"><h3>Benachrichtigung</h3>
 <label class="mi"><span>Check-in schließt bald<small>${esc(ntNote())}</small></span><input type="checkbox" id="ntOn"${NT.on?' checked':''} style="width:22px;height:22px;flex:none;accent-color:var(--ink)"></label></section>
 <section class="ms"><h3>Datenquellen wählen</h3>
-<p class="sw">Positionen von</p><select class="rsel" data-sel="pos" aria-label="Positionen von">${[['auto','Auto (empfohlen)'],['worker','Nur Worker (beide Netze)'],['adsb.lol','Nur adsb.lol (eigenes Gerät)'],['github','GitHub-Stand (nicht live)']].map(([v,t])=>`<option value="${v}"${SRC.pos===v?' selected':''}>${t}</option>`).join('')}</select>
-<p class="cur">Aktuell: <b>${esc(posErr||curPos)}</b>${posErr?'<br>Angezeigt wird der Stand von GitHub'+esc(age(pa)):esc(age(pa))}</p>
+${[['pos','Radar: Woher kommen die Flieger?'],['board','Flugtafel: Welcher Weg?']].map(([k,t])=>`<p class="sw">${t}</p><select class="rsel full" data-sel="${k}" aria-label="${t}">${SRC_OPT[k].map(([v,n])=>`<option value="${v}"${SRC[k]===v?' selected':''}>${n}</option>`).join('')}</select><p class="cur">${esc((SRC_OPT[k].find(o=>o[0]===SRC[k])||SRC_OPT[k][0])[2])}</p>`).join('')}
 </section>
-<section class="ms"><h3>Weitere Infos</h3>
-<div><span>Flugtafel</span><em>${data.board?'GitHub-Job holt sie alle 10 min vom Flughafen Innsbruck'+esc(age(tb)):'fehlt'}</em></div>
-<div><span>Zustand</span><em>${live?'live':'nicht live'+(LIVE.ok===false?' ('+esc(LIVE.err||'')+')':'')}</em></div></section>`+(narrow&&cr?`<section class="ms"><details><summary>Quellen, Version, Hinweise</summary><span class="cr">${cr.innerHTML.replace(/ id="ver"/,"")}</span></details></section>`:'');
+<section class="ms"><h3>Zustand gerade</h3>${srcState().map(([n,c,t])=>`<div class="sr"><span>${esc(n)}</span><em><i style="background:var(--${c})"></i>${esc(t)}</em></div>`).join('')}</section>`+(narrow&&cr?`<section class="ms"><details><summary>Quellen, Version, Hinweise</summary><span class="cr">${cr.innerHTML.replace(/ id="ver"/,"")}</span></details></section>`:'');
 }
 // ---------- Benachrichtigung: 10 min vor Annahmeschluss ----------
 // Nur im Browser: kommt verlässlich, solange Bandplan offen ist (auch im Hintergrund). Schließt Android den Tab
@@ -2253,6 +2331,20 @@ function revealSelection(fromMap){
  });
 }
 // Flieger auf der Karte sichtbar machen, falls er außerhalb des Ausschnitts ist
+// Kartenausschnitt so wählen, dass die ganze Strecke zu sehen ist: Spur, Flieger, Innsbruck und der andere Ort
+function fitTrack(p){
+ if(!p||!VW)return;const P=[[0,0],km(p.lat,p.lon)],ll=p.fl&&placeLL(p.fl.place);
+ for(const t of TRAIL.get(p.hex)||[])P.push(km(t[0],t[1]));if(ll)P.push(km(ll[0],ll[1]));
+ const X=P.map(q=>q[0]),Y=P.map(q=>q[1]),x0=Math.min(...X),x1=Math.max(...X),y0=Math.min(...Y),y1=Math.max(...Y);
+ // Platz, den das Infofenster verdeckt, freihalten (Handy: unten oder oben, breit: seitlich)
+ const b=$('#rinfo'),on=b.classList.contains('on'),wide=VW>=520,side=on&&wide?b.offsetWidth+16:0,low=on&&!wide?b.offsetHeight+14:0,L=b.classList.contains('sl'),top=b.classList.contains('top');
+ view.u=Math.min(20,Math.max(.03,(x1-x0)/Math.max(80,VW-(wide?90:70)-Math.max(side,wide?62:62)),(y1-y0)/Math.max(80,VH-90-low)));
+ view.cx=(x0+x1)/2+(side?(L?-1:1)*side/2:26)*view.u;view.cy=(y0+y1)/2+(top?-1:1)*low/2*view.u;st.range=0;renderScope();
+}
+// Nah an den Flieger heran: am Boden so weit, dass man das Rollen sieht
+function zoomPlane(p){
+ if(!p||!VW)return;const [kx,ky]=km(...livePos(p));view.cx=kx;view.cy=ky;view.u=(p.ground?2.5:25)/(Math.min(VW,VH)/2);st.range=0;justSel=true;placeInfo(p);renderScope();
+}
 function ensureOnMap(p){
  if(!p||!VW)return;const [kx,ky]=km(p.lat,p.lon),x=px(kx),y=py(ky);
  if(x<40||y<40||x>VW-70||y>VH-40){view.cx=kx;view.cy=ky;st.range=0}
@@ -2286,6 +2378,7 @@ function placeInfo(p){
 }
 document.addEventListener('click',e=>{
  if(e.target.closest('#rclose')){st.sel=null;st.selF=null;render();return}
+ const fb=e.target.closest('[data-fit]');if(fb){const p=planes.find(x=>x.hex===st.sel);if(p){const w=fb.dataset.fit;MINI=w==='info'?null:p.hex;renderRadarSide();if(w==='all')fitTrack(p);else if(w==='near')zoomPlane(p)}return}
  if(e.target.closest('#settings,#scopeBox,button[data-past],[data-more],#togglePast,#colBtn,#colPanel'))return;
  if(e.target.closest('#toMap')){const ib=$('#toMap').dataset.inb;if(ib){st.selF=ib;const a=findFlight(ib);st.sel=a&&a.p?a.p.hex:null}st.tab='radar';store.set('tab',st.tab);render();if(!VW_init){VW_init=true;setRange(st.range||100)}const p=st.sel&&planes.find(x=>x.hex===st.sel);renderScope();if(p)ensureOnMap(p);render();return}
  const mb=e.target.closest('[data-mm]');if(mb){const id=mb.dataset.mm;OPENMM.has(id)?OPENMM.delete(id):OPENMM.add(id);render();return}
