@@ -309,6 +309,62 @@ async function bruDepartures() {
   return out;
 }
 
+// ---- Ankünfte der Gegenstellen: Flüge von Innsbruck mit tatsächlicher Landezeit (VIE, DUS, RTM, BRU) ----
+async function partnerArrivals() {
+  const out = [], errors = [];
+  const key = s => { const m = /^([A-Z0-9]{2})\s*0*(\d+[A-Z]?)$/.exec(String(s || '').trim()); return m ? m[1] + m[2] : null; };
+  const vie = fetch('https://viennaairport.com/jart/prj3/va/data/flights/inc.json', { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(8000), cf: { cacheTtl: 30, cacheEverything: true } })
+    .then(async r => { if (!r.ok) throw new Error('HTTP ' + r.status); const j = await r.json();
+      for (const x of (j.monitor && j.monitor.departure) || []) {
+        if (!(x.origins || []).some(o => o.iataCode === 'INN')) continue; const k = key(x.fn); if (!k) continue;
+        out.push({ ap: 'VIE', key: k, sched: x.scheduledatetime, land: x.status && /^landed/i.test(x.status.description || '') && x.actualdatetime ? x.actualdatetime : null, kind: 'Landung' });
+      } }).catch(e => errors.push('VIE-Ankunft: ' + (e.message || e)));
+  const dus = (async () => {
+    const d0 = new Date(Date.now() - 24 * 3600e3).toISOString().slice(0, 10), d1 = new Date(Date.now() + 36 * 3600e3).toISOString().slice(0, 10);
+    const q = new URLSearchParams({ lang: 'de', arrival: 'true', offset: '0', codeshare: 'true', showDetails: 'false', count: '50', destination: '790', flightStartTime: d0 + 'T00:00:00+01:00', flightEndTime: d1 + 'T23:59:00+01:00' });
+    const r = await fetch('https://www.dus.com/api/sitecore/flightapi/SearchFlightsWithOutParams?' + q, { headers: { 'User-Agent': UA, Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, signal: AbortSignal.timeout(8000), cf: { cacheTtl: 30, cacheEverything: true } });
+    if (!r.ok) throw new Error('HTTP ' + r.status); const j = await r.json(); if (j.hasError) throw new Error('Fehler');
+    for (const f of (j.data && j.data.flights) || []) {
+      const k = key(f.flightNumber); if (!k || !f.scheduledTime) continue;
+      const ld = f.status && f.status.publicStatus && /gelandet/i.test(f.status.publicStatus.name || '') && f.actualTime;
+      out.push({ ap: 'DUS', key: k, sched: new Date(f.scheduledTime).toISOString(), land: ld ? new Date(f.actualTime).toISOString() : null, kind: 'Landung' });
+    }
+  })().catch(e => errors.push('DUS-Ankunft: ' + (e.message || e)));
+  const rtm = (async () => {
+    const d = new Date().toISOString().slice(0, 10);
+    const r = await fetch('https://data.rotterdamthehagueairport.nl/api/v1/operational-information/public/flights/' + d + '?movement_type=A&day_min=-1&day_max=1', { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(8000), cf: { cacheTtl: 30, cacheEverything: true } });
+    if (!r.ok) throw new Error('HTTP ' + r.status); const j = await r.json();
+    for (const f of Array.isArray(j) ? j : []) {
+      if (!f.departureAirport || f.departureAirport.airportIATA !== 'INN') continue; const k = key(f.flightNumber); if (!k || !f.sibt) continue;
+      out.push({ ap: 'RTM', key: k, sched: new Date(f.sibt).toISOString(), land: f.aibt ? new Date(f.aibt).toISOString() : null, kind: 'Gate' });
+    }
+  })().catch(e => errors.push('RTM-Ankunft: ' + (e.message || e)));
+  const bru = (async () => {
+    const d0 = new Date(Date.now() - 24 * 3600e3).toISOString().slice(0, 10), d1 = new Date(Date.now() + 36 * 3600e3).toISOString().slice(0, 10);
+    const j = await bruJson(BRU_API + '/flights?from=' + d0 + 'T00:00:00.000Z&until=' + d1 + 'T23:59:00.000Z&sortByScheduleTime=asc&size=30&page=0&direction=ARRIVAL&alwaysSearchNames=true&alsoSearchViaAirports=true&text=Innsbruck');
+    const now = Date.now();
+    for (const f of j.flights || []) {
+      if (!f.airport || f.airport.iata !== 'INN') continue; const o = f.operatingFlightIdentification || {}, k = key(o.flightNumber); if (!k) continue;
+      const st = Date.parse(f.scheduleTime), e = { ap: 'BRU', key: k, sched: new Date(st).toISOString(), land: null, kind: 'Landung' };
+      if (Math.abs(now - st) < 6 * 3600e3 && o.flightId) {
+        try {
+          const c = BRU_MEM.get('A' + o.flightId);
+          let land = c && c.v;
+          if (land === undefined || (!land && now - c.t > 60000)) {
+            const r = ((await bruJson(BRU_API + '/ffp/flights/' + encodeURIComponent(o.flightId))).results || [])[0] || {};
+            const lt = (r.arrival_flight && r.arrival_flight.landing_time) || {};
+            land = lt.actual_landing_time || null; BRU_MEM.set('A' + o.flightId, { t: now, done: !!land, v: land });
+          }
+          e.land = land || null;
+        } catch (er) {}
+      }
+      out.push(e);
+    }
+  })().catch(e => errors.push('BRU-Ankunft: ' + (e.message || e)));
+  await Promise.all([vie, dus, rtm, bru]);
+  return { arrivals: out, errors };
+}
+
 async function partnerList(env) {
   const out = [], errors = [];
   const lgw = lgwDepartures().then(list => {
@@ -336,7 +392,9 @@ async function partnerList(env) {
       for (const f of out) { const b = (obs.bound || {})[f.key + '@' + (f.sched || '').slice(0, 10)]; if (b) { f.hex = b.hex; f.obsCs = b.cs; f.obsReg = b.reg; } }
     }
   } catch (e) { errors.push('Verlauf: ' + e.message); }
-  return { generated: Math.floor(Date.now() / 1000), flights: out, errors };
+  let arrivals = [];
+  try { const pa = await partnerArrivals(); arrivals = pa.arrivals; for (const e of pa.errors) errors.push(e); } catch (e) { errors.push('Ankünfte: ' + (e.message || e)); }
+  return { generated: Math.floor(Date.now() / 1000), flights: out, arrivals, errors };
 }
 
 // ---- YAFT: Flugnummer → Flugzeug (Kennung, Kennzeichen, Status) für mehrere Flüge auf einmal ----
