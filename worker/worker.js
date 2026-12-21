@@ -218,6 +218,46 @@ async function viennaDepartures() {
   return out;
 }
 
+// ---- Düsseldorf (DUS): offene Flugtafel-Schnittstelle, gefiltert auf Innsbruck (interne Flughafen-Nr. 790), ganzer Tag ----
+async function dusDepartures() {
+  const d0 = new Date(Date.now() - 24 * 3600e3).toISOString().slice(0, 10), d1 = new Date(Date.now() + 36 * 3600e3).toISOString().slice(0, 10);
+  const q = new URLSearchParams({ lang: 'de', arrival: 'false', offset: '0', codeshare: 'true', showDetails: 'false', count: '50', destination: '790', flightStartTime: d0 + 'T00:00:00+01:00', flightEndTime: d1 + 'T23:59:00+01:00' });
+  const r = await fetch('https://www.dus.com/api/sitecore/flightapi/SearchFlightsWithOutParams?' + q, { headers: { 'User-Agent': UA, Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, signal: AbortSignal.timeout(8000), cf: { cacheTtl: 30, cacheEverything: true } });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const j = await r.json(); if (j.hasError) throw new Error((j.data && j.data.errorMessage) || 'Fehler');
+  const out = [];
+  for (const f of (j.data && j.data.flights) || []) {
+    const m = /^([A-Z0-9]{2})\s*0*(\d+[A-Z]?)$/.exec(String(f.flightNumber || '').trim()); if (!m) continue;
+    const up = f.status && f.status.code === 'S' && f.actualTime;
+    out.push({ ap: 'DUS', key: m[1] + m[2], sched: new Date(f.scheduledTime).toISOString(), dep: up ? new Date(f.actualTime).toISOString() : null, depKind: 'Start', status: (f.status && f.status.description) || '' });
+  }
+  return out;
+}
+
+// ---- YAFT: Flugzeuge, die gerade bei Innsbruck starten oder anfliegen – mit Kennung, Kennzeichen und letzter Position ----
+async function yaftInn(env) {
+  const H = { headers: { Authorization: 'Bearer ' + env.YAFT_KEY, Accept: 'application/json', 'User-Agent': 'Bandplan-INN/1.0 (privates Hobbyprojekt)' }, cf: { cacheTtl: 10, cacheEverything: true } };
+  const r = await fetch('https://yaft.live/api/v1/airport/INN', H);
+  if (!r.ok) throw new Error('YAFT HTTP ' + r.status);
+  const j = await r.json(), seen = new Set(), act = [];
+  for (const [kind, list] of [['dep', j.departures || []], ['arr', j.arrivals || []]])
+    for (const d of list) if (d.kind === 'adsb' && d.flightStatus === 'active' && d.cs && d.icao && !seen.has(d.icao)) { seen.add(d.icao); act.push({ kind, d }); }
+  const planes = [];
+  await Promise.all(act.slice(0, 12).map(async ({ kind, d }) => {
+    try {
+      const rr = await fetch('https://yaft.live/api/v1/flight/' + encodeURIComponent(d.cs), H); if (!rr.ok) return;
+      const f = await rr.json(), i = (f.detail && f.detail.info) || {}, pts = (f.route && f.route.points) || [];
+      if (String(i.icao || '').toUpperCase() !== String(d.icao).toUpperCase() || !pts.length) return;
+      const a = pts[pts.length - 1], b = pts.length > 1 ? pts[pts.length - 2] : null;
+      const trk = b ? Math.round(brg(b[0], b[1], a[0], a[1])) : null;
+      const vr = b && a[5] > b[5] ? Math.round((a[3] - b[3]) / ((a[5] - b[5]) / 60)) : 0;
+      planes.push({ hex: String(i.icao).toLowerCase(), cs: i.cs || d.cs, reg: i.reg || d.reg || '', type: i.type || '', desc: i.typeName || '', lat: +a[0].toFixed(4), lon: +a[1].toFixed(4), alt: Math.round(a[3]), ground: !!a[2] || !!i.ground, gs: Math.round(a[4] || 0), trk, vr,
+        seen: Math.max(0, Math.round(Date.now() / 1000 - (i.lastPositionTs || a[5]))), src: 'yaft', kind, dep: i.dep || d.actual || null, depIata: i.depIata || null, arrIata: i.arrIata || i.knownArrIata || null, op: d.opIcao || '' });
+    } catch (e) {}
+  }));
+  return { generated: Math.floor(Date.now() / 1000), planes };
+}
+
 async function partnerList(env) {
   const out = [], errors = [];
   const lgw = lgwDepartures().then(list => {
@@ -234,7 +274,8 @@ async function partnerList(env) {
     }
   }).catch(e => errors.push('AMS: ' + (e.message || e)));
   const vie = viennaDepartures().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('VIE: ' + (e.message || e)));
-  await Promise.all([lgw, ams, vie]);
+  const dus = dusDepartures().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('DUS: ' + (e.message || e)));
+  await Promise.all([lgw, ams, vie, dus]);
   try {
     if (env.SETTINGS) {
       const obs = await obsLoad(env), have = new Set(out.map(f => f.key + '@' + (f.sched || '').slice(0, 10)));
@@ -257,7 +298,7 @@ async function yaftFlight(env, id) {
 }
 
 // ---- Startbeobachtung: Meldet ein Abflughafen „gestartet“, wird das Flugzeug rund um den Flughafen gesucht und mit der Flugnummer verknüpft ----
-const OBS_APT = { LGW: [51.1481, -0.1903], VIE: [48.1103, 16.5697] }, OBS_INN = [47.2602, 11.344];
+const OBS_APT = { LGW: [51.1481, -0.1903], VIE: [48.1103, 16.5697], DUS: [51.2895, 6.7668] }, OBS_INN = [47.2602, 11.344];
 const OBS_ICAO = { U2: ['EZY', 'EJU'], DS: ['EZS'], BA: ['BAW', 'EFW', 'CFE', 'SHT'], HV: ['TRA'], EW: ['EWG', 'EWL', 'EWE'], OS: ['AUA'], TB: ['JAF'] };
 const RAD = Math.PI / 180;
 function distKm(a, b, c, d) { const p = (c - a) * RAD, q = (d - b) * RAD, x = Math.sin(p / 2) ** 2 + Math.cos(a * RAD) * Math.cos(c * RAD) * Math.sin(q / 2) ** 2; return 12742 * Math.asin(Math.sqrt(x)); }
@@ -378,6 +419,11 @@ export default {
         const r = await fetch('https://yaft.live/api/v1/' + p, { headers: { Authorization: 'Bearer ' + env.YAFT_KEY, Accept: 'application/json', 'User-Agent': 'Bandplan-INN/1.0 (privates Hobbyprojekt)' }, cf: { cacheTtl: 20, cacheEverything: true } });
         return new Response(await r.text(), { status: r.status, headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
       } catch (e) { return new Response(JSON.stringify({ error: String(e.message || e) }), { status: 502, headers: CORS }); }
+    }
+    if (url.pathname === '/yaftinn') {
+      if (!env.YAFT_KEY) return new Response(JSON.stringify({ error: 'kein Schlüssel' }), { status: 502, headers: CORS });
+      try { return new Response(JSON.stringify(await cached('yinn', 10, () => yaftInn(env), ctx)), { headers: { ...CORS, 'Cache-Control': 'no-store' } }); }
+      catch (e) { return new Response(JSON.stringify({ error: String(e.message || e) }), { status: 502, headers: CORS }); }
     }
     if (url.pathname === '/yaftf') {
       if (!env.YAFT_KEY) return new Response(JSON.stringify({ error: 'kein Schlüssel' }), { status: 502, headers: CORS });
