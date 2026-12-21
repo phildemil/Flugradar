@@ -32,11 +32,24 @@ function slim(a) {
   };
 }
 
+const GJ = new Map();   // gleiche Abfrage innerhalb von 12 s nur einmal an die Quelle (auch parallel); bei Sperre keine weiteren Abfragen
 async function getJSON(url) {
-  // cf.cacheTtl: Cloudflare merkt sich die Antwort pro Standort kurz – weniger Abfragen bei der Quelle
-  const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(6000), cf: { cacheTtl: 10, cacheEverything: true } });
-  if (!r.ok) { const e = new Error('HTTP ' + r.status); e.status = r.status; e.retry = +r.headers.get('retry-after') || 0; throw e; }
-  return r.json();
+  const now = Date.now(), c = GJ.get(url);
+  if (c && now - c.t < 12000) return c.p;
+  if (/api\.adsb\.lol/.test(url) && typeof PS !== 'undefined' && now < PS.wait['adsb.lol']) { const e = new Error('Pause nach Sperre'); e.status = 0; throw e; }
+  const p = (async () => {
+    // cf.cacheTtl: Cloudflare merkt sich die Antwort pro Standort kurz – weniger Abfragen bei der Quelle
+    const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(6000), cf: { cacheTtl: 10, cacheEverything: true } });
+    if (!r.ok) {
+      const e = new Error('HTTP ' + r.status); e.status = r.status; e.retry = +r.headers.get('retry-after') || 0;
+      if ((r.status === 429 || r.status === 403) && /api\.adsb\.lol/.test(url) && typeof PS !== 'undefined') PS.wait['adsb.lol'] = Date.now() + Math.max(60, e.retry) * 1000;
+      throw e;
+    }
+    return r.json();
+  })();
+  GJ.set(url, { t: now, p }); p.catch(() => GJ.delete(url));
+  if (GJ.size > 80) GJ.delete(GJ.keys().next().value);
+  return p;
 }
 
 // adsb.fi, airplanes.live und adsb.one sperren Cloudflare (HTTP 403) – daher nur adsb.lol. Alle Quellen gleichzeitig fragen und die Flugzeuge zusammenlegen: jede hat eigene Empfänger und sieht andere Flieger.
