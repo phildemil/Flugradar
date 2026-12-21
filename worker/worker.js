@@ -204,6 +204,20 @@ function londonToUtcMs(date, hhmm) {
   const asLocal = Date.UTC(g('year'), g('month') - 1, g('day'), g('hour') % 24, g('minute'));
   return guess - (asLocal - guess);
 }
+// ---- Wien (VIE): Tagesliste der Abflüge mit echten Startzeiten; nur Flüge nach Innsbruck werden behalten ----
+async function viennaDepartures() {
+  const r = await fetch('https://viennaairport.com/jart/prj3/va/data/flights/out.json', { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(8000), cf: { cacheTtl: 30, cacheEverything: true } });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const j = await r.json(), out = [];
+  for (const x of (j.monitor && j.monitor.departure) || []) {
+    if (!(x.destinations || []).some(d => d.iataCode === 'INN')) continue;
+    const m = /^([A-Z0-9]{2})\s*0*(\d+[A-Z]?)$/.exec(String(x.fn || '').trim()); if (!m) continue;
+    const air = x.status && x.status.code === 'AIR';
+    out.push({ ap: 'VIE', key: m[1] + m[2], sched: x.scheduledatetime, dep: air && x.actualdatetime ? x.actualdatetime : null, depKind: 'Start', status: (x.status && x.status.description) || '', type: x.aircraft && x.aircraft.type });
+  }
+  return out;
+}
+
 async function partnerList(env) {
   const out = [], errors = [];
   const lgw = lgwDepartures().then(list => {
@@ -219,7 +233,8 @@ async function partnerList(env) {
       out.push({ ap: 'AMS', key: m[1] + m[2].replace(/^0+/, ''), sched: f.t || null, dep: f.off || null, depKind: 'Pushback', status: [].concat(f.st || []).join(', '), reg: f.reg || null });
     }
   }).catch(e => errors.push('AMS: ' + (e.message || e)));
-  await Promise.all([lgw, ams]);
+  const vie = viennaDepartures().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('VIE: ' + (e.message || e)));
+  await Promise.all([lgw, ams, vie]);
   try {
     if (env.SETTINGS) {
       const obs = await obsLoad(env), have = new Set(out.map(f => f.key + '@' + (f.sched || '').slice(0, 10)));
@@ -242,7 +257,7 @@ async function yaftFlight(env, id) {
 }
 
 // ---- Startbeobachtung: Meldet ein Abflughafen „gestartet“, wird das Flugzeug rund um den Flughafen gesucht und mit der Flugnummer verknüpft ----
-const OBS_APT = { LGW: [51.1481, -0.1903] }, OBS_INN = [47.2602, 11.344];
+const OBS_APT = { LGW: [51.1481, -0.1903], VIE: [48.1103, 16.5697] }, OBS_INN = [47.2602, 11.344];
 const OBS_ICAO = { U2: ['EZY', 'EJU'], DS: ['EZS'], BA: ['BAW', 'EFW', 'CFE', 'SHT'], HV: ['TRA'], EW: ['EWG', 'EWL', 'EWE'], OS: ['AUA'], TB: ['JAF'] };
 const RAD = Math.PI / 180;
 function distKm(a, b, c, d) { const p = (c - a) * RAD, q = (d - b) * RAD, x = Math.sin(p / 2) ** 2 + Math.cos(a * RAD) * Math.cos(c * RAD) * Math.sin(q / 2) ** 2; return 12742 * Math.asin(Math.sqrt(x)); }
