@@ -1,18 +1,66 @@
 {
-  "_hinweis": "Check-in-Zeiten in Minuten vor der planmäßigen Abflugzeit (STD). open = Gepäckannahme beginnt, close = letzte Annahme. Startwerte aus öffentlichen Quellen, bitte mit den tatsächlichen Innsbrucker Zeiten abgleichen.",
-  "airportOpensAt": "05:00",
-  "default": {
-    "open": 150,
-    "close": 40,
-    "src": "Flughafen Innsbruck: Gepäck frühestens 2,5 h vor Abflug, Schluss 40 min vor planmäßigem Abflug, auch bei Verspätung"
+ "airportOpensAt": "05:00",
+ "default": {
+  "open": 150,
+  "close": 40
+ },
+ "airlines": {
+  "U2": {
+   "name": "easyJet",
+   "open": 140,
+   "close": 40
   },
-  "airlines": {
-    "U2": { "name": "easyJet", "open": 140, "close": 40, "src": "Arbeitsplan Check-in 19.12.2026: easyJet 140 min bis 40 min" },
-    "HV": { "name": "Transavia", "open": 150, "close": 40, "src": "Arbeitsplan Check-in 19.12.2026: Transavia 2,5 h bis 40 min" },
-    "BA": { "name": "British Airways", "open": 150, "close": 45, "src": "BA-Website: Kurzstrecke Schluss 45 min; Öffnung laut Flughafen-Regel" },
-    "EW": { "name": "Eurowings", "open": 150, "close": 40, "src": "Arbeitsplan Check-in 20.12.2026: Eurowings (DUS, HAM) 150 min bis 40 min" },
-    "TB": { "name": "TUI fly Belgium", "open": 150, "close": 45, "src": "Keine offizielle Angabe gefunden, Drittquelle: Schluss meist 45 min – bitte prüfen" },
-    "OS": { "name": "Austrian Airlines", "open": 120, "close": 30, "src": "Arbeitsplan Check-in 20.12.2026: Austrian (VIE, CPH) 120 min bis 30 min" }
+  "HV": {
+   "name": "Transavia",
+   "open": 150,
+   "close": 40
   },
-  "flights": {}
+  "BA": {
+   "name": "British Airways",
+   "open": 150,
+   "close": 45
+  },
+  "EW": {
+   "name": "Eurowings",
+   "open": 150,
+   "close": 40
+  },
+  "TB": {
+   "name": "TUI fly Belgium",
+   "open": 150,
+   "close": 45
+  },
+  "OS": {
+   "name": "Austrian Airlines",
+   "open": 120,
+   "close": 30
+  },
+  "LS": {
+   "name": "Jet2.com",
+   "open": 150,
+   "close": 40
+  },
+  "D8": {
+   "name": "Norwegian",
+   "open": 150,
+   "close": 40
+  },
+  "BY": {
+   "name": "TUI Airways",
+   "open": 150,
+   "close": 40
+  },
+  "OR": {
+   "name": "TUI Airways",
+   "open": 150,
+   "close": 40
+  },
+  "ZT": {
+   "name": "Titan Airways",
+   "open": 150,
+   "close": 40
+  }
+ },
+ "flights": {},
+ "_hinweis": "Check-in-Zeiten in Minuten vor der planmäßigen Abflugzeit. open = Gepäckannahme beginnt, close = letzte Annahme."
 }

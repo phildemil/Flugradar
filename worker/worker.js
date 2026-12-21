@@ -10,7 +10,7 @@ const BOARD_URL = 'https://www.innsbruck-airport.com/';
 const UA = 'Mozilla/5.0 (compatible; flugradar; +https://github.com/phildemil/Flugradar)';
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Content-Type': 'application/json; charset=utf-8',
 };
 
@@ -193,6 +193,32 @@ async function amsFlights(env) {
   return AMS_CACHE.body;
 }
 
+
+// ---- Einstellungen für alle Geräte (Cloudflare KV) ----
+const COLK = ['flight', 'dest', 'open', 'close', 'status', 'inb', 'bags', 'std', 'airline', 'info'];
+const ACODE = /^[A-Z0-9]{2,3}$/;
+function cleanSettings(x) {
+  const n = (v, a, b) => (typeof v === 'number' && isFinite(v) && v >= a && v <= b ? Math.round(v) : undefined);
+  const out = { rules: { airlines: {}, hidden: [], removed: {} }, cols: { order: [], hidden: [] } };
+  const r = (x && x.rules) || {};
+  for (const [c, v] of Object.entries(r.airlines || {})) {
+    if (!ACODE.test(c) || !v) continue;
+    const o = {}, a = n(v.open, 0, 600), b = n(v.close, 0, 300);
+    if (a !== undefined) o.open = a;
+    if (b !== undefined) o.close = b;
+    if (Object.keys(o).length) out.rules.airlines[c] = o;
+  }
+  out.rules.hidden = (Array.isArray(r.hidden) ? r.hidden : []).filter(c => ACODE.test(c)).slice(0, 100);
+  for (const [c, d] of Object.entries(r.removed || {})) if (ACODE.test(c) && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(String(d))) out.rules.removed[c] = String(d);
+  const k = (x && x.cols) || {};
+  out.cols.order = (Array.isArray(k.order) ? k.order : []).filter(c => COLK.includes(c));
+  out.cols.hidden = (Array.isArray(k.hidden) ? k.hidden : []).filter(c => COLK.includes(c));
+  out.ciView = x && x.ciView === 'gantt' ? 'gantt' : 'table';
+  out.range = [50, 100, 200, 1000].includes(x && x.range) ? x.range : 100;
+  out.others = !!(x && x.others);
+  return out;
+}
+
 export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(kickGithub(env).then(r => console.log('cron', r)));
@@ -204,7 +230,19 @@ export default {
       try { return new Response(await amsFlights(env), { headers: { ...CORS, 'Cache-Control': 'no-store' } }); }
       catch (e) { return new Response(JSON.stringify({ error: String(e.message || e) }), { status: 502, headers: CORS }); }
     }
-    if (url.pathname === '/robots.txt') return new Response('User-agent: *\nAllow: /state\nAllow: /hex\nAllow: /area\nAllow: /ams\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain' } });
+    if (url.pathname === '/settings') {
+      if (!env.SETTINGS) return new Response(JSON.stringify({ error: 'kein Speicher' }), { status: 502, headers: CORS });
+      if (request.method === 'POST') {
+        const txt = await request.text();
+        if (txt.length > 20000) return new Response(JSON.stringify({ error: 'zu gross' }), { status: 413, headers: CORS });
+        let j; try { j = JSON.parse(txt); } catch (e) { return new Response(JSON.stringify({ error: 'kein JSON' }), { status: 400, headers: CORS }); }
+        const out = cleanSettings(j); out.t = Date.now();
+        await env.SETTINGS.put('s', JSON.stringify(out));
+        return new Response(JSON.stringify(out), { headers: { ...CORS, 'Cache-Control': 'no-store' } });
+      }
+      return new Response((await env.SETTINGS.get('s')) || '{}', { headers: { ...CORS, 'Cache-Control': 'no-store' } });
+    }
+    if (url.pathname === '/robots.txt') return new Response('User-agent: *\nAllow: /state\nAllow: /hex\nAllow: /area\nAllow: /ams\nAllow: /settings\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain' } });
     // /area?pts=lat,lon|lat,lon&pre=EZY,TRA: Flugzeuge rund um bis zu 8 Punkte (Startflughäfen und Strecke, Radius r NM, max. 120), nur die
     // angegebenen Airlines – damit Anflüge nach INN schon ab dem Start (London, Amsterdam …) sichtbar sind.
     if (url.pathname === '/area') {
