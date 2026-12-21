@@ -225,6 +225,21 @@ function cleanSettings(x) {
   return out;
 }
 
+
+// ---- Gatwick: Abflüge nach Innsbruck laut Flughafen-Website (robots.txt erlaubt alles) ----
+async function lgwDepartures() {
+  const u = 'https://www.gatwickairport.com/on/demandware.store/Sites-Gatwick-Site/en_GB/LiveFlights-FetchFlights?page=1&terminal=&destination=D&search=Innsbruck';
+  const r = await fetch(u, { headers: { 'User-Agent': 'Bandplan-INN/1.0 (privates Hobbyprojekt)' }, cf: { cacheTtl: 60, cacheEverything: true } });
+  if (!r.ok) throw new Error('Gatwick HTTP ' + r.status);
+  const html = await r.text();
+  const out = [];
+  for (const m of html.matchAll(/<tr class="flight-line[^"]*" id="([A-Z0-9]+)_(\d{4}-\d{2}-\d{2})_D">([\s\S]*?)<\/tr>/g)) {
+    const cells = [...m[3].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(x => x[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim());
+    const st = (cells.find(c => /^(Departed|Boarding|Gate|Delayed|On time|Cancelled|Go to|Final|Check|Landed)/i.test(c)) || '');
+    out.push({ flight: m[1], date: m[2], sched: cells[1] || '', dest: cells[2] || '', status: st, departed: (/^Departed\s+(\d{1,2}:\d{2})/i.exec(st) || [])[1] || null });
+  }
+  return out;
+}
 export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(kickGithub(env).then(r => console.log('cron', r)));
@@ -247,6 +262,10 @@ export default {
         return new Response(JSON.stringify(out), { headers: { ...CORS, 'Cache-Control': 'no-store' } });
       }
       return new Response((await env.SETTINGS.get('s')) || '{}', { headers: { ...CORS, 'Cache-Control': 'no-store' } });
+    }
+    if (url.pathname === '/lgw') {
+      try { return new Response(JSON.stringify({ airport: 'LGW', flights: await lgwDepartures() }), { headers: { ...CORS, 'Cache-Control': 'no-store' } }); }
+      catch (e) { return new Response(JSON.stringify({ error: String(e.message || e) }), { status: 502, headers: CORS }); }
     }
     if (url.pathname === '/robots.txt') return new Response('User-agent: *\nAllow: /state\nAllow: /hex\nAllow: /area\nAllow: /ams\nAllow: /settings\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain' } });
     // /area?pts=lat,lon|lat,lon&pre=EZY,TRA: Flugzeuge rund um bis zu 8 Punkte (Startflughäfen und Strecke, Radius r NM, max. 120), nur die
