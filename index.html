@@ -415,7 +415,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='1.84 · 21.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='1.85 · 21.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -515,6 +515,8 @@ function addTrail(){
 // Gelandete Flugzeuge: Ankunft → Kennung (hex) des Flugzeugs, das tatsächlich in INN gelandet ist. Daraus weiß der
 // zugehörige Abflug sicher, welches Flugzeug er ist. Bleibt nach Neuladen erhalten, wird nach 14 h vergessen.
 let LANDED=store.get('landed',{});
+let DLAND=store.get('dland',{});   // Abflüge, die am Ziel am Boden stehen (gelandet): fid → {at,hex,y}
+function noteDepLanding(f,hex,y){const k=fid(f);if(!DLAND[k]){DLAND[k]={at:Date.now(),hex,y:y?1:0};store.set('dland',DLAND)}}
 let PRE={};   // vor der Landung bekannt (Herkunftstafel/Schiphol): Flug → Flugzeug; nur im Speicher, wird bei jedem Lauf neu aufgebaut
 const AMSX={list:[],t:0,hex:new Map()};
 const akey=a=>'arr:'+a.flights[0]+'@'+a.time;
@@ -568,6 +570,7 @@ function learnLandings(){
  const b=data&&data.board;if(!b)return;
  const now=Date.now();let ch=false;PRE={};
  for(const [k,v] of Object.entries(LANDED))if(now-v.at>14*3600e3){delete LANDED[k];ch=true}
+ for(const [k,v] of Object.entries(DLAND))if(now-v.at>14*3600e3){delete DLAND[k];store.set('dland',DLAND)}
  const hexes=new Set(Object.values(LANDED).map(v=>v.hex));
  for(const p of planes){
   if(p.ghost||p.far)continue;
@@ -768,14 +771,14 @@ function yinFresh(list){
   const y=m.get(a.hex);if(!y||y.lat==null||y.lon==null)return a;
   const ya=(y.seen||0)+(now-Y.t/1000),aa=(a.seen||0)+(now-(nn(data.generated)||now));
   if(aa-ya<12)return a;
-  return {...a,lat:y.lat,lon:y.lon,alt:y.alt!=null?y.alt:a.alt,gs:y.gs!=null?y.gs:a.gs,trk:y.trk!=null?y.trk:a.trk,vr:y.vr!=null?y.vr:a.vr,ground:y.ground,seen:Math.round(ya)};
+  return {...a,lat:y.lat,lon:y.lon,alt:y.alt!=null?y.alt:a.alt,gs:y.gs!=null?y.gs:a.gs,trk:y.trk!=null?y.trk:a.trk,vr:y.vr!=null?y.vr:a.vr,ground:y.ground,seen:Math.round(ya),viaY:1};
  });
 }
 function yinExtra(){
  let Y;try{Y=YIN}catch(e){return []}
  if(!data)return [];
  const have=new Set((data.aircraft||[]).map(a=>a.hex));
- const age=Date.now()/1000-Y.t/1000;return Y.planes.filter(y=>!have.has(y.hex)&&y.lat!=null&&y.lon!=null&&(y.seen||0)+age<240).map(y=>({...y,seen:Math.round((y.seen||0)+age)}));
+ const age=Date.now()/1000-Y.t/1000;return Y.planes.filter(y=>!have.has(y.hex)&&y.lat!=null&&y.lon!=null&&!(y.ground&&dist(y.lat,y.lon,apt.lat,apt.lon)>15)&&(y.seen||0)+age<240).map(y=>({...y,seen:Math.round((y.seen||0)+age)}));
 }
 const vMin=t=>{const s=new Date(t).toLocaleTimeString('de-AT',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Europe/Vienna'}).split(':');return +s[0]*60+ +s[1]};
 function yinFor(f){
@@ -826,7 +829,8 @@ function matchBoard(){
   for(const f of b[kind]){
    f.p=null;f.kind=k;f.viaStart=null;f.viaYaft=null;f.viaObs=null;
    if(k==='dep'){const ys=yinFor(f);
-    if(ys){f.viaYaft={hex:ys.hex};const p=planes.find(x=>x.hex===ys.hex);if(p&&!p.fl){f.p=p;p.fl=f}continue}}
+    if(ys){if(ys.ground&&ys.lat!=null&&dist(ys.lat,ys.lon,apt.lat,apt.lon)>15){noteDepLanding(f,ys.hex,true);continue}
+    f.viaYaft={hex:ys.hex};const p=planes.find(x=>x.hex===ys.hex);if(p&&!p.fl){f.p=p;p.fl=f}continue}}
    {const ye=yflFor(f,k);
     if(ye){f.viaYaft=ye;const p=planes.find(x=>x.hex===ye.hex);   // YAFT kennt das Flugzeug: genau dieses – ist es nicht in den Positionsdaten, bleibt der Flug ohne Flieger statt eines falschen
      if(p&&!p.fl&&!(k==='arr'&&ye.touchdown&&p.d>15)){f.p=p;p.fl=f}
@@ -874,7 +878,7 @@ function matchBoard(){
     if(e.f!==id)continue;
     const p=planes.find(x=>x.hex===hex);
     if(f.knownSure&&hex!==f.knownHex){delete STICKY[hex];break}
-    if(p&&!p.fl){if(sane(p,f)){f.p=p;p.fl=f}else delete STICKY[hex]}   // passt zeitlich nicht mehr (z. B. Abflug noch am Gate): vergessen
+    if(p&&!p.fl){if(sane(p,f)){f.p=p;p.fl=f}else{if(k==='dep'&&p.ground&&p.d>15&&!p.viaY&&p.src!=='yaft'&&/(gestartet|abgeflogen)/i.test(f.info||''))noteDepLanding(f,p.hex,false);delete STICKY[hex]}}   // passt zeitlich nicht mehr (z. B. Abflug noch am Gate): vergessen
     break;
    }
   }
@@ -986,7 +990,8 @@ const tOf=t=>{
 // Status immer wörtlich wie auf der offiziellen Flughafentafel. Widerspricht das Radar (Tafel „gelandet“, Flieger
 // noch in der Luft), bleibt der Text, nur die Farbe wird neutral und der Hinweis steht im Tooltip/unter der Zeile.
 function shownInfo(f){
- const t=f.info||'';
+ let t=f.info||'';
+ {const L=f.kind==='dep'&&DLAND[fid(f)];if(L)t+=' · in '+f.place+' gelandet '+hmMs(L.at)}
  const m=/^(gelandet|gestartet)\s*(\d{1,2}:\d{2})?/i.exec(t);
  const stillAir=m&&/gelandet/i.test(m[1])&&f.p&&!f.p.ground&&!f.p.ghost&&f.p.d>5;
  return{t,c:stillAir?'':chipClass(f),note:stillAir?'laut Radar noch in der Luft':''};
@@ -1780,7 +1785,8 @@ function yaftPlanes(){
  const age=Date.now()/1000-Y.t/1000,out=[];
  for(const y of Y.planes){
   const seen=Math.round((y.seen||0)+age);if(seen>300)continue;
-  const d=dist(y.lat,y.lon,apt.lat,apt.lon),bd=y.trk!=null?adiff(y.trk,bearing(y.lat,y.lon,apt.lat,apt.lon)):null;
+  const d=dist(y.lat,y.lon,apt.lat,apt.lon);if(y.ground&&d>15)continue;   // gelandet am Ziel
+  const bd=y.trk!=null?adiff(y.trk,bearing(y.lat,y.lon,apt.lat,apt.lon)):null;
   const other=(y.kind==='arr'?y.depIata:y.arrIata)||'';
   const pseudo={yp:1,kind:y.kind,flights:[y.cs],place:other,time:y.dep?hm(y.dep):'',info:'',status:'',airline:y.desc||'',type:y.type||'',viaYaft:{hex:y.hex}};
   const p={...y,seen,d,toward:bd!=null&&d>3&&bd<70,bd,r:null,rawR:null,fl:pseudo,maybe:null,guess:false,hint:null,c:{k:y.kind},genAt:data.generated};
