@@ -377,7 +377,8 @@ async function partnerArrivals() {
   const ham = hamArrivals().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('HAM-Ankunft: ' + (e.message || e)));
   const hel = helArrivals().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('HEL-Ankunft: ' + (e.message || e)));
   const swa = ['ARN', 'GOT'].map(a => swedaviaFlights('arrivals', a).then(l => { for (const f of l) out.push(f); }).catch(e => errors.push(a + '-Ankunft: ' + (e.message || e))));
-  await Promise.all([vie, dus, rtm, bru, ham, hel, ...swa]);
+  const ncl = nclFlights('arrivals').then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('NCL-Ankunft: ' + (e.message || e)));
+  await Promise.all([vie, dus, rtm, bru, ham, hel, ncl, ...swa]);
   return { arrivals: out, errors };
 }
 
@@ -455,6 +456,35 @@ async function swedaviaFlights(dir, ap) {
   return out;
 }
 
+// ---- Newcastle (NCL): offene Tagesliste (Zeiten ohne Datum, daher nächstliegender Tag in britischer Ortszeit); Info „DEPARTED HH:MM“ / „LANDED HH:MM“; nur Flüge von/nach Innsbruck ----
+async function nclList(dir) {
+  const r = await fetch('https://www.newcastleairport.com/umbraco/api/flightdata/' + dir + '?count=300', { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(9000), cf: { cacheTtl: 60, cacheEverything: true } });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const j = await r.json(); if (!Array.isArray(j)) throw new Error('unerwartetes Format');
+  return j;
+}
+function nclKey(fn) { const m = /^([A-Z]{2,3}|[A-Z][0-9])(\d{1,4}[A-Z]?)$/.exec(String(fn || '').replace(/\s+/g, '')); if (!m) return null; const al = ({ TOM: 'BY', TUI: 'BY' })[m[1]] || ICAO2IATA[m[1]] || m[1]; return al + m[2].replace(/^0+/, ''); }
+function nclNearest(hhmm, now) {
+  let best = null;
+  for (const dd of [-1, 0, 1]) {
+    const dt = new Date(now + dd * 86400e3), ymd = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(dt), ms = londonToUtcMs(ymd, hhmm);
+    if (best === null || Math.abs(ms - now) < Math.abs(best - now)) best = ms;
+  }
+  return best;
+}
+async function nclFlights(dir) {
+  const out = [], now = Date.now();
+  for (const f of await nclList(dir)) {
+    if (!/^INNSBRUCK/i.test(f.Destination || '') || !/^\d{1,2}:\d{2}$/.test(f.Time || '')) continue;
+    const k = nclKey(f.FlightNumber); if (!k) continue;
+    const sched = nclNearest(f.Time, now), a = /^(DEPARTED|LANDED)\s+(\d{1,2}:\d{2})/i.exec(f.Info || '');
+    let act = null; if (a) { act = nclNearest(a[2], sched); if (act < sched - 12 * 3600e3) act += 86400e3; }
+    if (dir === 'departures') out.push({ ap: 'NCL', key: k, sched: new Date(sched).toISOString(), dep: a && /^DEPARTED/i.test(a[1]) ? new Date(act).toISOString() : null, depKind: 'Pushback', status: f.Info || '' });
+    else out.push({ ap: 'NCL', key: k, sched: new Date(sched).toISOString(), land: a && /^LANDED/i.test(a[1]) ? new Date(act).toISOString() : null, kind: 'Landung' });
+  }
+  return out;
+}
+
 async function partnerList(env) {
   const out = [], errors = [];
   const lgw = lgwDepartures().then(list => {
@@ -477,7 +507,8 @@ async function partnerList(env) {
   const ham = hamDepartures().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('HAM: ' + (e.message || e)));
   const hel = helDepartures().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('HEL: ' + (e.message || e)));
   const swa = ['ARN', 'GOT'].map(a => swedaviaFlights('departures', a).then(l => { for (const f of l) out.push(f); }).catch(e => errors.push(a + ': ' + (e.message || e))));
-  await Promise.all([lgw, ams, vie, dus, rtm, bru, ham, hel, ...swa]);
+  const ncl = nclFlights('departures').then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('NCL: ' + (e.message || e)));
+  await Promise.all([lgw, ams, vie, dus, rtm, bru, ham, hel, ncl, ...swa]);
   try {
     if (env.SETTINGS) {
       const obs = await obsLoad(env), have = new Set(out.map(f => f.key + '@' + (f.sched || '').slice(0, 10)));
