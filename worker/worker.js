@@ -194,6 +194,35 @@ async function amsFlights(env) {
 }
 
 
+// ---- Gegenstellen: Abflüge anderer Flughäfen nach Innsbruck, einheitlich (Stufe 2 des Tagesplans) ----
+const ICAO2IATA = { EZY: 'U2', EJU: 'U2', EZS: 'DS', BAW: 'BA', EFW: 'BA', CFE: 'BA', TRA: 'HV', EWG: 'EW', EWL: 'EW', AUA: 'OS', LOT: 'LO', KLM: 'KL', DLH: 'LH', JAF: 'TB' };
+function londonToUtcMs(date, hhmm) {
+  const [h, m] = hhmm.split(':').map(Number), [y, mo, d] = date.split('-').map(Number);
+  const guess = Date.UTC(y, mo - 1, d, h, m);
+  const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(guess));
+  const g = k => +p.find(x => x.type === k).value;
+  const asLocal = Date.UTC(g('year'), g('month') - 1, g('day'), g('hour') % 24, g('minute'));
+  return guess - (asLocal - guess);
+}
+async function partnerList(env) {
+  const out = [], errors = [];
+  const lgw = lgwDepartures().then(list => {
+    for (const f of list) {
+      const m = /^([A-Z]{2,3}|[A-Z][0-9])(\d{1,4}[A-Z]?)$/.exec(f.flight); if (!m) continue;
+      const al = ICAO2IATA[m[1]] || m[1];
+      out.push({ ap: 'LGW', key: al + m[2].replace(/^0+/, ''), sched: new Date(londonToUtcMs(f.date, f.sched)).toISOString(), dep: f.departed ? new Date(londonToUtcMs(f.date, f.departed)).toISOString() : null, depKind: 'Start', status: f.status, reg: null });
+    }
+  }).catch(e => errors.push('LGW: ' + (e.message || e)));
+  const ams = amsFlights(env).then(body => {
+    for (const f of JSON.parse(body).flights || []) {
+      const m = /^([A-Z0-9]{2})\s*(\d{1,4}[A-Z]?)$/.exec(String(f.no || '').replace(/\s+/g, ' ').trim()); if (!m) continue;
+      out.push({ ap: 'AMS', key: m[1] + m[2].replace(/^0+/, ''), sched: f.t || null, dep: f.off || null, depKind: 'Pushback', status: [].concat(f.st || []).join(', '), reg: f.reg || null });
+    }
+  }).catch(e => errors.push('AMS: ' + (e.message || e)));
+  await Promise.all([lgw, ams]);
+  return { generated: Math.floor(Date.now() / 1000), flights: out, errors };
+}
+
 // ---- Einstellungen für alle Geräte (Cloudflare KV) ----
 const COLK = ['flight', 'dest', 'open', 'close', 'status', 'inb', 'bags', 'std', 'airline', 'info'];
 const ACODE = /^[A-Z0-9]{2,3}$/;
@@ -266,6 +295,9 @@ export default {
     if (url.pathname === '/lgw') {
       try { return new Response(JSON.stringify({ airport: 'LGW', flights: await lgwDepartures() }), { headers: { ...CORS, 'Cache-Control': 'no-store' } }); }
       catch (e) { return new Response(JSON.stringify({ error: String(e.message || e) }), { status: 502, headers: CORS }); }
+    }
+    if (url.pathname === '/partners') {
+      return new Response(JSON.stringify(await partnerList(env)), { headers: { ...CORS, 'Cache-Control': 'no-store' } });
     }
     if (url.pathname === '/robots.txt') return new Response('User-agent: *\nAllow: /state\nAllow: /hex\nAllow: /area\nAllow: /ams\nAllow: /settings\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain' } });
     // /area?pts=lat,lon|lat,lon&pre=EZY,TRA: Flugzeuge rund um bis zu 8 Punkte (Startflughäfen und Strecke, Radius r NM, max. 120), nur die
