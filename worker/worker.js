@@ -158,6 +158,41 @@ async function kickGithub(env) {
   return 'GitHub ' + r.status;
 }
 
+
+// ---- Schiphol (AMS): Abflüge nach INN mit Flugnummer und Flugzeugkennzeichen (offizielle Flight API, kostenlos) ----
+// Daten höchstens 24 h aufbewahren (Bedingung der API): hier nur 60 s im Speicher des Workers.
+let AMS_TOK = { t: '', exp: 0 }, AMS_CACHE = { at: 0, body: '' };
+async function amsToken(env) {
+  if (AMS_TOK.t && Date.now() < AMS_TOK.exp - 60000) return AMS_TOK.t;
+  const r = await fetch('https://api.auth.schiphol.nl/oauth/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+    body: new URLSearchParams({ grant_type: 'client_credentials', audience: 'https://api.schiphol.nl/public', client_id: env.SCHIPHOL_ID, client_secret: env.SCHIPHOL_SECRET }),
+  });
+  if (!r.ok) throw new Error('Token HTTP ' + r.status + ' ' + (await r.text()).slice(0, 200));
+  const j = await r.json();
+  AMS_TOK = { t: j.access_token, exp: Date.now() + (j.expires_in || 1800) * 1000 };
+  return AMS_TOK.t;
+}
+async function amsFlights(env) {
+  if (Date.now() - AMS_CACHE.at < 60000 && AMS_CACHE.body) return AMS_CACHE.body;
+  const tok = await amsToken(env), out = [];
+  for (const day of [0, 1]) {
+    const d = new Date(Date.now() + day * 86400000 + 3600000).toISOString().slice(0, 10);
+    for (let page = 0; page < 4; page++) {
+      const r = await fetch(`https://api.schiphol.nl/public/public-flights/v4/flights?flightDirection=D&route=INN&scheduleDate=${d}&page=${page}`, {
+        headers: { Authorization: 'Bearer ' + tok, Accept: 'application/json', app_id: env.SCHIPHOL_ID },
+      });
+      if (!r.ok) throw new Error('Flights HTTP ' + r.status + ' ' + (await r.text()).slice(0, 200));
+      const j = await r.json(), fl = j.flights || [];
+      for (const f of fl) out.push({ no: f.flightName, reg: f.aircraftRegistration || null, t: f.scheduleDateTime, off: f.actualOffBlockTime || null, st: (f.publicFlightState && f.publicFlightState.flightStates) || [], main: f.mainFlight || null, op: f.isOperationalFlight });
+      if (fl.length < 20) break;
+    }
+  }
+  AMS_CACHE = { at: Date.now(), body: JSON.stringify({ generated: Math.floor(Date.now() / 1000), source: 'Schiphol Flight API', flights: out }) };
+  return AMS_CACHE.body;
+}
+
 export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(kickGithub(env).then(r => console.log('cron', r)));
@@ -165,7 +200,11 @@ export default {
   async fetch(request, env, ctx) {
     if (request.method === 'OPTIONS') return new Response(null, { headers: CORS });
     const url = new URL(request.url);
-    if (url.pathname === '/robots.txt') return new Response('User-agent: *\nAllow: /state\nAllow: /hex\nAllow: /area\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain' } });
+    if (url.pathname === '/ams') {
+      try { return new Response(await amsFlights(env), { headers: { ...CORS, 'Cache-Control': 'no-store' } }); }
+      catch (e) { return new Response(JSON.stringify({ error: String(e.message || e) }), { status: 502, headers: CORS }); }
+    }
+    if (url.pathname === '/robots.txt') return new Response('User-agent: *\nAllow: /state\nAllow: /hex\nAllow: /area\nAllow: /ams\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain' } });
     // /area?pts=lat,lon|lat,lon&pre=EZY,TRA: Flugzeuge rund um bis zu 8 Punkte (Startflughäfen und Strecke, Radius r NM, max. 120), nur die
     // angegebenen Airlines – damit Anflüge nach INN schon ab dem Start (London, Amsterdam …) sichtbar sind.
     if (url.pathname === '/area') {
