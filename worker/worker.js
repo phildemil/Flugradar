@@ -374,8 +374,35 @@ async function partnerArrivals() {
       out.push(e);
     }
   })().catch(e => errors.push('BRU-Ankunft: ' + (e.message || e)));
-  await Promise.all([vie, dus, rtm, bru]);
+  const ham = hamArrivals().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('HAM-Ankunft: ' + (e.message || e)));
+  await Promise.all([vie, dus, rtm, bru, ham]);
   return { arrivals: out, errors };
+}
+
+// ---- Hamburg (HAM): offene Tagesliste (ganze Woche) mit tatsächlicher Start- bzw. Ankunftszeit; nur Flüge von/nach Innsbruck ----
+async function hamFlights(dir) {
+  const r = await fetch('https://www.hamburg-airport.de/service/flightdata/' + dir, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(9000), cf: { cacheTtl: 60, cacheEverything: true } });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+const hamKey = s => { const m = /^([A-Z0-9]{2})\s*0*(\d+[A-Z]?)$/.exec(String(s || '').trim()); return m ? m[1] + m[2] : null; };
+async function hamDepartures() {
+  const out = [], now = Date.now();
+  for (const f of await hamFlights('departures')) {
+    if (f.destinationAirport3LCode !== 'INN' || !f.plannedDepartureTime) continue;
+    const k = hamKey(f.flightnumber), st = Date.parse(f.plannedDepartureTime); if (!k || Math.abs(now - st) > 40 * 3600e3) continue;
+    out.push({ ap: 'HAM', key: k, sched: new Date(st).toISOString(), dep: f.actualDepartureTime ? new Date(f.actualDepartureTime).toISOString() : null, depKind: 'Start', status: f.flightStatusDeparture || '' });
+  }
+  return out;
+}
+async function hamArrivals() {
+  const out = [], now = Date.now();
+  for (const f of await hamFlights('arrivals')) {
+    if (f.originAirport3LCode !== 'INN' || !f.plannedArrivalTime) continue;
+    const k = hamKey(f.flightnumber), st = Date.parse(f.plannedArrivalTime); if (!k || Math.abs(now - st) > 40 * 3600e3) continue;
+    out.push({ ap: 'HAM', key: k, sched: new Date(st).toISOString(), land: f.actualArrivalTime ? new Date(f.actualArrivalTime).toISOString() : null, kind: 'Landung' });
+  }
+  return out;
 }
 
 async function partnerList(env) {
@@ -397,7 +424,8 @@ async function partnerList(env) {
   const dus = dusDepartures().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('DUS: ' + (e.message || e)));
   const rtm = rtmDepartures().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('RTM: ' + (e.message || e)));
   const bru = bruDepartures().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('BRU: ' + (e.message || e)));
-  await Promise.all([lgw, ams, vie, dus, rtm, bru]);
+  const ham = hamDepartures().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('HAM: ' + (e.message || e)));
+  await Promise.all([lgw, ams, vie, dus, rtm, bru, ham]);
   try {
     if (env.SETTINGS) {
       const obs = await obsLoad(env), have = new Set(out.map(f => f.key + '@' + (f.sched || '').slice(0, 10)));
@@ -422,7 +450,7 @@ async function yaftFlight(env, id) {
 }
 
 // ---- Startbeobachtung: Meldet ein Abflughafen „gestartet“, wird das Flugzeug rund um den Flughafen gesucht und mit der Flugnummer verknüpft ----
-const OBS_APT = { LGW: [51.1481, -0.1903], VIE: [48.1103, 16.5697], DUS: [51.2895, 6.7668], BRU: [50.9014, 4.4844] }, OBS_INN = [47.2602, 11.344];
+const OBS_APT = { LGW: [51.1481, -0.1903], VIE: [48.1103, 16.5697], DUS: [51.2895, 6.7668], BRU: [50.9014, 4.4844], HAM: [53.6304, 9.9882] }, OBS_INN = [47.2602, 11.344];
 const OBS_ICAO = { U2: ['EZY', 'EJU'], DS: ['EZS'], BA: ['BAW', 'EFW', 'CFE', 'SHT'], HV: ['TRA'], EW: ['EWG', 'EWL', 'EWE'], OS: ['AUA'], TB: ['JAF'] };
 const RAD = Math.PI / 180;
 function distKm(a, b, c, d) { const p = (c - a) * RAD, q = (d - b) * RAD, x = Math.sin(p / 2) ** 2 + Math.cos(a * RAD) * Math.cos(c * RAD) * Math.sin(q / 2) ** 2; return 12742 * Math.asin(Math.sqrt(x)); }
