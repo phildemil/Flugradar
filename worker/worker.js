@@ -732,7 +732,7 @@ async function lgwDepartures() {
 export default {
   async scheduled(event, env, ctx) {
     FIA.key = (env.FLYITALY_KEY || '').trim();
-    if (new Date(event.scheduledTime).getUTCMinutes() % 10 < 5) ctx.waitUntil(kickGithub(env).then(r => console.log('cron', r)));
+    ctx.waitUntil(kickGithub(env).then(r => console.log('cron', r)));
     ctx.waitUntil(adbTick(env).then(r => console.log('adb', r)).catch(e => console.log('adb-Fehler', e.message)));
     ctx.waitUntil(observeStarts(env).then(r => console.log('obs', r)).catch(e => console.log('obs-Fehler', e.message)));
   },
