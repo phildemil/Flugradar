@@ -671,6 +671,63 @@ async function boardTest(env, obs) {
   } catch (er) {}
   obs.bt = list.concat([[Math.round(t / 1000), ms, age, diff, e[0] || null]]).slice(-300);
 }
+// ---- Rufzeichen mitschreiben (Beobachtung, wirkt noch nicht auf die Zuordnung) ----
+// Das Rufzeichen sendet jeder Flieger selbst. Die Tafel nennt Flugnummer und Uhrzeit („gelandet 17:07“). Passt genau EIN Flieger der Airline
+// zu dieser Uhrzeit im An- oder Abflug von INN, gehört sein Rufzeichen zu dieser Flugnummer. Sonst wird nichts notiert.
+const CS_ICAO = { U2: ['EZY', 'EJU', 'EZS'], EC: ['EJU'], DS: ['EZS'], BA: ['BAW', 'EFW', 'CFE', 'SHT'], HV: ['TRA'], EW: ['EWG', 'EWL', 'EWE'], OS: ['AUA'], TB: ['JAF'], LS: ['EXS'], BY: ['TOM'], X3: ['TUI'], OR: ['TFL'], AY: ['FIN'], SK: ['SAS', 'SZS'], LH: ['DLH', 'CLH'], EN: ['DLA'], LO: ['LOT'], KL: ['KLM', 'KLC'], W6: ['WZZ', 'WUK', 'WMT'], FR: ['RYR'], LX: ['SWR'], '6H': ['ISR'], LG: ['LGL'] };
+const CS_FAM = { A20N: 'A320', A21N: 'A321', A19N: 'A319', B38M: 'B738', E295: 'E195', E290: 'E190' };
+function viennaMs(day, hhmm) {
+  const [y, m, d] = day.split('-').map(Number), [h, i] = hhmm.split(':').map(Number), g = Date.UTC(y, m - 1, d, h, i);
+  const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Vienna', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(g)), v = k => +p.find(x => x.type === k).value;
+  return g - (Date.UTC(v('year'), v('month') - 1, v('day'), v('hour') % 24, v('minute')) - g);
+}
+function csSample(near, list, now) {
+  for (const a of list) {
+    if (!a.cs || a.alt == null || !a.hex) continue;
+    const d = distKm(a.lat, a.lon, OBS_INN[0], OBS_INN[1]); if (d > 111 || a.ground || a.alt > 5000 + d * 200) continue;
+    if (a.rt && a.rt[2] >= 3 && a.rt[0] !== APT.icao && a.rt[1] !== APT.icao && !/^LOI/.test(a.rt[0]) && !/^LOI/.test(a.rt[1])) continue;   // fliegt regelmäßig woanders hin
+    const q = a.trk == null || d < 15 ? null : Math.round(adiffW(a.trk, brg(a.lat, a.lon, OBS_INN[0], OBS_INN[1])));   // 0 = genau auf INN zu, 180 = genau weg
+    const n = near[a.hex + a.cs] || (near[a.hex + a.cs] = { h: a.hex, cs: a.cs, r: a.reg, ty: a.type, s: [] });
+    n.s.push([Math.round(now / 1000) - (a.seen || 0), Math.round(d), a.alt, a.vr, q]);
+  }
+  for (const k of Object.keys(near)) { near[k].s = near[k].s.filter(x => now / 1000 - x[0] < 90 * 60); if (!near[k].s.length) delete near[k]; }
+}
+function csMatch(near, f, kind, T) {
+  const al = /^([A-Z0-9]{2})\s/.exec(f.flights[0] + ' '), ic = al && CS_ICAO[al[1]]; if (!ic) return null;
+  const c = [];
+  for (const n of Object.values(near)) {
+    if (!ic.includes(n.cs.slice(0, 3))) continue;
+    let best = null;
+    for (const [t, d, alt, vr, q] of n.s) {
+      const est = kind === 'A' ? t + (d / 7 + 1) * 60 : t - (d / 8 + 1) * 60, off = Math.abs(est - T / 1000) / 60;
+      if (kind === 'A' ? vr > 200 || t > T / 1000 + 120 : vr < -200 || t < T / 1000 - 60) continue;   // Anflug sinkt, Abflug steigt
+      if (q != null && (kind === 'A' ? q > 75 : q < 80)) continue;
+      if (off <= 6 && (best == null || off < best)) best = off;
+    }
+    if (best != null) c.push({ n, off: Math.round(best * 10) / 10 });
+  }
+  if (c.length > 1) { const fam = x => CS_FAM[x] || x, z = c.filter(x => fam(x.n.ty) === fam(f.type)); if (z.length === 1) return z[0]; }
+  return c.length === 1 ? c[0] : null;
+}
+async function csWatch(env, obs) {
+  const now = Date.now(), b = obs.board, hr = +new Date(now).toLocaleString('en-GB', { timeZone: 'Europe/Vienna', hour: '2-digit', hour12: false });
+  if (hr < 5 || hr >= 23) { obs.near = {}; return; }
+  const near = obs.near || (obs.near = {});
+  csSample(near, await areaList([OBS_INN], null, 60, []), now);
+  if (!b || !b.day) return;
+  let log = null, adb = null, neu = 0;
+  for (const [k, kind] of [['arrivals', 'A'], ['departures', 'D']]) for (const f of b[k]) {
+    const m = /(gelandet|gestartet)\s+(\d{1,2}:\d{2})/i.exec(f.info || ''), key = hamKey(f.flights[0]); if (!m || !key) continue;
+    const T = viennaMs(b.day, m[2]); if (now - T > 80 * 60000 || now < T) continue;
+    if (!log) { try { log = JSON.parse((await env.SETTINGS.get('cslog')) || '{}'); } catch (e) { return; } }
+    const L = log[key] || []; if (L.some(x => x[0] === b.day)) continue;
+    const c = csMatch(near, f, kind, T); if (!c) continue;
+    if (!adb) adb = (await adbLoad(env)).flights || {};
+    const o = Object.values(adb).find(x => x.key === key && x.dir === kind && x.sd.slice(0, 10) === b.day);
+    log[key] = L.concat([[b.day, c.n.cs, c.n.r || '', c.n.ty || '', kind, m[2], c.off, (o && o.cs) || '']]).slice(-14); neu++;   // Tag, Rufzeichen, Kennzeichen, Typ, An/Ab, Zeit, Abweichung min, Rufzeichen laut AeroDataBox
+  }
+  if (neu) await env.SETTINGS.put('cslog', JSON.stringify(log));
+}
 async function observeStarts(env) {
   if (!env.SETTINGS) return 'kein Speicher';
   const obs = await obsLoad(env); obs.bound = obs.bound || {}; obs.deps = obs.deps || {};
@@ -697,6 +754,7 @@ async function observeStarts(env) {
     else log.push(k + ': ' + c.length + ' Kandidaten');
   }
   try { await boardTest(env, obs); } catch (e) {}
+  try { await csWatch(env, obs); } catch (e) { log.push('Rufzeichen: ' + (e.message || e)); }
   obs.last = now; obs.log = log.slice(-20);
   await env.SETTINGS.put('obs', JSON.stringify(obs));
   return log.join('; ') || 'nichts zu tun';
@@ -804,6 +862,7 @@ export default {
       await Promise.all(ids.map(async id => { try { const v = await yaftFlight(env, id); if (v) out[id] = v; } catch (e) {} }));
       return new Response(JSON.stringify({ generated: Math.floor(Date.now() / 1000), flights: out }), { headers: { ...CORS, 'Cache-Control': 'no-store' } });
     }
+    if (url.pathname === '/cslog') return new Response((await env.SETTINGS.get('cslog')) || '{}', { headers: { ...CORS, 'Cache-Control': 'no-store' } });
     if (url.pathname === '/obs') {
       if (!env.SETTINGS) return new Response(JSON.stringify({ error: 'kein Speicher' }), { status: 502, headers: CORS });
       let obs = await obsLoad(env);
