@@ -414,7 +414,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='1.73 · 21.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='1.74 · 21.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -603,6 +603,10 @@ function learnLandings(){
    if(!LANDED[k]){LANDED[k]={hex:hx,reg:rg,at:now,y:1};hexes.add(hx);ch=true}
   }
  }
+ // YAFT (Flugnummer → Flugzeug, vom Worker): gelandet = bekannt, in der Luft = schon vor der Landung bekannt
+ for(const f of b.arrivals||[]){const e=yflFor(f,'arr');if(!e)continue;const k=akey(f);
+  if(e.touchdown){if(!LANDED[k]){LANDED[k]={hex:e.hex,reg:e.reg,at:e.touchdown*1000,y:1};hexes.add(e.hex);ch=true}}
+  else if(!LANDED[k])PRE[k]={hex:e.hex,reg:e.reg}}
  // Schiphol-Abflüge nach INN: Flugnummer + Kennung schon vor dem Start
  for(const a of AMSX.list){
   const hx=AMSX.hex.get(a.reg);if(!hx||!a.no)continue;
@@ -779,7 +783,11 @@ function matchBoard(){
    return !(T<tNow-10*60000&&p.d>20);                       // schon gelandet, aber noch weit weg in der Luft
   };
   for(const f of b[kind]){
-   f.p=null;f.kind=k;f.viaStart=null;
+   f.p=null;f.kind=k;f.viaStart=null;f.viaYaft=null;
+   {const ye=yflFor(f,k);
+    if(ye){f.viaYaft=ye;const p=planes.find(x=>x.hex===ye.hex);   // YAFT kennt das Flugzeug: genau dieses – ist es nicht in den Positionsdaten, bleibt der Flug ohne Flieger statt eines falschen
+     if(p&&!p.fl&&!(k==='arr'&&ye.touchdown&&p.d>15)){f.p=p;p.fl=f}
+     continue}}
    const pref=new Set();
    for(const fn of f.flights){
     const m=/^([A-Z0-9]{2})\s*0*(\d+)([A-Z]?)$/.exec(fn.replace(/\s+/g,' ').trim());
@@ -1014,12 +1022,13 @@ const pName=p=>p.cs||p.reg||p.hex;
 // 'land' in INN gelandet, 'est' aus Airline/Typ/Richtung/Zeit bzw. Route geschlossen.
 const csExact=(p,f)=>(f.flights||[]).some(fn=>{const m=/^([A-Z0-9]{2})\s*0*(\d+)([A-Z]?)$/.exec(String(fn).replace(/\s+/g,' ').trim());return m&&(IATA2ICAO[m[1]]||[]).some(i=>p.cs===i+m[2]+m[3])});
 const howOf=p=>{const f=p&&p.fl;if(!f)return null;if(p.cs&&csExact(p,f))return 'cs';
+ if(f.viaYaft&&f.p===p)return 'yaft';
  if(f.kind==='dep'&&f.knownHex&&f.knownHex===p.hex)return f.knownSure?'uml':'uml2';
  if(f.kind==='arr'&&LANDED[akey(f)]&&LANDED[akey(f)].hex===p.hex)return 'land';
  if(f.kind==='arr'&&PRE[akey(f)]&&PRE[akey(f)].hex===p.hex)return 'pre';
  if(f.kind==='arr'&&f.viaStart&&f.p===p)return 'start';return 'est'};
-const sure=p=>['cs','uml','land','pre','start'].includes(howOf(p));
-const HOW_TXT={start:'✓ sicher – Start am Abflughafen passt zu Position und Flugzeit, einziges Flugzeug',cs:'✓ sicher – Flugnummer im Rufzeichen',uml:'✓ sicher – dasselbe Flugzeug, das hier gelandet ist',land:'✓ sicher – hier in INN gelandet',pre:'✓ sicher – Flugnummer und Kennung vom Abflughafen',uml2:'wahrscheinlich – hier gelandetes Flugzeug, Umlauf aber nicht eindeutig',est:'geschätzt – Airline, Typ, Richtung und Zeit passen'};
+const sure=p=>['cs','uml','land','pre','start','yaft'].includes(howOf(p));
+const HOW_TXT={yaft:'✓ sicher – Flugnummer und Kennung von YAFT',start:'✓ sicher – Start am Abflughafen passt zu Position und Flugzeit, einziges Flugzeug',cs:'✓ sicher – Flugnummer im Rufzeichen',uml:'✓ sicher – dasselbe Flugzeug, das hier gelandet ist',land:'✓ sicher – hier in INN gelandet',pre:'✓ sicher – Flugnummer und Kennung vom Abflughafen',uml2:'wahrscheinlich – hier gelandetes Flugzeug, Umlauf aber nicht eindeutig',est:'geschätzt – Airline, Typ, Richtung und Zeit passen'};
 const pLabel=p=>p.fl?p.fl.flights[0]+(p.guess?' ?':''):p.maybe?p.maybe.map(f=>f.flights[0]).join(' / ')+' ?':pName(p);
 function arrEta(p){
  if(!p||!p.fl||p.ground||p.ghost)return null;
@@ -1628,7 +1637,7 @@ function renderPlan(){
  const rowA=f=>{
   const e=partOf(f),d=planDelay(f);
   const dpt=e&&e.dep?`${T(e.dep)} <small class="lvs">${esc(e.ap==='LGW'?'Gatwick gestartet':'Schiphol Pushback')}</small>`:e?`<span style="color:var(--mute)">${esc(e.ap==='LGW'?'Gatwick: ':'Schiphol: ')}noch nicht</span>`:'';
-  const reg=e&&e.reg?esc(e.reg.replace(/^([A-Z]{2})([A-Z0-9]+)$/,'$1-$2')):'';
+  const ye=yflFor(f,'arr'),rg0=(e&&e.reg)||(ye&&ye.reg)||'',reg=rg0?esc(rg0.replace(/^([A-Z]{1,2})([A-Z0-9]{3,5})$/,(m,a,b)=>m.includes('-')?m:a+'-'+b)):'';
   return `<tr class="arr${f.past?' past':''}"><td class="n stick">${esc(f.time)}</td><td class="n">${esc(f.flights[0]||'')}</td><td>${tk(f.place,'w-dest')}${dpt||reg?`<small class="lvs pm">${dpt}${dpt&&reg?' · ':''}${reg}</small>`:''}</td><td>${esc(f.info||'')}</td><td>${delayHtml(d)}</td><td class="hm">${dpt}</td><td class="hm mt">${reg}</td></tr>`};
  const rowD=f=>`<tr class="dep${f.past?' past':''}"><td class="n stick">${esc(f.time)}</td><td class="n">${esc(f.flights[0]||'')}</td><td>${tk(f.place,'w-dest')}</td><td>${esc(f.info||'')}</td><td>${delayHtml(planDelay(f))}</td></tr>`;
  const color=cls==='ok'?'var(--open)':cls==='warn'?'var(--arr)':'var(--arr)';
@@ -1638,6 +1647,36 @@ function renderPlan(){
   `<h2><span>Abflüge ab Innsbruck</span></h2><div class="tw scroll"><table class="ctab btab">${thead([['Zeit'],['Flug'],['Nach'],['Tafel'],['Abweichung']])}<tbody>${dep.map(rowD).join('')||'<tr><td colspan="5" class="empty">Keine Abflüge im Plan.</td></tr>'}</tbody></table></div>`;
 }
 setInterval(()=>{if(document.hidden)return;if(st.tab==='plan')renderPlan();else partnersLoad()},60000);setTimeout(partnersLoad,6000);
+
+// ---------- YAFT über den Worker (Schlüssel liegt dort): Flugnummer → Flugzeug, auch für Flieger in der Luft ----------
+const YFL={m:{},t:0,busy:false,sig:''};
+const fnId=f=>String((f.flights||[])[0]||'').replace(/\s+/g,'');
+async function yflLoad(){
+ if(!data||!data.board||document.hidden||YFL.busy||Date.now()-YFL.t<55000)return;
+ const now=Date.now(),b=data.board,ids=[];
+ for(const f of b.arrivals||[]){const d=fTime(f)-now;if(d>=-40*60000&&d<=4*3600e3)ids.push([Math.abs(d),fnId(f)])}
+ for(const f of b.departures||[]){const d=fTime(f)-now;if(d>=-20*60000&&d<=100*60000)ids.push([Math.abs(d),fnId(f)])}
+ const list=[...new Set(ids.sort((a,c)=>a[0]-c[0]).map(x=>x[1]).filter(Boolean))].slice(0,16);
+ if(!list.length)return;
+ YFL.busy=true;YFL.t=now;
+ try{
+  const r=await fetch(WORKER_URL.replace(/\/state$/,'/yaftf')+'?ids='+list.join(',')+'&t='+now,{cache:'no-store'});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  const j=await r.json();YFL.m=Object.assign({},YFL.m,j.flights||{});
+  const sig=JSON.stringify(Object.entries(YFL.m).map(([k,v])=>[k,v.hex,v.status,v.touchdown]));
+  if(sig!==YFL.sig){YFL.sig=sig;if(data){learnLandings();prepare();render()}}
+ }catch(e){logErr('YAFT (Worker): '+(e.name==='TypeError'?'nicht erreichbar':e.message))}
+ YFL.busy=false;
+}
+// YAFT liefert zu einer Flugnummer das jeweils letzte Vorkommen – das kann von gestern sein. Nur nehmen, wenn Strecke und Zeit zur Tafel passen.
+function yflFor(f,k){
+ const e=YFL.m[fnId(f)];if(!e||!e.hex)return null;
+ const T=fTime(f),dep=(e.dep||e.schedDep||0)*1000;if(!dep)return null;
+ if(k==='arr'){if(e.arrIata!=='INN'||dep<T-7*3600e3||dep>T+10*60000)return null}
+ else{if(e.depIata!=='INN'||dep<T-60*60000||dep>T+90*60000)return null}
+ return e;
+}
+setInterval(yflLoad,30000);setTimeout(yflLoad,5000);
 
 const pastOpen={arr:false,dep:false};
 function renderBoard(kind){

@@ -223,6 +223,17 @@ async function partnerList(env) {
   return { generated: Math.floor(Date.now() / 1000), flights: out, errors };
 }
 
+// ---- YAFT: Flugnummer → Flugzeug (Kennung, Kennzeichen, Status) für mehrere Flüge auf einmal ----
+async function yaftFlight(env, id) {
+  const r = await fetch('https://yaft.live/api/v1/flight/' + id, { headers: { Authorization: 'Bearer ' + env.YAFT_KEY, Accept: 'application/json', 'User-Agent': 'Bandplan-INN/1.0 (privates Hobbyprojekt)' }, cf: { cacheTtl: 30, cacheEverything: true } });
+  if (!r.ok) return null;
+  const j = await r.json(), i = (j.detail && j.detail.info) || null;
+  if (!i || !i.icao) return null;
+  const bo = {};
+  for (const [k, v] of Object.entries(j.boards || {})) bo[k] = { ap: v.airport, sched: v.scheduled, act: v.actual, est: v.estimated, st: v.statusText };
+  return { hex: String(i.icao).toLowerCase(), cs: i.cs || '', reg: i.reg || '', type: i.type || '', status: i.status || '', ground: !!i.ground, dep: i.dep || null, schedDep: i.schedDep || null, arr: i.arr || null, touchdown: i.touchdown || null, depIata: i.depIata || null, arrIata: i.arrIata || i.knownArrIata || i.estArrIata || null, eta: i.etaMinutes == null ? null : i.etaMinutes, pct: i.percentComplete == null ? null : i.percentComplete, lpt: i.lastPositionTs || null, board: bo };
+}
+
 // ---- Einstellungen für alle Geräte (Cloudflare KV) ----
 const COLK = ['flight', 'dest', 'open', 'close', 'status', 'inb', 'bags', 'std', 'airline', 'info'];
 const ACODE = /^[A-Z0-9]{2,3}$/;
@@ -298,6 +309,23 @@ export default {
     }
     if (url.pathname === '/partners') {
       return new Response(JSON.stringify(await partnerList(env)), { headers: { ...CORS, 'Cache-Control': 'no-store' } });
+    }
+    if (url.pathname === '/yaft') {
+      // Offizielle YAFT-API mit persönlichem Schlüssel (600 Abfragen/min), nur lesend und nur bekannte Pfade, kurz zwischengespeichert.
+      const p = url.searchParams.get('p') || '';
+      if (!env.YAFT_KEY) return new Response(JSON.stringify({ error: 'kein Schlüssel' }), { status: 502, headers: CORS });
+      if (!/^(airport\/[A-Z]{3,4}|flight\/[A-Za-z0-9]{3,8}|regnr\/[A-Za-z0-9-]{3,8})$/.test(p)) return new Response(JSON.stringify({ error: 'Pfad nicht erlaubt' }), { status: 400, headers: CORS });
+      try {
+        const r = await fetch('https://yaft.live/api/v1/' + p, { headers: { Authorization: 'Bearer ' + env.YAFT_KEY, Accept: 'application/json', 'User-Agent': 'Bandplan-INN/1.0 (privates Hobbyprojekt)' }, cf: { cacheTtl: 20, cacheEverything: true } });
+        return new Response(await r.text(), { status: r.status, headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+      } catch (e) { return new Response(JSON.stringify({ error: String(e.message || e) }), { status: 502, headers: CORS }); }
+    }
+    if (url.pathname === '/yaftf') {
+      if (!env.YAFT_KEY) return new Response(JSON.stringify({ error: 'kein Schlüssel' }), { status: 502, headers: CORS });
+      const ids = [...new Set((url.searchParams.get('ids') || '').split(',').filter(x => /^[A-Za-z0-9]{3,8}$/.test(x)))].slice(0, 16);
+      const out = {};
+      await Promise.all(ids.map(async id => { try { const v = await yaftFlight(env, id); if (v) out[id] = v; } catch (e) {} }));
+      return new Response(JSON.stringify({ generated: Math.floor(Date.now() / 1000), flights: out }), { headers: { ...CORS, 'Cache-Control': 'no-store' } });
     }
     if (url.pathname === '/robots.txt') return new Response('User-agent: *\nAllow: /state\nAllow: /hex\nAllow: /area\nAllow: /ams\nAllow: /settings\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain' } });
     // /area?pts=lat,lon|lat,lon&pre=EZY,TRA: Flugzeuge rund um bis zu 8 Punkte (Startflughäfen und Strecke, Radius r NM, max. 120), nur die
