@@ -13,6 +13,7 @@
   button{margin:8px 6px 8px 0;padding:10px 14px;font:inherit;border-radius:8px;border:0;background:#2f81f7;color:#fff}
   pre{white-space:pre-wrap;word-break:break-word;background:#18202a;border-radius:8px;padding:10px;max-height:50vh;overflow:auto}
   .ok{color:#3fb950}.bad{color:#f85149}.warn{color:#d29922}
+  table td{padding:3px 8px;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -23,7 +24,9 @@ Keine Schlüssel in die Adresse schreiben, wenn du den Link danach teilst.</p>
 <div>
   <button id="go">Abrufen</button>
   <button id="clr">Leeren</button>
+  <button id="inn">INN-Auswertung</button>
 </div>
+<div id="tab"></div>
 <div id="sum"></div>
 <pre id="out">Noch nichts abgerufen.</pre>
 <script>
@@ -65,6 +68,29 @@ Keine Schlüssel in die Adresse schreiben, wenn du den Link danach teilst.</p>
       out.textContent='';
     }
   }
+  function esc(x){return String(x==null?'':x).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}
+  function pick(o,names){ for(var i=0;i<names.length;i++){ if(o&&o[names[i]]!=null&&o[names[i]]!=='') return o[names[i]]; } return ''; }
+  function deep(o,name,d){ d=d||0; if(!o||typeof o!=='object'||d>3) return ''; if(o[name]!=null&&typeof o[name]!=='object') return o[name]; var ks=Object.keys(o); for(var i=0;i<ks.length;i++){ var r=deep(o[ks[i]],name,d+1); if(r!=='') return r; } return ''; }
+  function tm(t){ if(!t||typeof t!=='number') return ''; return new Date(t*1000).toLocaleTimeString('de-AT',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Vienna'}); }
+  async function inn(){
+    var tab=document.getElementById('tab'); tab.innerHTML='Lade …';
+    try{
+      var r=await fetch('https://yaft.live/api/v1/airport/INN',{cache:'no-store'}), js=await r.json(), h='';
+      ['arrivals','departures'].forEach(function(k){
+        var L=js[k]||[], kinds={}, withNo=0, withReg=0;
+        L.forEach(function(e){ kinds[e.kind]=(kinds[e.kind]||0)+1; if(e.flightNo) withNo++; if(deep(e,'reg')) withReg++; });
+        h+='<h2 style="font-size:16px;margin:14px 0 4px">'+k+': '+L.length+' Einträge · '+Object.keys(kinds).map(function(x){return x+' '+kinds[x];}).join(', ')+' · mit Flugnummer '+withNo+' · mit Kennung '+withReg+'</h2>';
+        h+='<div style="overflow:auto"><table style="border-collapse:collapse;font-size:13px"><tr style="color:#aeb8c4"><td>Typ</td><td>Flug</td><td>Rufz.</td><td>Kennung</td><td>Hex</td><td>Plan</td><td>Ist</td><td>Status</td></tr>';
+        L.slice(0,60).forEach(function(e){
+          h+='<tr style="border-top:1px solid #2a3542"><td>'+esc(e.kind)+'</td><td>'+esc(e.flightNo)+'</td><td>'+esc(e.cs)+'</td><td><b>'+esc(deep(e,'reg'))+'</b></td><td>'+esc(e.icao)+'</td><td>'+tm(e.scheduled)+'</td><td>'+tm(e.actual||e.estimated)+'</td><td>'+esc(e.statusText)+'</td></tr>';
+        });
+        h+='</table></div>';
+      });
+      tab.innerHTML=h;
+      window.__inn=js;
+    }catch(e){ tab.innerHTML='<p class="bad">Fehler: '+esc(e.message||e)+'</p>'; }
+  }
+  document.getElementById('inn').onclick=inn;
   document.getElementById('go').onclick=go;
   document.getElementById('clr').onclick=function(){u.value='';out.textContent='Noch nichts abgerufen.';sum.innerHTML='';};
   u.addEventListener('keydown',function(e){ if(e.key==='Enter') go(); });
