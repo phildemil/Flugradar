@@ -376,7 +376,8 @@ async function partnerArrivals() {
   })().catch(e => errors.push('BRU-Ankunft: ' + (e.message || e)));
   const ham = hamArrivals().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('HAM-Ankunft: ' + (e.message || e)));
   const hel = helArrivals().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('HEL-Ankunft: ' + (e.message || e)));
-  await Promise.all([vie, dus, rtm, bru, ham, hel]);
+  const swa = ['ARN', 'GOT'].map(a => swedaviaFlights('arrivals', a).then(l => { for (const f of l) out.push(f); }).catch(e => errors.push(a + '-Ankunft: ' + (e.message || e))));
+  await Promise.all([vie, dus, rtm, bru, ham, hel, ...swa]);
   return { arrivals: out, errors };
 }
 
@@ -432,6 +433,28 @@ async function helArrivals() {
   return out;
 }
 
+// ---- Stockholm Arlanda (ARN) und Göteborg (GOT): offene Swedavia-Tagesliste (UTC-Datum), Abflug = Off-Block, Ankunft = Landung; nur Flüge von/nach Innsbruck ----
+async function swedaviaDay(dir, ap, day) {
+  const r = await fetch('https://www.swedavia.com/services/publicflightsboard/v3/' + dir + '/en/' + ap + '/' + day, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(9000), cf: { cacheTtl: 60, cacheEverything: true } });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const j = await r.json(); if (!j || !Array.isArray(j.flights)) throw new Error('unerwartetes Format');
+  return j.flights;
+}
+async function swedaviaFlights(dir, ap) {
+  const out = [], now = Date.now();
+  for (const day of [new Date(now - 24 * 3600e3).toISOString().slice(0, 10), new Date(now).toISOString().slice(0, 10)]) {
+    for (const f of await swedaviaDay(dir, ap, day)) {
+      if (!f.epiAirport || f.epiAirport.cityCode !== 'INN') continue;
+      const t = dir === 'departures' ? f.departureTime : f.arrivalTime, k = hamKey(f.flightId), st = t && Date.parse(t.scheduledUtc);
+      if (!k || !st || Math.abs(now - st) > 40 * 3600e3) continue;
+      const lg = (f.locationAndStatus && f.locationAndStatus.flightLegStatus) || '';
+      if (dir === 'departures') out.push({ ap, key: k, sched: new Date(st).toISOString(), dep: lg === 'ACT' && t.actualUtc ? t.actualUtc : null, depKind: 'Pushback', status: (f.locationAndStatus && f.locationAndStatus.flightLegStatusEnglish) || '' });
+      else out.push({ ap, key: k, sched: new Date(st).toISOString(), land: lg === 'LAN' && t.actualUtc ? t.actualUtc : null, kind: 'Landung' });
+    }
+  }
+  return out;
+}
+
 async function partnerList(env) {
   const out = [], errors = [];
   const lgw = lgwDepartures().then(list => {
@@ -453,7 +476,8 @@ async function partnerList(env) {
   const bru = bruDepartures().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('BRU: ' + (e.message || e)));
   const ham = hamDepartures().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('HAM: ' + (e.message || e)));
   const hel = helDepartures().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('HEL: ' + (e.message || e)));
-  await Promise.all([lgw, ams, vie, dus, rtm, bru, ham, hel]);
+  const swa = ['ARN', 'GOT'].map(a => swedaviaFlights('departures', a).then(l => { for (const f of l) out.push(f); }).catch(e => errors.push(a + ': ' + (e.message || e))));
+  await Promise.all([lgw, ams, vie, dus, rtm, bru, ham, hel, ...swa]);
   try {
     if (env.SETTINGS) {
       const obs = await obsLoad(env), have = new Set(out.map(f => f.key + '@' + (f.sched || '').slice(0, 10)));
@@ -478,7 +502,7 @@ async function yaftFlight(env, id) {
 }
 
 // ---- Startbeobachtung: Meldet ein Abflughafen „gestartet“, wird das Flugzeug rund um den Flughafen gesucht und mit der Flugnummer verknüpft ----
-const OBS_APT = { LGW: [51.1481, -0.1903], VIE: [48.1103, 16.5697], DUS: [51.2895, 6.7668], BRU: [50.9014, 4.4844], HAM: [53.6304, 9.9882], BHX: [52.4539, -1.7480], HEL: [60.3172, 24.9633] }, OBS_INN = [47.2602, 11.344];
+const OBS_APT = { LGW: [51.1481, -0.1903], VIE: [48.1103, 16.5697], DUS: [51.2895, 6.7668], BRU: [50.9014, 4.4844], HAM: [53.6304, 9.9882], BHX: [52.4539, -1.7480], HEL: [60.3172, 24.9633], ARN: [59.6519, 17.9186], GOT: [57.6628, 12.2798] }, OBS_INN = [47.2602, 11.344];
 const OBS_ICAO = { U2: ['EZY', 'EJU'], DS: ['EZS'], BA: ['BAW', 'EFW', 'CFE', 'SHT'], HV: ['TRA'], EW: ['EWG', 'EWL', 'EWE'], OS: ['AUA'], TB: ['JAF'] };
 const RAD = Math.PI / 180;
 function distKm(a, b, c, d) { const p = (c - a) * RAD, q = (d - b) * RAD, x = Math.sin(p / 2) ** 2 + Math.cos(a * RAD) * Math.cos(c * RAD) * Math.sin(q / 2) ** 2; return 12742 * Math.asin(Math.sqrt(x)); }
