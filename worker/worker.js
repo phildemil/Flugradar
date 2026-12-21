@@ -455,6 +455,64 @@ async function swedaviaFlights(dir, ap) {
   return out;
 }
 
+// ---- AeroDataBox (über RapidAPI, Gratis-Tarif: 400 Einheiten je Zeitraum, 2 je Abfrage): eine Tafel für Innsbruck liefert beide Enden aller Flüge ----
+// Nur für Flughäfen ohne eigene Liste. Läuft ausschließlich im Zeitplan (nie durch Seitenaufrufe), Daten höchstens 36 h gespeichert (erlaubt: 7 Tage).
+const ADB_OWN = new Set(['LGW', 'AMS', 'VIE', 'DUS', 'RTM', 'BRU', 'HAM', 'HEL', 'ARN', 'GOT']);   // eigene Liste vorhanden: dafür keine Abfrage verbrauchen
+const ADB_GONE = /^(Departed|EnRoute|Approaching|Arrived|Diverted)$/;
+function adbParse(j) {
+  const out = {}, t = (m, k) => { const u = m && m[k] && m[k].utc, v = u ? Date.parse(String(u).replace(' ', 'T')) : NaN; return isFinite(v) ? new Date(v).toISOString() : null; };
+  for (const dir of ['arrivals', 'departures']) for (const f of (j && j[dir]) || []) {
+    const D = f.departure || {}, A = f.arrival || {}, o = dir === 'arrivals' ? D : A, ap = o.airport && o.airport.iata, key = hamKey(f.number);
+    const sd = t(D, 'scheduledTime'), sa = t(A, 'scheduledTime'); if (!ap || !key || !sd || !sa || /^Cancel/i.test(f.status || '')) continue;
+    const gone = ADB_GONE.test(f.status || ''), dr = t(D, 'runwayTime'), ar = t(A, 'runwayTime'), here = f.status === 'Arrived';
+    out[(dir === 'arrivals' ? 'A' : 'D') + key + '@' + sd.slice(0, 10)] = {
+      dir: dir === 'arrivals' ? 'A' : 'D', ap, key, sd, sa, st: f.status || '',
+      dep: dr || (gone ? t(D, 'revisedTime') : null), dk: dr ? 'Start' : 'Pushback',
+      land: ar || (here ? t(A, 'revisedTime') : null), lk: ar ? 'Landung' : 'Gate', eta: t(A, 'revisedTime'),
+      hex: gone && f.aircraft && /^[0-9A-F]{6}$/i.test(f.aircraft.modeS || '') ? f.aircraft.modeS.toLowerCase() : null, cs: f.callSign || null, reg: (f.aircraft && f.aircraft.reg) || null };
+  }
+  return out;
+}
+async function adbLoad(env) { try { return JSON.parse((await env.SETTINGS.get('adb')) || '{}'); } catch (e) { return {}; } }
+// Fehlt bei einem Flug ohne eigene Liste gerade eine Zeit, die es inzwischen geben müsste?
+function adbNeeds(flights, now) {
+  return Object.values(flights || {}).filter(f => {
+    if (ADB_OWN.has(f.ap)) return false;
+    const m = 60000, sd = Date.parse(f.sd), sa = Date.parse(f.eta || f.sa);
+    return f.dir === 'A' ? !f.dep && now > sd + 20 * m && now < Date.parse(f.sa) + 60 * m : !f.land && now > sa + 15 * m && now < sa + 150 * m;
+  });
+}
+async function adbTick(env) {
+  if (!env.AERODATABOX_KEY || !env.SETTINGS) return 'kein Schlüssel';
+  const s = await adbLoad(env), now = Date.now(), loc = ms => new Date(ms).toLocaleString('sv-SE', { timeZone: 'Europe/Vienna' }), day = loc(now).slice(0, 10), hour = +loc(now).slice(11, 13);
+  if (s.day !== day) { s.day = day; s.n = 0; }
+  if (s.left != null && s.left < 10 && now < (s.reset || 0)) return 'Kontingent aufgebraucht';
+  const wd = new Date(day + 'T12:00:00Z').getUTCDay(), cap = wd === 6 ? 13 : wd === 0 || wd === 5 ? 6 : 4, gap = now - (s.last || 0);   // Samstag ist der Hauptflugtag
+  if (s.n >= cap || hour < 6 || hour > 22) return 'Pause';
+  const need = adbNeeds(s.flights, now);
+  if (!(gap > 6 * 3600e3 || (need.length && gap > 30 * 60000))) return 'nichts zu tun';
+  s.n++; s.last = now; await env.SETTINGS.put('adb', JSON.stringify(s));   // vor der Abfrage zählen, damit ein Fehler nicht zu Wiederholungen führt
+  try {
+    const w = ms => loc(ms).slice(0, 16).replace(' ', 'T');
+    const r = await fetch('https://aerodatabox.p.rapidapi.com/flights/airports/iata/INN/' + w(now - 5 * 3600e3) + '/' + w(now + 6.5 * 3600e3) + '?withLeg=true&direction=Both&withCancelled=true&withCodeshared=false&withCargo=false&withPrivate=false', { headers: { 'X-RapidAPI-Key': env.AERODATABOX_KEY.trim(), 'X-RapidAPI-Host': 'aerodatabox.p.rapidapi.com' }, signal: AbortSignal.timeout(25000) });
+    const left = parseInt(r.headers.get('x-ratelimit-api-units-remaining'), 10), rs = parseInt(r.headers.get('x-ratelimit-api-units-reset'), 10);
+    if (isFinite(left)) s.left = left; if (isFinite(rs)) s.reset = now + rs * 1000;
+    if (!r.ok && r.status !== 204) throw new Error('HTTP ' + r.status);
+    s.flights = { ...(s.flights || {}), ...(r.status === 204 ? {} : adbParse(await r.json())) }; s.err = null; s.ok = now;
+  } catch (e) { s.err = e.name === 'TimeoutError' ? 'keine Antwort' : String(e.message || e).slice(0, 80); }
+  for (const [k, f] of Object.entries(s.flights || {})) if (now - Date.parse(f.sd) > 36 * 3600e3) delete s.flights[k];
+  await env.SETTINGS.put('adb', JSON.stringify(s));
+  return s.err || Object.keys(s.flights).length + ' Flüge, Rest ' + s.left;
+}
+// Ergänzt nur, was die eigenen Listen nicht haben
+function adbMerge(s, flights, arrivals) {
+  const day = x => x.key + '@' + (x.sched || '').slice(0, 10), hf = new Set(flights.map(day)), ha = new Set(arrivals.map(day));
+  for (const f of Object.values(s.flights || {})) {
+    if (f.dir === 'A' && !hf.has(f.key + '@' + f.sd.slice(0, 10))) flights.push({ ap: f.ap, key: f.key, sched: f.sd, dep: f.dep, depKind: f.dk, status: f.st, reg: f.reg, src: 'AeroDataBox', ...(f.hex ? { hex: f.hex, obsCs: f.cs, obsReg: f.reg } : {}) });
+    if (f.dir === 'D' && !ha.has(f.key + '@' + f.sa.slice(0, 10))) arrivals.push({ ap: f.ap, key: f.key, sched: f.sa, land: f.land, kind: f.lk, src: 'AeroDataBox' });
+  }
+}
+
 async function partnerList(env) {
   const out = [], errors = [];
   const lgw = lgwDepartures().then(list => {
@@ -478,6 +536,9 @@ async function partnerList(env) {
   const hel = helDepartures().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('HEL: ' + (e.message || e)));
   const swa = ['ARN', 'GOT'].map(a => swedaviaFlights('departures', a).then(l => { for (const f of l) out.push(f); }).catch(e => errors.push(a + ': ' + (e.message || e))));
   await Promise.all([lgw, ams, vie, dus, rtm, bru, ham, hel, ...swa]);
+  const adb = env.SETTINGS ? await adbLoad(env) : {};
+  if (adb.err) errors.push('AeroDataBox: ' + adb.err);
+  adbMerge(adb, out, []);
   try {
     if (env.SETTINGS) {
       const obs = await obsLoad(env), have = new Set(out.map(f => f.key + '@' + (f.sched || '').slice(0, 10)));
@@ -487,7 +548,8 @@ async function partnerList(env) {
   } catch (e) { errors.push('Verlauf: ' + e.message); }
   let arrivals = [];
   try { const pa = await partnerArrivals(); arrivals = pa.arrivals; for (const e of pa.errors) errors.push(e); } catch (e) { errors.push('Ankünfte: ' + (e.message || e)); }
-  return { generated: Math.floor(Date.now() / 1000), flights: out, arrivals, errors };
+  adbMerge(adb, out.slice(), arrivals);
+  return { generated: Math.floor(Date.now() / 1000), flights: out, arrivals, errors, adb: { stand: adb.ok || null, rest: adb.left == null ? null : adb.left } };
 }
 
 // ---- YAFT: Flugnummer → Flugzeug (Kennung, Kennzeichen, Status) für mehrere Flüge auf einmal ----
@@ -586,6 +648,7 @@ async function lgwDepartures() {
 export default {
   async scheduled(event, env, ctx) {
     if (new Date(event.scheduledTime).getUTCMinutes() % 10 < 5) ctx.waitUntil(kickGithub(env).then(r => console.log('cron', r)));
+    ctx.waitUntil(adbTick(env).then(r => console.log('adb', r)).catch(e => console.log('adb-Fehler', e.message)));
     ctx.waitUntil(observeStarts(env).then(r => console.log('obs', r)).catch(e => console.log('obs-Fehler', e.message)));
   },
   async fetch(request, env, ctx) {
