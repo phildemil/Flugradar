@@ -249,7 +249,9 @@ async function yaftInn(env) {
       const f = await rr.json(), i = (f.detail && f.detail.info) || {}, pts = (f.route && f.route.points) || [];
       if (String(i.icao || '').toUpperCase() !== String(d.icao).toUpperCase() || !pts.length) return;
       const a = pts[pts.length - 1], b = pts.length > 1 ? pts[pts.length - 2] : null;
-      const trk = b ? Math.round(brg(b[0], b[1], a[0], a[1])) : null;
+      // Kurs nur aus Punkten, die mindestens 0,4 km auseinander liegen (beim Rollen am Boden springt der Kurs sonst wild)
+      let c0 = null; for (let q = pts.length - 2; q >= 0; q--) { const dx = (a[1] - pts[q][1]) * Math.cos(a[0] * Math.PI / 180) * 111.32, dy = (a[0] - pts[q][0]) * 111.32; if (Math.hypot(dx, dy) >= 0.4) { c0 = pts[q]; break; } }
+      const trk = c0 ? Math.round(brg(c0[0], c0[1], a[0], a[1])) : null;
       const vr = b && a[5] > b[5] ? Math.round((a[3] - b[3]) / ((a[5] - b[5]) / 60)) : 0;
       planes.push({ hex: String(i.icao).toLowerCase(), cs: i.cs || d.cs, reg: i.reg || d.reg || '', type: i.type || '', desc: i.typeName || '', lat: +a[0].toFixed(4), lon: +a[1].toFixed(4), alt: Math.round(a[3]), ground: !!a[2] || !!i.ground, gs: Math.round(a[4] || 0), trk, vr,
         seen: Math.max(0, Math.round(Date.now() / 1000 - (i.lastPositionTs || a[5]))), src: 'yaft', kind, dep: i.dep || d.actual || null, depIata: i.depIata || null, arrIata: i.arrIata || i.knownArrIata || null, op: d.opIcao || '' });
