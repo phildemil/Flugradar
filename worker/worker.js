@@ -220,6 +220,13 @@ async function partnerList(env) {
     }
   }).catch(e => errors.push('AMS: ' + (e.message || e)));
   await Promise.all([lgw, ams]);
+  try {
+    if (env.SETTINGS) {
+      const obs = await obsLoad(env), have = new Set(out.map(f => f.key + '@' + (f.sched || '').slice(0, 10)));
+      for (const [k, v] of Object.entries(obs.deps || {})) if (!have.has(k)) out.push({ ap: v.ap, key: k.split('@')[0], sched: v.sched, dep: v.dep, depKind: v.kind, status: v.st || '', reg: null });
+      for (const f of out) { const b = (obs.bound || {})[f.key + '@' + (f.sched || '').slice(0, 10)]; if (b) { f.hex = b.hex; f.obsCs = b.cs; f.obsReg = b.reg; } }
+    }
+  } catch (e) { errors.push('Verlauf: ' + e.message); }
   return { generated: Math.floor(Date.now() / 1000), flights: out, errors };
 }
 
@@ -232,6 +239,42 @@ async function yaftFlight(env, id) {
   const bo = {};
   for (const [k, v] of Object.entries(j.boards || {})) bo[k] = { ap: v.airport, sched: v.scheduled, act: v.actual, est: v.estimated, st: v.statusText };
   return { hex: String(i.icao).toLowerCase(), cs: i.cs || '', reg: i.reg || '', type: i.type || '', status: i.status || '', ground: !!i.ground, dep: i.dep || null, schedDep: i.schedDep || null, arr: i.arr || null, touchdown: i.touchdown || null, depIata: i.depIata || null, arrIata: i.arrIata || i.knownArrIata || i.estArrIata || null, eta: i.etaMinutes == null ? null : i.etaMinutes, pct: i.percentComplete == null ? null : i.percentComplete, lpt: i.lastPositionTs || null, board: bo };
+}
+
+// ---- Startbeobachtung: Meldet ein Abflughafen „gestartet“, wird das Flugzeug rund um den Flughafen gesucht und mit der Flugnummer verknüpft ----
+const OBS_APT = { LGW: [51.1481, -0.1903] }, OBS_INN = [47.2602, 11.344];
+const OBS_ICAO = { U2: ['EZY', 'EJU'], DS: ['EZS'], BA: ['BAW', 'EFW', 'CFE', 'SHT'], HV: ['TRA'], EW: ['EWG', 'EWL', 'EWE'], OS: ['AUA'], TB: ['JAF'] };
+const RAD = Math.PI / 180;
+function distKm(a, b, c, d) { const p = (c - a) * RAD, q = (d - b) * RAD, x = Math.sin(p / 2) ** 2 + Math.cos(a * RAD) * Math.cos(c * RAD) * Math.sin(q / 2) ** 2; return 12742 * Math.asin(Math.sqrt(x)); }
+function brg(a, b, c, d) { const y = Math.sin((d - b) * RAD) * Math.cos(c * RAD), x = Math.cos(a * RAD) * Math.sin(c * RAD) - Math.sin(a * RAD) * Math.cos(c * RAD) * Math.cos((d - b) * RAD); return (Math.atan2(y, x) / RAD + 360) % 360; }
+const adiffW = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
+async function obsLoad(env) { try { return JSON.parse((await env.SETTINGS.get('obs')) || '{}'); } catch (e) { return {}; } }
+async function observeStarts(env) {
+  if (!env.SETTINGS) return 'kein Speicher';
+  const obs = await obsLoad(env); obs.bound = obs.bound || {}; obs.deps = obs.deps || {};
+  const now = Date.now(), pl = await partnerList(env);
+  for (const f of pl.flights) if (f.dep && f.sched) obs.deps[f.key + '@' + f.sched.slice(0, 10)] = { ap: f.ap, dep: f.dep, sched: f.sched, kind: f.depKind, st: f.status };
+  for (const [k, v] of Object.entries(obs.deps)) if (now - Date.parse(v.dep) > 36 * 3600e3) delete obs.deps[k];
+  for (const [k, v] of Object.entries(obs.bound)) if (now - v.t > 36 * 3600e3) delete obs.bound[k];
+  const taken = new Set(Object.values(obs.bound).map(v => v.hex)), log = [];
+  const todo = Object.entries(obs.deps).filter(([k, v]) => OBS_APT[v.ap] && v.kind === 'Start' && !obs.bound[k] && now - Date.parse(v.dep) <= 30 * 60000 && now - Date.parse(v.dep) >= -60000);
+  const cache = {};
+  for (const [k, v] of todo) {
+    const al = /^([A-Z0-9]{2})/.exec(k)[1], icaos = OBS_ICAO[al];
+    if (!icaos) { log.push(k + ': Airline unbekannt'); continue; }
+    const [la, lo] = OBS_APT[v.ap];
+    if (!cache[v.ap]) { try { cache[v.ap] = ((await getJSON(`https://api.adsb.lol/v2/point/${la}/${lo}/120`)).ac || []).map(slim).filter(Boolean); } catch (e) { cache[v.ap] = null; log.push(v.ap + ': ' + e.message); } }
+    const ac = cache[v.ap]; if (!ac) continue;
+    const el = (now - Date.parse(v.dep)) / 60000, toInn = brg(la, lo, OBS_INN[0], OBS_INN[1]);
+    const c = ac.filter(a => a.cs && icaos.includes(a.cs.slice(0, 3)) && !taken.has(a.hex) && !a.ground && a.alt != null && a.alt > 500
+      && adiffW(brg(la, lo, a.lat, a.lon), toInn) <= 50 && (a.trk == null || adiffW(a.trk, toInn) <= 70)
+      && distKm(la, lo, a.lat, a.lon) <= el * 14 + 25 && distKm(la, lo, a.lat, a.lon) >= Math.max(0, el * 3 - 10));
+    if (c.length === 1) { obs.bound[k] = { hex: c[0].hex, cs: c[0].cs, reg: c[0].reg, ap: v.ap, t: now }; taken.add(c[0].hex); log.push(k + ' → ' + c[0].cs); }
+    else log.push(k + ': ' + c.length + ' Kandidaten');
+  }
+  obs.last = now; obs.log = log.slice(-20);
+  await env.SETTINGS.put('obs', JSON.stringify(obs));
+  return log.join('; ') || 'nichts zu tun';
 }
 
 // ---- Einstellungen für alle Geräte (Cloudflare KV) ----
@@ -282,7 +325,8 @@ async function lgwDepartures() {
 }
 export default {
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(kickGithub(env).then(r => console.log('cron', r)));
+    if (new Date(event.scheduledTime).getUTCMinutes() % 10 < 5) ctx.waitUntil(kickGithub(env).then(r => console.log('cron', r)));
+    ctx.waitUntil(observeStarts(env).then(r => console.log('obs', r)).catch(e => console.log('obs-Fehler', e.message)));
   },
   async fetch(request, env, ctx) {
     if (request.method === 'OPTIONS') return new Response(null, { headers: CORS });
@@ -326,6 +370,12 @@ export default {
       const out = {};
       await Promise.all(ids.map(async id => { try { const v = await yaftFlight(env, id); if (v) out[id] = v; } catch (e) {} }));
       return new Response(JSON.stringify({ generated: Math.floor(Date.now() / 1000), flights: out }), { headers: { ...CORS, 'Cache-Control': 'no-store' } });
+    }
+    if (url.pathname === '/obs') {
+      if (!env.SETTINGS) return new Response(JSON.stringify({ error: 'kein Speicher' }), { status: 502, headers: CORS });
+      let obs = await obsLoad(env);
+      if (url.searchParams.get('run') === '1' && Date.now() - (obs.last || 0) > 60000) { try { await observeStarts(env); obs = await obsLoad(env); } catch (e) { obs.error = String(e.message || e); } }
+      return new Response(JSON.stringify({ bound: obs.bound || {}, deps: obs.deps || {}, last: obs.last || 0, log: obs.log || [], error: obs.error || null }), { headers: { ...CORS, 'Cache-Control': 'no-store' } });
     }
     if (url.pathname === '/robots.txt') return new Response('User-agent: *\nAllow: /state\nAllow: /hex\nAllow: /area\nAllow: /ams\nAllow: /settings\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain' } });
     // /area?pts=lat,lon|lat,lon&pre=EZY,TRA: Flugzeuge rund um bis zu 8 Punkte (Startflughäfen und Strecke, Radius r NM, max. 120), nur die
