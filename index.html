@@ -412,7 +412,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='1.63 · 21.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='1.64 · 21.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -513,7 +513,8 @@ const akey=a=>'arr:'+a.flights[0]+'@'+a.time;
 // YAFT (yaft.live): tatsächliche Landungen in INN mit Kennung/hex, Herkunft und Landezeit – auch von Flügen, die die App
 // nicht gesehen hat (App war zu). Nur eindeutige Treffer fließen in LANDED ein: gleiche Flugnummer, oder gleiche Airline +
 // Landezeit ±20 min, und dabei auf beiden Seiten genau ein Kandidat. Der Abruf geht direkt vom Gerät (60/min erlaubt).
-const YF={arr:[],t:0,ok:0};
+const YF={arr:[],org:[],t:0,t2:0,ok:0};
+const YORG=['LTN','STN','LHR','LCY','EIN','DUS','HAM','BER','VIE','ZRH','MUC','MAN','BRS','EDI','BHX','LPL','NCL','GLA','DUB','CPH','ARN'];
 async function yaftLoad(){
  if(document.hidden||Date.now()-YF.t<150000)return;YF.t=Date.now();
  try{
@@ -523,6 +524,20 @@ async function yaftLoad(){
   const j=await r.json();YF.arr=(j.arrivals||[]).filter(e=>e&&e.icao&&(e.actual||e.scheduled));YF.ok=Date.now();
   if(data){prepare();render()}
  }catch(e){}
+ yaftOrigins();
+}
+// Abflüge der Herkunftsflughäfen nach INN: Flugnummer + Kennung schon vor der Landung
+async function yaftOrigins(){
+ if(Date.now()-YF.t2<600000)return;YF.t2=Date.now();
+ const out=[];
+ for(const ap of YORG){
+  try{const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),12000);
+   const r=await fetch('https://yaft.live/api/v1/airport/'+ap,{cache:'no-store',signal:ctl.signal});clearTimeout(to);
+   if(!r.ok)continue;const j=await r.json();
+   for(const e of (j.departures||[]))if(e&&e.otherAp==='INN'&&e.flightNo&&e.icao&&(e.actual||e.scheduled))out.push(e);
+  }catch(x){}
+ }
+ YF.org=out;if(data){learnLandings();prepare();render()}
 }
 function learnLandings(){
  const b=data&&data.board;if(!b)return;
@@ -546,13 +561,13 @@ function learnLandings(){
   if(!LANDED[k]||LANDED[k].hex!==p.hex){LANDED[k]={hex:p.hex,reg:p.reg||'',at:now};hexes.add(p.hex);ch=true}
  }
  // YAFT-Landungen zuordnen (nur eindeutig)
- if(YF.arr.length&&b.arrivals){
+ if((YF.arr.length||YF.org.length)&&b.arrivals){
   const yT=e=>(e.actual||e.scheduled)*1000,pre=e=>String(e.cs||'').slice(0,3);
   const fits=(f,e)=>(f.flights||[]).some(fn=>(IATA2ICAO[String(fn).split(' ')[0]]||[]).includes(pre(e)));
-  for(const e of YF.arr){
+  for(const e of YF.arr.concat(YF.org)){
    const hx=String(e.icao).toLowerCase();let c=[];
    if(e.flightNo){const n=String(e.flightNo).replace(/\s+/g,'');
-    c=b.arrivals.filter(f=>(f.flights||[]).some(fn=>String(fn).replace(/\s+/g,'')===n)&&Math.abs(fTime(f)-yT(e))<2*3600e3)}
+    c=b.arrivals.filter(f=>(f.flights||[]).some(fn=>String(fn).replace(/\s+/g,'')===n)&&Math.abs(fTime(f)-yT(e))<4*3600e3)}
    else if(e.cs){
     c=b.arrivals.filter(f=>Math.abs(fTime(f)-yT(e))<20*60000&&fits(f,e));
     // auch auf YAFT-Seite genau eine Landung dieser Airline in diesem Zeitfenster
