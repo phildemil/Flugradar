@@ -412,7 +412,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='1.66 · 21.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='1.67 · 21.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -451,7 +451,9 @@ const st={selF:null,ciView:store.get('ciView2','table'),tab:store.get('tab','ci'
 const SRC={pos:store.get('srcpos','auto'),os:store.get('srcos','auto')};
 let data=null,loadErr='',planes=[],apt={icao:'LOWI',iata:'INN',name:'Innsbruck',lat:47.2602,lon:11.3439};
 let RULES={default:{open:150,close:40,src:'Flughafen-Regel'},airlines:{},flights:{},airportOpensAt:'05:00'},rulesTs=0;
-let OVR=store.get('rules_override',{airlines:{}});OVR.airlines=OVR.airlines||{};OVR.hidden=OVR.hidden||[];OVR.removed=OVR.removed||{};
+let OVR=store.get('rules_override',{airlines:{}});OVR.airlines=OVR.airlines||{};
+// einmalig (v1.67): alte Eigenwerte verwerfen – sie hatten beide Zeiten eingefroren und überdeckten neue Werte aus rules.json
+if(store.get('ovr_v',0)<2){OVR.airlines={};store.set('rules_override',OVR);store.set('ovr_v',2)}OVR.hidden=OVR.hidden||[];OVR.removed=OVR.removed||{};
 let SEEN=store.get('airlines_seen',{});   // {code:{name,first,last}} – jede Airline, die je auf der Abflugtafel stand
 let GEO=null,geoCache={};
 const today=()=>viennaDay();
@@ -1998,7 +2000,9 @@ function readSettings(){
   if(!tr.querySelector('[data-k=rel]').checked)out.hidden.push(c);
   const o=+tr.querySelector('[data-k=open]').value,cl=+tr.querySelector('[data-k=close]').value;
   if(!Number.isFinite(o)||!Number.isFinite(cl))return;
-  if(o!==(a.open??d.open)||cl!==(a.close??d.close))out.airlines[c]={open:o,close:cl};
+  // nur das speichern, was wirklich von der Regel abweicht – sonst friert ein Wert ein, der sich später in rules.json ändert
+  const ov={};if(o!==(a.open??d.open))ov.open=o;if(cl!==(a.close??d.close))ov.close=cl;
+  if(Object.keys(ov).length)out.airlines[c]=ov;
  });
  return out;
 }
