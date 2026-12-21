@@ -171,8 +171,8 @@ async function board(errors, env) {
         text(t) { if (cur && cur.nums.length) cur.nums[cur.nums.length - 1].t += t.text; },
       })
       .on(`${base} .flight-airline`, { text(t) { if (cur) cur.al += t.text; } })
-      .on(`${base} .flights-airport`, { text(t) { if (cur) cur.place += ' ' + t.text; } })
-      .on(`${base} .flights-info`, { text(t) { if (cur) cur.info += ' ' + t.text; } });
+      .on(`${base} .flights-airport`, { text(t) { if (cur) cur.place += t.text + (t.lastInTextNode ? ' ' : ''); } })
+      .on(`${base} .flights-info`, { text(t) { if (cur) cur.info += t.text + (t.lastInTextNode ? ' ' : ''); } });
   }
   await rw.transform(res).arrayBuffer();
   if (!b.day) b.day = firstDay;
@@ -661,7 +661,7 @@ async function obsLoad(env) { try { return JSON.parse((await env.SETTINGS.get('o
 // Vergleich der beiden Wege zur Tafel (Test): [Zeit, Antwortzeit direkt in ms, Alter des GitHub-Standes in s, Flüge mit anderem Stand, Fehler direkt] – landet in /obs unter „bt“
 async function boardTest(env, obs) {
   const list = obs.bt || [], t = Date.now(), hr = +new Date(t).toLocaleString('en-GB', { timeZone: 'Europe/Vienna', hour: '2-digit', hour12: false });
-  if (hr < 5 || (list.length && t / 1000 - list[list.length - 1][0] < 240)) return;
+  if (hr < 5 || hr >= 23 || (list.length && t / 1000 - list[list.length - 1][0] < 240)) return;
   const e = [], b = await board(e, env), ms = Date.now() - t;
   if (b && (b.arrivals.length || b.departures.length)) obs.board = b; obs.boardErr = e[0] || null;   // bei Fehlern bleibt der letzte Stand, die App nimmt dann den neueren von GitHub
   let age = null, diff = null;
