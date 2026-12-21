@@ -258,6 +258,20 @@ async function yaftInn(env) {
   return { generated: Math.floor(Date.now() / 1000), planes };
 }
 
+// ---- Rotterdam (RTM): offene Tagesliste der Abflüge mit tatsächlicher Abrollzeit; nur Flüge nach Innsbruck ----
+async function rtmDepartures() {
+  const d = new Date().toISOString().slice(0, 10);
+  const r = await fetch('https://data.rotterdamthehagueairport.nl/api/v1/operational-information/public/flights/' + d + '?movement_type=D&day_min=-1&day_max=1', { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(8000), cf: { cacheTtl: 30, cacheEverything: true } });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const j = await r.json(), out = [];
+  for (const f of Array.isArray(j) ? j : []) {
+    if (!f.arrivalAirport || f.arrivalAirport.airportIATA !== 'INN') continue;
+    const m = /^([A-Z0-9]{2})\s*0*(\d+[A-Z]?)$/.exec(String(f.flightNumber || '').trim()); if (!m || !f.sobt) continue;
+    out.push({ ap: 'RTM', key: m[1] + m[2], sched: new Date(f.sobt).toISOString(), dep: f.aobt ? new Date(f.aobt).toISOString() : null, depKind: 'Pushback', status: f.aobt ? 'Pushback' : '' });
+  }
+  return out;
+}
+
 async function partnerList(env) {
   const out = [], errors = [];
   const lgw = lgwDepartures().then(list => {
@@ -275,7 +289,8 @@ async function partnerList(env) {
   }).catch(e => errors.push('AMS: ' + (e.message || e)));
   const vie = viennaDepartures().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('VIE: ' + (e.message || e)));
   const dus = dusDepartures().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('DUS: ' + (e.message || e)));
-  await Promise.all([lgw, ams, vie, dus]);
+  const rtm = rtmDepartures().then(l => { for (const f of l) out.push(f); }).catch(e => errors.push('RTM: ' + (e.message || e)));
+  await Promise.all([lgw, ams, vie, dus, rtm]);
   try {
     if (env.SETTINGS) {
       const obs = await obsLoad(env), have = new Set(out.map(f => f.key + '@' + (f.sched || '').slice(0, 10)));
