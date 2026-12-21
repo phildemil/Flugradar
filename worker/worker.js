@@ -29,6 +29,7 @@ function slim(a) {
     lat: +lat.toFixed(4), lon: +lon.toFixed(4), alt: alt == null ? null : Math.round(alt), ground,
     gs: Math.round(num(a.gs) || 0), trk: trk == null ? null : Math.round(trk), vr: Math.round(vr),
     seen: Math.round(num(a.seen_pos) ?? num(a.seen) ?? 0),
+    ...(a.route && a.route.from && a.route.to ? { rt: [a.route.from, a.route.to, num(a.route.count) || 1] } : {}),   // vom Netz beobachtete Strecke dieses Rufzeichens (7 Tage)
   };
 }
 
@@ -36,13 +37,14 @@ const GJ = new Map();   // gleiche Abfrage innerhalb von 12 s nur einmal an die 
 async function getJSON(url) {
   const now = Date.now(), c = GJ.get(url);
   if (c && now - c.t < 12000) return c.p;
-  if (/api\.adsb\.lol/.test(url) && typeof PS !== 'undefined' && now < PS.wait['adsb.lol']) { const e = new Error('Pause nach Sperre'); e.status = 0; throw e; }
+  const host = srcHost(url);
+  if (host && now < PS.wait[host]) { const e = new Error('Pause nach Sperre'); e.status = 0; throw e; }
   const p = (async () => {
     // cf.cacheTtl: Cloudflare merkt sich die Antwort pro Standort kurz – weniger Abfragen bei der Quelle
-    const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(6000), cf: { cacheTtl: 10, cacheEverything: true } });
+    const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json', ...(host === 'FlyItalyADSB' ? { 'X-Api-Key': FIA.key } : {}) }, signal: AbortSignal.timeout(6000), cf: { cacheTtl: 10, cacheEverything: true } });
     if (!r.ok) {
       const e = new Error('HTTP ' + r.status); e.status = r.status; e.retry = +r.headers.get('retry-after') || 0;
-      if ((r.status === 429 || r.status === 403) && /api\.adsb\.lol/.test(url) && typeof PS !== 'undefined') PS.wait['adsb.lol'] = Date.now() + Math.max(60, e.retry) * 1000;
+      if (host && [401, 403, 429].includes(r.status)) PS.wait[host] = Date.now() + Math.max(60, e.retry) * 1000;
       throw e;
     }
     return r.json();
@@ -52,40 +54,88 @@ async function getJSON(url) {
   return p;
 }
 
-// adsb.fi, airplanes.live und adsb.one sperren Cloudflare (HTTP 403) – daher nur adsb.lol. Alle Quellen gleichzeitig fragen und die Flugzeuge zusammenlegen: jede hat eigene Empfänger und sieht andere Flieger.
-// Nach HTTP 429/403 wird nur die betroffene Quelle eine Weile in Ruhe gelassen. Der letzte gute Stand (höchstens 3 min alt) bleibt als Notlösung.
+// Zwei freie Netze: FlyItalyADSB (Schlüssel, 30 Abfragen/min, liefert auch die beobachtete Strecke je Rufzeichen) und adsb.lol (ohne Schlüssel, nur ~500 am Tag je IP).
+// adsb.lol wird deshalb nur alle 30 s dazugeholt, solange FlyItalyADSB läuft – fällt eines aus, macht das andere allein weiter.
+const FIA = { key: '' };
+const fiaUrl = (la, lo, km) => 'https://api.flyitalyadsb.com/v2/lat/' + la + '/lon/' + lo + '/dist/' + Math.min(500, Math.ceil(km)) + '?fields=light&with=route';
+const srcHost = u => u.includes('api.adsb.lol') ? 'adsb.lol' : u.includes('api.flyitalyadsb.com') ? 'FlyItalyADSB' : '';
 const SOURCES = [
-  ['adsb.lol', `https://api.adsb.lol/v2/point/${APT.lat}/${APT.lon}/${RADIUS_NM}`],
+  ['FlyItalyADSB', fiaUrl(APT.lat, APT.lon, RADIUS_NM * 1.852)],
+  ['adsb.lol', 'https://api.adsb.lol/v2/point/' + APT.lat + '/' + APT.lon + '/' + RADIUS_NM],
 ];
-const PS = { good: null, goodAt: 0, wait: Object.fromEntries(SOURCES.map(x => [x[0], 0])) };
+const PS = { good: null, goodAt: 0, last: {}, wait: Object.fromEntries(SOURCES.map(x => [x[0], 0])) };
+const tSec = n => n > 1e11 ? Math.floor(n / 1000) : Math.floor(n);
 async function positions(errors) {
+  const t0 = Date.now(), F = PS.last.FlyItalyADSB, fiaOk = !!FIA.key && !!F && t0 - F.t < 40000 && t0 >= PS.wait.FlyItalyADSB;
   const res = await Promise.all(SOURCES.map(async ([name, url]) => {
-    if (Date.now() < PS.wait[name]) { errors.push(name + ': Pause nach Sperre (noch ' + Math.ceil((PS.wait[name] - Date.now()) / 1000) + ' s)'); return null; }
-    try {
-      const j = await getJSON(url);
-      const ac = (j.ac || j.aircraft || []).map(slim).filter(Boolean);
-      if (ac.length) return { name, aircraft: ac, at: Math.floor((num(j.now) || Date.now()) / 1000) };
-      errors.push(name + ': leere Antwort');
-    } catch (e) {
-      errors.push(name + ': ' + e.message + (e.status === 429 || e.status === 403 ? ' (Pause 60 s)' : ''));
-      if (e.status === 429 || e.status === 403) PS.wait[name] = Date.now() + Math.max(60, e.retry || 0) * 1000;
-    }
-    return null;
+    if (name === 'FlyItalyADSB' && !FIA.key) return null;
+    const L = PS.last[name], keep = L && t0 - L.t < 60000 ? L.v : null, second = name === 'adsb.lol' && fiaOk;
+    if (second && L && t0 - L.t < 30000) return L.v;
+    if (t0 < PS.wait[name]) { errors.push(second ? 'adsb.lol macht Pause, FlyItalyADSB läuft weiter' : name + ': Pause nach Sperre (noch ' + Math.ceil((PS.wait[name] - t0) / 1000) + ' s)'); return keep; }
+    const ask = (async () => {
+      try {
+        const j = await getJSON(url), ac = (j.ac || j.aircraft || []).map(slim).filter(Boolean);
+        if (ac.length) { const v = { name, aircraft: ac, at: tSec(num(j.now) || Date.now()) }; PS.last[name] = { t: Date.now(), v }; return v; }
+        errors.push(name + ': leere Antwort');
+      } catch (e) { errors.push(second && (e.status === 429 || e.status === 403) ? 'adsb.lol macht Pause, FlyItalyADSB läuft weiter' : name + ': ' + e.message + (e.status === 429 || e.status === 403 ? ' (Pause 60 s)' : '')); }
+      return keep;
+    })();
+    return second ? Promise.race([ask, new Promise(r => setTimeout(() => r(keep), 1200))]) : ask;   // auf das zweite Netz nicht lange warten
   }));
   const ok = res.filter(Boolean);
   if (ok.length) {
     const G = Math.max(...ok.map(l => l.at)), m = new Map();
     for (const l of ok) for (const a of l.aircraft) {
       const k = a.hex || a.cs, t = (a.seen || 0) + (G - l.at), o = m.get(k);
-      if (!o || t < o.t) m.set(k, { a, t });
+      if (t > 90) continue;
+      if (!o || t < o.t) m.set(k, { a, t, rt: a.rt || (o && o.rt) }); else if (a.rt && !o.rt) o.rt = a.rt;
     }
-    const v = { source: ok.map(l => l.name).join(' + '), aircraft: [...m.values()].map(x => x.a), at: G };
+    const v = { source: ok.map(l => l.name).join(' + '), aircraft: [...m.values()].map(x => ({ ...x.a, seen: x.t, ...(x.rt ? { rt: x.rt } : {}) })), at: G };
     PS.good = v; PS.goodAt = Date.now();
     return v;
   }
   if (PS.good && Date.now() - PS.goodAt < 180000) return { ...PS.good, stale: true };
   return { source: null, aircraft: [], at: Math.floor(Date.now() / 1000) };
 }
+// Einzelne Flugzeuge weltweit: bei FlyItalyADSB bis zu 50 in einer Abfrage; adsb.lol nur, wenn das nicht geht
+async function hexList(ids, errors) {
+  if (!ids.length) return [];
+  if (FIA.key && Date.now() >= PS.wait.FlyItalyADSB) {
+    try { const j = await getJSON('https://api.flyitalyadsb.com/v2/icao/' + ids.slice().sort().join(',') + ',?fields=light&with=route'); return (j.ac || []).map(slim).filter(Boolean); }
+    catch (e) { errors.push('FlyItalyADSB: ' + e.message); }
+  }
+  const out = [];
+  await Promise.all(ids.slice(0, 12).map(async h => {
+    try { const j = await getJSON('https://api.adsb.lol/v2/hex/' + h); for (const a of (j.ac || [])) { const s = slim(a); if (s) out.push(s); } }
+    catch (e) { errors.push('adsb.lol ' + h + ': ' + e.message); }
+  }));
+  return out;
+}
+// Flugzeuge rund um mehrere Punkte (Radius R in NM), nur bestimmte Airlines. Nahe Punkte teilen sich eine Abfrage (bis 500 km).
+async function areaList(pts, pre, R, errors) {
+  const m = new Map(), km = R * 1.852, near = s => pts.some(p => distKm(p[0], p[1], s.lat, s.lon) <= km), take = s => { if (s && s.cs && (!pre || pre.has(s.cs.slice(0, 3))) && near(s)) m.set(s.hex || s.cs, s); };
+  let rest = pts.slice();
+  if (FIA.key && Date.now() >= PS.wait.FlyItalyADSB) {
+    const jobs = [];
+    while (rest.length && jobs.length < 4) {
+      const reach = c => rest.filter(p => distKm(c[0], c[1], p[0], p[1]) <= 495 - km), c = rest.slice().sort((a, b) => reach(b).length - reach(a).length)[0], in1 = reach(c);
+      jobs.push({ c, in1, d: km + Math.max(...in1.map(p => distKm(c[0], c[1], p[0], p[1]))) }); rest = rest.filter(p => !in1.includes(p));
+    }
+    await Promise.all(jobs.map(async q => {
+      try { const j = await getJSON(fiaUrl(q.c[0], q.c[1], q.d)); for (const a of (j.ac || [])) if (!pre || pre.has((a.flight || '').trim().slice(0, 3))) take(slim(a)); }
+      catch (e) { errors.push('FlyItalyADSB: ' + e.message); rest.push(...q.in1); }
+    }));
+  }
+  await Promise.all(rest.map(async ([la, lo]) => {
+    try { const j = await getJSON('https://api.adsb.lol/v2/point/' + la + '/' + lo + '/' + R); for (const a of (j.ac || [])) take(slim(a)); }
+    catch (e) { errors.push('adsb.lol ' + la + ',' + lo + ': ' + e.message); }
+  }));
+  return [...m.values()];
+}
+const qPts = u => (u.searchParams.get('pts') || '').split('|').map(s => s.split(',').map(Number))
+  .filter(p => p.length === 2 && p.every(isFinite) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180).slice(0, 8).map(([la, lo]) => [Math.round(la * 10) / 10, Math.round(lo * 10) / 10]);   // gerundet: bessere Zwischenspeicher-Treffer
+const qPre = u => new Set((u.searchParams.get('pre') || '').toUpperCase().split(',').filter(x => /^[A-Z]{3}$/.test(x)).slice(0, 12));
+const qIds = (u, k, n) => [...new Set((u.searchParams.get(k) || '').toLowerCase().split(',').filter(h => /^[0-9a-f]{6}$/.test(h)))].slice(0, n);
 
 // Flughafentafel mit HTMLRewriter lesen – gleiche Felder wie scripts/update.py
 async function board(errors) {
@@ -597,7 +647,7 @@ async function yaftFlight(env, id) {
 }
 
 // ---- Startbeobachtung: Meldet ein Abflughafen „gestartet“, wird das Flugzeug rund um den Flughafen gesucht und mit der Flugnummer verknüpft ----
-const OBS_APT = { LGW: [51.1481, -0.1903], VIE: [48.1103, 16.5697], DUS: [51.2895, 6.7668], BRU: [50.9014, 4.4844], HAM: [53.6304, 9.9882], BHX: [52.4539, -1.7480], HEL: [60.3172, 24.9633], ARN: [59.6519, 17.9186], GOT: [57.6628, 12.2798] }, OBS_INN = [47.2602, 11.344];
+const OBS_APT = { LGW: [51.1481, -0.1903], VIE: [48.1103, 16.5697], DUS: [51.2895, 6.7668], BRU: [50.9014, 4.4844], HAM: [53.6304, 9.9882], BHX: [52.4539, -1.7480], HEL: [60.3172, 24.9633], ARN: [59.6519, 17.9186], GOT: [57.6628, 12.2798], MAN: [53.3537, -2.2750], EDI: [55.9500, -3.3725], BRS: [51.3827, -2.7191], NCL: [55.0375, -1.6917], LTN: [51.8747, -0.3683], STN: [51.8850, 0.2350], LCY: [51.5053, 0.0553], DUB: [53.4213, -6.2701], EIN: [51.4501, 5.3745], RTM: [51.9569, 4.4372], AMS: [52.3086, 4.7639], CPH: [55.6180, 12.6560], WAW: [52.1657, 20.9671], BLL: [55.7403, 9.1518] }, OBS_INN = [47.2602, 11.344];
 const OBS_ICAO = { U2: ['EZY', 'EJU'], DS: ['EZS'], BA: ['BAW', 'EFW', 'CFE', 'SHT'], HV: ['TRA'], EW: ['EWG', 'EWL', 'EWE'], OS: ['AUA'], TB: ['JAF'] };
 const RAD = Math.PI / 180;
 function distKm(a, b, c, d) { const p = (c - a) * RAD, q = (d - b) * RAD, x = Math.sin(p / 2) ** 2 + Math.cos(a * RAD) * Math.cos(c * RAD) * Math.sin(q / 2) ** 2; return 12742 * Math.asin(Math.sqrt(x)); }
@@ -618,12 +668,13 @@ async function observeStarts(env) {
     const al = /^([A-Z0-9]{2})/.exec(k)[1], icaos = OBS_ICAO[al];
     if (!icaos) { log.push(k + ': Airline unbekannt'); continue; }
     const [la, lo] = OBS_APT[v.ap];
-    if (!cache[v.ap]) { try { cache[v.ap] = ((await getJSON(`https://api.adsb.lol/v2/point/${la}/${lo}/120`)).ac || []).map(slim).filter(Boolean); } catch (e) { cache[v.ap] = null; log.push(v.ap + ': ' + e.message); } }
+    if (!cache[v.ap]) { try { cache[v.ap] = await areaList([[la, lo]], null, 120, log); } catch (e) { cache[v.ap] = null; log.push(v.ap + ': ' + e.message); } }
     const ac = cache[v.ap]; if (!ac) continue;
     const el = (now - Date.parse(v.dep)) / 60000, toInn = brg(la, lo, OBS_INN[0], OBS_INN[1]);
-    const c = ac.filter(a => a.cs && icaos.includes(a.cs.slice(0, 3)) && !taken.has(a.hex) && !a.ground && a.alt != null && a.alt > 500
+    let c = ac.filter(a => a.cs && icaos.includes(a.cs.slice(0, 3)) && !taken.has(a.hex) && !a.ground && a.alt != null && a.alt > 500
       && adiffW(brg(la, lo, a.lat, a.lon), toInn) <= 50 && (a.trk == null || adiffW(a.trk, toInn) <= 70)
       && distKm(la, lo, a.lat, a.lon) <= el * 14 + 25 && distKm(la, lo, a.lat, a.lon) >= Math.max(0, el * 3 - 10));
+    if (c.length > 1) { const z = c.filter(a => a.rt && a.rt[1] === APT.icao); if (z.length === 1) c = z; }   // mehrere Kandidaten: nur einer fliegt diese Strecke regelmäßig
     if (c.length === 1) { obs.bound[k] = { hex: c[0].hex, cs: c[0].cs, reg: c[0].reg, ap: v.ap, t: now }; taken.add(c[0].hex); log.push(k + ' → ' + c[0].cs); }
     else log.push(k + ': ' + c.length + ' Kandidaten');
   }
@@ -680,11 +731,13 @@ async function lgwDepartures() {
 }
 export default {
   async scheduled(event, env, ctx) {
+    FIA.key = (env.FLYITALY_KEY || '').trim();
     if (new Date(event.scheduledTime).getUTCMinutes() % 10 < 5) ctx.waitUntil(kickGithub(env).then(r => console.log('cron', r)));
     ctx.waitUntil(adbTick(env).then(r => console.log('adb', r)).catch(e => console.log('adb-Fehler', e.message)));
     ctx.waitUntil(observeStarts(env).then(r => console.log('obs', r)).catch(e => console.log('obs-Fehler', e.message)));
   },
   async fetch(request, env, ctx) {
+    FIA.key = (env.FLYITALY_KEY || '').trim();
     if (request.method === 'OPTIONS') return new Response(null, { headers: CORS });
     const url = new URL(request.url);
     if (url.pathname === '/ams') {
@@ -742,30 +795,14 @@ export default {
     // /area?pts=lat,lon|lat,lon&pre=EZY,TRA: Flugzeuge rund um bis zu 8 Punkte (Startflughäfen und Strecke, Radius r NM, max. 120), nur die
     // angegebenen Airlines – damit Anflüge nach INN schon ab dem Start (London, Amsterdam …) sichtbar sind.
     if (url.pathname === '/area') {
-      const pts = (url.searchParams.get('pts') || '').split('|').map(s => s.split(',').map(Number))
-        .filter(p => p.length === 2 && p.every(isFinite) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180).slice(0, 8)
-        .map(([la, lo]) => [Math.round(la * 10) / 10, Math.round(lo * 10) / 10]);   // gerundet: bessere Zwischenspeicher-Treffer
-      const R = Math.min(120, Math.max(20, +url.searchParams.get('r') || 60));   // Radius in NM
-      const pre = new Set((url.searchParams.get('pre') || '').toUpperCase().split(',').filter(x => /^[A-Z]{3}$/.test(x)).slice(0, 12));
-      const errors = [], m = new Map();
-      await Promise.all(pts.map(async ([la, lo]) => {
-        try {
-          const j = await getJSON(`https://api.adsb.lol/v2/point/${la}/${lo}/${R}`);
-          for (const a of (j.ac || [])) { const s = slim(a); if (s && s.cs && pre.has(s.cs.slice(0, 3))) m.set(s.hex || s.cs, s); }
-        } catch (e) { errors.push('adsb.lol ' + la + ',' + lo + ': ' + e.message); }
-      }));
-      return new Response(JSON.stringify({ generated: Math.floor(Date.now() / 1000), source: 'adsb.lol', aircraft: [...m.values()], errors }), { headers: { ...CORS, 'Cache-Control': 'no-store' } });
+      const R = Math.min(120, Math.max(20, +url.searchParams.get('r') || 60)), errors = [];   // Radius in NM
+      return new Response(JSON.stringify({ generated: Math.floor(Date.now() / 1000), aircraft: await areaList(qPts(url), qPre(url), R, errors), errors }), { headers: { ...CORS, 'Cache-Control': 'no-store' } });
     }
     // /hex?ids=abc123,def456: einzelne Flugzeuge nach Kennung, auch weit außerhalb des Umkreises (z. B. Abflug
     // nach Edinburgh eine Stunde nach dem Start). Höchstens 12 Kennungen, je 10 s zwischengespeichert.
     if (url.pathname === '/hex') {
-      const ids = [...new Set((url.searchParams.get('ids') || '').toLowerCase().split(',').filter(h => /^[0-9a-f]{6}$/.test(h)))].slice(0, 12);
-      const errors = [], out = [];
-      await Promise.all(ids.map(async h => {
-        try { const j = await getJSON(`https://api.adsb.lol/v2/hex/${h}`); for (const a of (j.ac || [])) { const s = slim(a); if (s) out.push(s); } }
-        catch (e) { errors.push('adsb.lol ' + h + ': ' + e.message); }
-      }));
-      return new Response(JSON.stringify({ generated: Math.floor(Date.now() / 1000), source: 'adsb.lol', aircraft: out, errors }), { headers: { ...CORS, 'Cache-Control': 'no-store' } });
+      const errors = [];
+      return new Response(JSON.stringify({ generated: Math.floor(Date.now() / 1000), aircraft: await hexList(qIds(url, 'ids', 40), errors), errors }), { headers: { ...CORS, 'Cache-Control': 'no-store' } });
     }
     if (url.pathname !== '/state') {
       return new Response(JSON.stringify({ ok: true, hint: '/state liefert Positionen und Flughafentafel für INN' }), { headers: CORS });
@@ -775,9 +812,12 @@ export default {
       cached('board', 45, () => { const e = []; return board(e).then(b => ({ b, errs: e })); }, ctx),
     ]);
     const brd = brdW.b, errors = [...pos.errs, ...brdW.errs];
+    // Ein Paket: ?hex=… (verfolgte Flieger außerhalb des Umkreises) und ?pts=…&pre=…&r=… (Startflughäfen) kommen gleich mit
+    const have = new Set(pos.aircraft.map(a => a.hex)), P = qPts(url), PR = qPre(url);
+    const [far, area] = await Promise.all([hexList(qIds(url, 'hex', 40).filter(h => !have.has(h)), errors).catch(() => []), P.length && PR.size ? areaList(P, PR, Math.min(120, Math.max(20, +url.searchParams.get('r') || 60)), errors).catch(() => null) : null]);
     const out = {
-      _lizenz: 'Positionen: adsb.lol (ODbL 1.0). Flugtafel: Flughafen Innsbruck.',
-      generated: pos.at, source: pos.source, airport: APT, aircraft: pos.aircraft, board: brd, errors,
+      _lizenz: 'Positionen: FlyItalyADSB (flyitalyadsb.com, CC BY-SA 4.0), adsb.lol (ODbL 1.0). Flugtafel: Flughafen Innsbruck.',
+      generated: pos.at, source: pos.source, airport: APT, aircraft: [...pos.aircraft, ...far.filter(a => !have.has(a.hex))], ...(area ? { area } : {}), v: 2, board: brd, errors,
     };
     return new Response(JSON.stringify(out), { headers: { ...CORS, 'Cache-Control': 'no-store' } });
   },
