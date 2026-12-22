@@ -72,7 +72,7 @@ function dRichtung(){                                                   // wohin
 }
 // ----- Blick von schräg oben -----
 function dKamera(){
- const az=DR.az*R,ti=DR.ti*R,ds=DR.dist,f=DR.H*1.12,cx=DR.W/2,cy=DR.H*(.86-.16*Math.sin(ti)*1.0)-DR.H*.06,ca=Math.cos(az),sa=Math.sin(az),ct=Math.cos(ti),st=Math.sin(ti),hf=ds/30000,nah=ds*.16;
+ const az=DR.az*R,ti=DR.ti*R,ds=DR.dist,f=DR.H*1.12,cx=DR.W/2,cy=DR.H*(.86-.16*Math.sin(ti)*1.0)-DR.H*.06,ca=Math.cos(az),sa=Math.sin(az),ct=Math.cos(ti),st=Math.sin(ti),hf=ds/30000*(DR.hk||1),nah=ds*.16;
  const cam=(x,y,z)=>{x-=DR.mx;y-=DR.my;const v=x*sa+y*ca+ds*ct,q=z*hf-ds*st;return[x*ca-y*sa,v*st+q*ct,v*ct-q*st]};
  const boden=(X,Y)=>{const k=(cy-Y)/f,v=Math.min(5*ds,ds*st*(ct+k*st)/Math.max(.02,st-k*ct)),c0=(X-cx)/f*(v*ct+ds*st*st),q=v-ds*ct;return[c0*ca+q*sa,q*ca-c0*sa]};   // Punkt am Boden unter dem Zeiger, von der Mitte aus
  return{cam,nah,hf,boden,pr:(x,y,z=0)=>{const c=cam(x,y,z),d=Math.max(c[2],nah);return[cx+c[0]/d*f,cy-c[1]/d*f,c[2]]}};
@@ -208,8 +208,8 @@ function dHoch(g,t){
 function dPassend(){
  const al=DR.dist,s=DR.s,li=70*s,re=DR.W-70*s,ob=26*s,un=DR.H-34*s,P=[[0,0,0]];for(const f of DR.F.values())P.push([f.x,f.y,Math.max(0,f.h-581)],[f.x,f.y,0]);
  const drin=d=>{DR.dist=d;const K=dKamera();return P.every((p,i)=>{const q=K.pr(...p);return q[2]>K.nah&&(i%2||!i?q[0]>li&&q[0]<re&&q[1]>ob:true)&&q[1]<un})};
- let a=26,b=1500;if(DR.F.size&&!drin(a))for(let i=0;i<12;i++){const m=Math.sqrt(a*b);drin(m)?b=m:a=m}else b=DR.F.size?26:330;
- const q=DR.sperr,unter=d=>{DR.dist=d;const K=dKamera();return q&&[...DR.F.values()].some(f=>{const z=K.pr(f.x,f.y,Math.max(0,f.h-581));return z[0]>q[0]-14*s&&z[0]<q[2]+14*s&&z[1]<q[3]+12*s})};for(let i=0;i<14&&b<1500&&unter(b);i++)b*=1.07;   // keiner versteckt sich unter dem Umschalter
+ let a=26,b=2600;if(DR.F.size&&!drin(a))for(let i=0;i<12;i++){const m=Math.sqrt(a*b);drin(m)?b=m:a=m}else b=DR.F.size?26:330;
+ const q=DR.sperr,unter=d=>{DR.dist=d;const K=dKamera();return q&&[...DR.F.values()].some(f=>{const z=K.pr(f.x,f.y,Math.max(0,f.h-581));return z[0]>q[0]-14*s&&z[0]<q[2]+14*s&&z[1]<q[3]+12*s})};for(let i=0;i<14&&b<2600&&unter(b);i++)b*=1.07;   // keiner versteckt sich unter dem Umschalter
  DR.dist=al;return Math.max(26,b);
 }
 function dBild(t){
@@ -219,6 +219,7 @@ function dBild(t){
  {const q=$('.nart').getBoundingClientRect(),e=el.getBoundingClientRect();DR.sperr=[q.left-e.left-4,q.top-e.top-4,q.right-e.left+4,q.bottom-e.top+4]}
  const g=c.getContext('2d'),dt=Math.min(.2,Math.max(0,(t-DR.last)/1000)),ein=DR.last?1-Math.exp(-dt/.8):1;DR.last=t;g.setTransform(dpr,0,0,dpr,0,0);
  if(art==='3d'){
+  {const z=1/(1+Math.max(0,DR.F.size-4)*.12);DR.hk=DR.hk?DR.hk+(z-DR.hk)*ein:z}   // viele Flieger: flacher gezeichnet, dann bleibt es übersichtlich
   const r=dRichtung();if(!DR.hand||!DR.pass)DR.pass=dPassend();DR.max3=Math.max(1,DR.pass/7);const wd=DR.pass/DR.zo;DR.dist+=(wd-DR.dist)*(DR.hand?1:ein);
   if(!DR.hand&&r.l>.25){const z=Math.atan2(r.x,r.y)/R,d=((z-DR.az+540)%360)-180;DR.az+=d*ein;DR.ti+=(Math.min(56,36+Math.max(0,DR.F.size-3)*5)-DR.ti)*ein}
   const bk=[W,H,DR.s,DR.az.toFixed(1),DR.ti.toFixed(1),DR.dist.toFixed(DR.dist<60?1:0),DR.mx.toFixed(2),DR.my.toFixed(2),DR.C.land,!!KM,DR.F.size].join();

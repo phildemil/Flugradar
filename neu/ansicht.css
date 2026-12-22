@@ -236,7 +236,7 @@ body.nzieht,body.nzieht *{cursor:grabbing!important;user-select:none!important}#
 .n-breit #nTa{zoom:var(--z);padding:14px 20px 16px;overflow-y:auto}
 .n-breit #nKa .scope{border-top:1px solid var(--line)}
 .n-breit #nWarn{flex:none}
-.n-mittel .nz .r,.n-breit .nz .r{min-width:117px}
+.n-mittel .nz:not(.gr) .r,.n-breit .nz:not(.gr) .r{min-width:117px}.nz.gr .r{min-width:92px}.nfs .ngr{margin:0;padding:18px 0 8px}
 #neu.n-links #nCiL>.nurB{display:none!important}#neu.n-links #nKopf{display:block;flex:none}.n-links .nruh{padding:14px 20px 10px}.n-links .nruh span{font-size:26px}.n-links .nli{padding-bottom:10px}
 /* Nur zwei Farben: auch Verweise und „sicher“ bleiben neutral */
 #rinfo a{color:inherit!important}#rinfo dd[style*="--open"]{color:var(--ink)!important}

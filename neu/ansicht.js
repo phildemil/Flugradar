@@ -254,11 +254,11 @@ function nFluege(kind){
   const T=(f.info||'').replace(/gestar tet/i,'gestartet').trim(),wichtig=nAus(f)||/versp|delay|umgeleitet|divert/i.test(T)||!/gelandet|gestartet|abgeflogen/i.test(T)&&fTime(f)-tOf(f.time)>=5*60000;
   if(kind==='arr'){const w=nAnk(f);return{f,t:tOf(f.time),alt:w.da&&now-w.zeit>10*60000||w.aus&&w.zeit<now,aus:w.aus,st:T||(w.da?'gelandet':''),wichtig,d:nach.get(f)||null,a:f}}
   const c=ciA.get(f),aus=nAus(f),weg=nFrei(f),luft=weg&&nSicht(f)&&(!f.p.ground||nAmZiel(f));
-  return{f,t:tOf(f.time),alt:weg&&!luft&&now-fTime(f)>10*60000||aus&&fTime(f)<now,aus,wichtig,ci:!T&&c&&(c.s==='open'||c.s==='soon'),st:T||(!c?'':c.s==='todo'?'Check-in ab '+hmMs(c.open):c.s==='done'?'Check-in zu':'Check-in bis '+hmMs(c.close)),d:f,a:nPaar(f),c};
- }).sort((x,y)=>x.t-y.t),alt=X.filter(x=>x.alt),neu=X.filter(x=>!x.alt);
+  return{f,luft:luft&&now-fTime(f)>10*60000,t:tOf(f.time),alt:weg&&!luft&&now-fTime(f)>10*60000||aus&&fTime(f)<now,aus,wichtig,ci:!T&&c&&(c.s==='open'||c.s==='soon'),st:T||(!c?'':c.s==='todo'?'Check-in ab '+hmMs(c.open):c.s==='done'?'Check-in zu':'Check-in bis '+hmMs(c.close)),d:f,a:nPaar(f),c};
+ }).sort((x,y)=>x.t-y.t),alt=X.filter(x=>x.alt),fort=X.filter(x=>x.luft),weg=fort.length>2?fort:[],neu=X.filter(x=>!x.alt&&!weg.includes(x));   // sind viele schon unterwegs, stehen die nächsten Abflüge vorne
  const z=x=>{const id=fid(x.f),auf=N.auf===id;return `<div class="nfz${x.alt||x.aus?' alt':''}${x.wichtig?' wichtig':''}${x.ci?' lauf':''}${auf||(N.form!=='schmal'&&N.auf&&N.auf===fid(x.d))?' auf':''}"><b class="z">${hmMs(x.t)}</b><span class="t">${tk(x.f.place)}<small>${esc(x.f.flights[0])}</small></span><span class="s">${x.st?tk(x.st):''}${(p=>p?`<small class="ph">${p.t}</small>`:'')(x.alt?null:nPhase(x.f))}</span><span class="rs">${kind==='arr'||nFrei(x.f)?nSym(x.f,kind):''}</span>${nVoll(`data-det="${esc(id)}"`,`${hmMs(x.t)} ${x.f.place} ${x.f.flights[0]} ${x.st}, mehr Infos`,auf)}</div>${kind==='arr'||nFrei(x.f)?nMini(x.f):''}${auf&&!(kind==='dep'&&N.form!=='schmal')?nDetail(kind==='dep'?x.d:null,kind==='dep'?x.a:x.f,x.c):''}`};
  const S=`Stand ${hm(b.fetched||data.generated)}`,ne=N.form!=='schmal';
- return `<div class="fk"><h2 class="z">${kind==='arr'?'Ankünfte':'Abflüge'}</h2>${ne?`<span class="nst"><i>Tafel des Flughafens, </i>${S}</span>`:''}${alt.length?`<button class="nmehr" data-fr="${kind}">${N.fr[kind]?'Frühere ausblenden':alt.length===1?'1 früheren anzeigen':alt.length+' frühere anzeigen'}</button>`:''}</div>${ne?'':`<p class="nst">Tafel des Flughafens, ${S}</p>`}${N.fr[kind]?alt.map(z).join(''):''}${neu.map(z).join('')||'<p class="nkeine">Heute keine mehr.</p>'}`;
+ return `<div class="fk"><h2 class="z">${kind==='arr'?'Ankünfte':'Abflüge'}</h2>${ne?`<span class="nst"><i>Tafel des Flughafens, </i>${S}</span>`:''}${alt.length?`<button class="nmehr" data-fr="${kind}">${N.fr[kind]?'Frühere ausblenden':alt.length===1?'1 früheren anzeigen':alt.length+' frühere anzeigen'}</button>`:''}</div>${ne?'':`<p class="nst">Tafel des Flughafens, ${S}</p>`}${N.fr[kind]?alt.map(z).join(''):''}${neu.map(z).join('')||(weg.length?'':'<p class="nkeine">Heute keine mehr.</p>')}${weg.length?`<h3 class="ngr">Schon unterwegs</h3>${weg.map(z).join('')}`:''}`;
 }
 
 // ---------- Radar: das Inntal von der Seite (links Westen, rechts Osten) ----------
@@ -457,15 +457,17 @@ function nTag(){
  const h=3600e3,T=[];for(const x of X){if(x.c)T.push(x.c.open,x.c.close,fTime(x.f));if(x.w)T.push(x.w.zeit)}
  const now=Date.now(),t0=Math.floor((Math.min(...T)-15*60000)/(h/2))*(h/2),t1=Math.max(...T)+25*60000,px=t=>(t-t0)/(t1-t0)*W,pc=t=>((t-t0)/(t1-t0)*100).toFixed(2)+'%',da=now>t0&&now<t1;
  // Zeilen füllen
- const Z=[],I=X.map(x=>{
+ let Z=[];const I=X.map(x=>{
   const lx=x.w&&!x.w.aus?px(x.w.zeit):null,o=x.c?px(x.c.open):(lx??px(x.w.zeit))+10,c=x.c?px(x.c.close):o+95,d=x.f?px(fTime(x.f)):c,g=x.f||x.a,nr=g.flights[0],kz=nKurz(g.place);
   // Platz links und rechts vom gelandeten Flieger, der breitere gewinnt; passt die Flugnummer nicht, dann nur ihre Ziffern oder nur der Ort
   const im=lx!=null&&lx>o-12&&lx<c+12,li=im?lx-11-(o+7):c-o-12,re=im?c-4-(lx+12):-1,pl=Math.max(li,re);let tx=li>=re?o+7:lx+12;
   const w=t=>kz.length*11.5+5+t.length*8,tn=pl>=w(nr)?nr:pl>=w(nr.replace(/^\S+\s*0*/,''))?nr.replace(/^\S+\s*0*/,''):'';
   if(!x.c&&lx!=null&&tx+w(tn)>W)tx=lx-14-w(tn);
-  return{x,lx,o,c,d,tx,tn,a0:Math.min(o,tx,lx!=null?lx-10:o),a1:Math.max(x.c?c:tx+w(tn),x.f?d+12:0,lx!=null?lx+10:0)}}).sort((p,q)=>p.a0-q.a0);
- for(const i of I){let n=Z.findIndex(e=>e<=i.a0-6);if(n<0)n=Z.push(0)-1;Z[n]=i.a1;i.n=n}
- N.tagZ=Z.length;const zh=Math.max(20,Math.min(34,Math.floor(($('#nTa').clientHeight-(N.form==='breit'?152:140))/Math.max(1,Z.length))));   // Zeilen passen sich der Höhe des Fensters an
+  return{x,lx,o,c,d,tx,tn,a0:Math.min(o,tx,lx!=null?lx-10:o),a2:Math.max(x.c?c:tx+w(tn),lx!=null?lx+10:0)}}).sort((p,q)=>p.a0-q.a0);
+ const pack=voll=>{Z=[];for(const i of I){i.a1=voll?i.a2:Math.max(i.a2,i.x.f?i.d+12:0);let n=Z.findIndex(e=>e<=i.a0-6);if(n<0)n=Z.push(0)-1;Z[n]=i.a1;i.n=n}},hd=N.form==='breit'?152:140,HZ=innerHeight/N.z;
+ // An vollen Tagen (Samstag) zählt nur der Check-in: ohne die Linie bis zum Abflug passen viel mehr nebeneinander, und das Fenster wird höher
+ pack(false);const voll=N.dyn&&Z.length*22+hd>HZ*.34;if(voll)pack(true);N.tagMin=voll?Math.round(Math.min(HZ*.42,Z.length*19+hd)):0;
+ N.tagZ=Z.length;const zh=Math.max(voll?17:20,Math.min(34,Math.floor(($('#nTa').clientHeight-hd)/Math.max(1,Z.length))));   // Zeilen passen sich der Höhe des Fensters an
  // Wie viele Check-ins sind gleichzeitig offen?
  const K=[...new Set(L.filter(x=>!nAus(x.f)).flatMap(x=>[x.c.open,x.c.close]))].sort((p,q)=>p-q),S=[];
  for(let i=1;i<K.length;i++){const m=(K[i-1]+K[i])/2,n=L.filter(x=>!nAus(x.f)&&x.c.open<=m&&x.c.close>m).length,v=S[S.length-1];if(v&&v.n===n)v.b=K[i];else S.push({a:K[i-1],b:K[i],n})}
@@ -477,8 +479,8 @@ function nTag(){
  const zeil=I.map(i=>{const {x}=i,{f,c,a,w}=x,g=f||a,s=!c?'nur':nZu(x)?'zu':c.s==='todo'?'spaeter':'offen',id=fid(g),weg=s==='zu'&&f&&(nFrei(f)||nAus(f)),alt=!f&&w.da||weg;
   const tt=[f&&c?`${f.flights[0]} nach ${f.place}: Check-in ${hmMs(c.open)} bis ${hmMs(c.close)}, ${nAbT(f)}`:'',a?`${a.flights[0]} aus ${a.place}: ${w.t}`:''].filter(Boolean).join(' · ');
   return `<button class="nba ${s}${alt?' alt':''}${N.auf&&N.auf===id?' auf':''}" ${f?`data-auf="${esc(id)}"`:`data-det="${esc(id)}"`} style="top:calc(${i.n}*var(--zh));left:${(i.a0/W*100).toFixed(2)}%;width:${((i.a1-i.a0)/W*100).toFixed(2)}%" title="${esc(tt)}"></button>`+
-   `<span class="nbi ${s}${alt?' alt':''}" style="top:calc(${i.n}*var(--zh))">${f&&!nAus(f)?`<i class="li" style="left:${(Math.min(i.o,i.lx??i.o)/W*100).toFixed(2)}%;width:${((Math.max(i.d,i.c)-Math.min(i.o,i.lx??i.o))/W*100).toFixed(2)}%"></i>`:''}${c?`<em style="left:${pc(c.open)};width:${((i.c-i.o)/W*100).toFixed(2)}%"></em>`:''}<span class="na" style="left:${(i.tx/W*100).toFixed(2)}%"><b class="z">${esc(nKurz(g.place))}</b>${esc(i.tn)}</span>${a&&!w.aus?ic(i.lx,'arr',w.da||alt?'still':'arr'):''}${f&&!nAus(f)?ic(i.d,'dep',nFrei(f)?'still':'dep'):''}</span>`}).join('');
- return `<div class="kopf"><h2 class="z">Der ganze Tag</h2><span class="inf">${info}</span><span class="leg">${nIc('arr',20)}Flieger landet</span><span class="leg"><i></i>Check-in</span><span class="leg">${nIc('dep',20)}Abflug</span></div>
+   `<span class="nbi ${s}${alt?' alt':''}" style="top:calc(${i.n}*var(--zh))">${f&&!nAus(f)?`<i class="li" style="left:${(Math.min(i.o,i.lx??i.o)/W*100).toFixed(2)}%;width:${((Math.max(voll?i.lx??i.c:i.d,i.c)-Math.min(i.o,i.lx??i.o))/W*100).toFixed(2)}%"></i>`:''}${c?`<em style="left:${pc(c.open)};width:${((i.c-i.o)/W*100).toFixed(2)}%"></em>`:''}<span class="na" style="left:${(i.tx/W*100).toFixed(2)}%"><b class="z">${esc(nKurz(g.place))}</b>${esc(i.tn)}</span>${a&&!w.aus?ic(i.lx,'arr',w.da||alt?'still':'arr'):''}${f&&!nAus(f)&&!voll?ic(i.d,'dep',nFrei(f)?'still':'dep'):''}</span>`}).join('');
+ return `<div class="kopf"><h2 class="z">Der ganze Tag</h2><span class="inf">${info}</span><span class="leg">${nIc('arr',20)}Flieger landet</span><span class="leg"><i></i>Check-in</span>${voll?'':`<span class="leg">${nIc('dep',20)}Abflug</span>`}</div>
 <div class="bahn"><div class="std">${std}${da?`<span class="j" style="left:${pc(now)}">${hmMs(now)}</span>`:''}</div>${wet?`<div class="std wet">${wet}</div>`:''}
 <div class="dic" title="So viele Check-ins sind gleichzeitig offen">${S.filter(s=>s.n).map(s=>`<span class="${s.b<=now?'alt':s.a<=now?'jetzt':''}" style="left:${pc(s.a)};width:${((s.b-s.a)/(t1-t0)*100).toFixed(2)}%;--v:${(s.n/max).toFixed(2)}">${px(s.b)-px(s.a)>13?s.n:''}</span>`).join('')}</div>
 <div class="zln${zh<28?' eng':''}" style="--zh:${zh}px;height:calc(${Z.length}*var(--zh))">${zeil}</div>${da?`<i class="jl" style="left:${pc(now)}"></i>`:''}</div>`;
@@ -636,7 +638,7 @@ function fLad(){
 }
 // Kleinste sinnvolle Größe [Breite, Höhe] je Fenster, für eine Gruppe zusammengerechnet
 const FMIN={kopf:[400,120],liste:[350,150],radar:[320,200],ank:[250,110],abf:[250,110],tag:[430,170]};
-const fMin=(n,x)=>typeof n==='string'?Math.round(FMIN[n][x]*(N.form==='breit'&&n!=='kopf'?N.z:1)):n.k.map(c=>fMin(c,x)).reduce((a,b)=>(n.d==='r')===(x===0)?a+b+1:Math.max(a,b));
+const fMin=(n,x)=>typeof n==='string'?Math.round((n==='tag'&&x&&N.dyn&&!N.anp?Math.max(FMIN.tag[1],N.tagMin||0):FMIN[n][x])*(N.form==='breit'&&n!=='kopf'?N.z:1)):n.k.map(c=>fMin(c,x)).reduce((a,b)=>(n.d==='r')===(x===0)?a+b+1:Math.max(a,b));
 // Rechnet aus, wo jedes Fenster bei einer Anordnung läge (für die Vorschau)
 function fLage(n,x,y,w,h,o={}){
  if(typeof n==='string'){o[n]=[x,y,w,h];return o}
@@ -665,7 +667,7 @@ function nTalAktiv(){
 const fWill=(n,O)=>{
  if(typeof n!=='string')return n.k.map(k=>fWill(k,O)).reduce((a,b)=>n.d==='r'?Math.max(a,b):a+b);
  const z=N.form==='breit'?N.z:1,e=$(FEN[n][0]);if(n==='tag')return(150+(N.tagZ||0)*(N.form==='breit'?32:30))*z;if(n==='kopf'||!e)return O[n][3];
- const R=[...e.querySelectorAll('.nfz,.nz,.nmehr,.npa')].filter(x=>x.offsetParent),er=e.querySelector('.nfz,.nz');if(!er)return Math.min(O[n][3],150*z);const h=e.getBoundingClientRect().top-e.scrollTop,l=er.getBoundingClientRect(),kopf=l.top-(e.scrollHeight>e.clientHeight?h:e.getBoundingClientRect().top);
+ const R=[...e.querySelectorAll('.nfz,.nz,.nmehr,.npa,.ngr')].filter(x=>x.offsetParent),er=e.querySelector('.nfz,.nz');if(!er)return Math.min(O[n][3],150*z);const h=e.getBoundingClientRect().top-e.scrollTop,l=er.getBoundingClientRect(),kopf=l.top-(e.scrollHeight>e.clientHeight?h:e.getBoundingClientRect().top);
  return kopf+R.filter(x=>!x.closest('.fk')).reduce((a,x)=>a+x.getBoundingClientRect().height,0)+14;
 };
 function fDyn(ziel,O){
@@ -768,7 +770,7 @@ $('#nGr').addEventListener('keydown',e=>{const t=e.target.closest('.tr'),d={Arro
 function nForm(){
  const w=innerWidth,h=innerHeight,quer=N.quer=w<900&&w>h&&h<560,f=w>=1700&&h>=800?'breit':w>=900?'mittel':'schmal';
  N.z=f==='breit'?Math.max(1,Math.min(2.4,w/2100,h/1120)):1;$('#neu').style.setProperty('--z',N.z.toFixed(3));
- if(f!==N.form){N.form=f;N.html={};N.talH=store.get('neuTal_'+f,0);nBau()}else if(f!=='schmal'&&N.art!=='eigen'&&N.bauFuer!==w+'x'+h)nBau();
+ if(f!==N.form){N.form=f;N.html={};N.talH=store.get('neuTal_'+fArt(),0);nBau()}else if(f!=='schmal'&&N.art!=='eigen'&&N.bauFuer!==w+'x'+h)nBau();
  if(f!=='schmal'){
   const O=fLage(N.bau,0,0,w,h-($('#nZu').offsetHeight||0)),basis=O.radar?O.radar[3]:0,braucht=(464+(f==='breit'?0:66))*N.z,auto=(N.radar==='beide'||N.radar==='auto')&&!N.anp,an=N.radar!=='auto'||nTalAktiv();let ziel=null;
   const allein=(($('#nGr .fen[data-p=radar]')||{}).parentElement||{classList:{contains(){}}}).classList.contains('c');if(N.radar==='karte'&&N.dyn&&!N.anp&&allein)ziel='frei';
@@ -804,7 +806,7 @@ function nZeichne(){
   if(N.sicht!=='karte'){if(data&&!N.geht)nTal();if(N.kommt)nTalKommt();if(!gr)nSet('nRl',nRadarListe())}
   if(karte){if(!N.mapInit&&$('#scopeBox').clientWidth){N.mapInit=true;VW_init=true;setRange(st.range||100)}renderScope()}
  }
- nLauf();if(gr)nSet('nTa',nTag());
+ nLauf();if(gr){nSet('nTa',nTag());if(N.tagMin!==N.tagAlt){N.tagAlt=N.tagMin;requestAnimationFrame(nZeichne)}}
  if(gr||N.tab==='fl'){if(data){if(gr||N.fl==='arr')nSet('nFa',nFluege('arr'));if(gr||N.fl==='dep')nSet('nFd',nFluege('dep'))}}
  if(N.mini)drawMinis();
 }
