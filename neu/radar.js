@@ -53,7 +53,7 @@ function dSchild(g,L,BX,opt={}){
  const s=DR.s;if(DR.sperr)BX.push(DR.sperr);for(const q of L)BX.push([q.x-20*s,q.y-20*s,q.x+20*s,q.y+20*s]);
  for(const q of L){
   const f=q.f,a=dWort(f),b=f.name,c=opt.drei?opt.drei(f):'';g.font=`700 ${32*s}px "Barlow Condensed",sans-serif`;let w=g.measureText(a).width;g.font=`500 ${16*s}px Barlow,sans-serif`;w=Math.max(w,g.measureText(b).width);if(c){g.font=`400 ${14*s}px Barlow,sans-serif`;w=Math.max(w,g.measureText(c).width)}
-  const h=(c?64:46)*s,K=[[26,-6,1],[-26,-6,-1],[26,30,1],[-26,30,-1],[0,-58,0],[0,54,0],[60,-60,1],[-60,-60,-1],[60,70,1],[-60,70,-1]].map(([x,y,d],i)=>{const X=q.x+x*s,Y=q.y+y*s,l=d>0?X:d<0?X-w:X-w/2;return{i,X,Y,d,r:[l-3,Y-27*s,l+w+3,Y-27*s+h]}});
+  const h=(c?64:46)*s,K=[[26,-6,1],[-26,-6,-1],[26,30,1],[-26,30,-1],[0,-58,0],[0,54,0],[60,-60,1],[-60,-60,-1],[60,70,1],[-60,70,-1],[92,16,1],[-92,16,-1],[120,88,1],[-120,88,-1],[190,30,1],[-190,30,-1]].map(([x,y,d],i)=>{const X=q.x+x*s,Y=q.y+y*s,l=d>0?X:d<0?X-w:X-w/2;return{i,X,Y,d,r:[l-3,Y-27*s,l+w+3,Y-27*s+h]}});
   const frei=k=>k.r[0]>6&&k.r[2]<(opt.W||DR.W)-6&&k.r[1]>(opt.oben||4)&&k.r[3]<DR.H-4&&!BX.some(b=>!(k.r[2]<b[0]||k.r[0]>b[2]||k.r[3]<b[1]||k.r[1]>b[3]));
   const k=f.sk!=null&&frei(K[f.sk])?K[f.sk]:K.find(frei);if(!k){f.sk=null;continue}f.sk=k.i;BX.push(k.r);const an=k.d>0?'left':k.d<0?'right':'center';
   if(k.i>5){g.strokeStyle=DR.C.mute;g.lineWidth=1.2*s;dLinie(g,[[q.x+(k.d*16*s),q.y+(k.Y<q.y?-14:14)*s],[k.X-k.d*4*s,k.Y+(k.Y<q.y?16:-22)*s]]);g.stroke()}
