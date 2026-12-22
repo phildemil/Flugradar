@@ -261,7 +261,7 @@ function tWelle(k){                                                     // Aufse
 }
 function nTal(){
  const el=$('#nTal'),breit=N.form==='breit',W=Math.round(el.clientWidth-(N.form==='schmal'?0:breit?40:56));if(W<200)return;
- const eng=W<600,H=N.beide?Math.round(Math.max(130,Math.min(N.radH-190,N.an&&N.an.h.tal?N.an.h.tal*innerHeight/N.z:Math.max(180,Math.min(300,N.radH*.42))))):N.radH?Math.max(200,Math.min(460,N.radH-20)):264;
+ const eng=W<600,H=N.beide?Math.round(Math.max(130,Math.min(N.radH-190,N.talH?N.talH*innerHeight/N.z:Math.max(180,Math.min(300,N.radH*.42))))):N.form==='schmal'?264:Math.max(150,Math.min(460,N.radH-(breit?20:80)));
  if(!T.el||T.el.parentElement!==el||T.W!==W||T.H!==H){
   T.W=W;T.H=H;T.fl=H-34;T.ob=breit&&!N.beide?70:30;T.eng=eng;T.half=W/2-(eng?10:24);T.ex=eng?.75:1;T.big=eng?1.05:Math.max(1.2,Math.min(1.7,H/165));
   T.el=tE('svg',{role:'img',viewBox:`0 0 ${W} ${H}`});
@@ -404,6 +404,7 @@ function nTag(){
   if(!x.c&&lx!=null&&tx+w(tn)>W)tx=lx-14-w(tn);
   return{x,lx,o,c,d,tx,tn,a0:Math.min(o,tx,lx!=null?lx-10:o),a1:Math.max(x.c?c:tx+w(tn),x.f?d+12:0,lx!=null?lx+10:0)}}).sort((p,q)=>p.a0-q.a0);
  for(const i of I){let n=Z.findIndex(e=>e<=i.a0-6);if(n<0)n=Z.push(0)-1;Z[n]=i.a1;i.n=n}
+ const zh=Math.max(20,Math.min(34,Math.floor(($('#nTa').clientHeight-(N.form==='breit'?152:140))/Math.max(1,Z.length))));   // Zeilen passen sich der Höhe des Fensters an
  // Wie viele Check-ins sind gleichzeitig offen?
  const K=[...new Set(L.filter(x=>!nAus(x.f)).flatMap(x=>[x.c.open,x.c.close]))].sort((p,q)=>p-q),S=[];
  for(let i=1;i<K.length;i++){const m=(K[i-1]+K[i])/2,n=L.filter(x=>!nAus(x.f)&&x.c.open<=m&&x.c.close>m).length,v=S[S.length-1];if(v&&v.n===n)v.b=K[i];else S.push({a:K[i-1],b:K[i],n})}
@@ -419,7 +420,7 @@ function nTag(){
  return `<div class="kopf"><h2 class="z">Der ganze Tag</h2><span class="inf">${info}</span><span class="leg">${nIc('arr',20)}Flieger landet</span><span class="leg"><i></i>Check-in</span><span class="leg">${nIc('dep',20)}Abflug</span></div>
 <div class="bahn"><div class="std">${std}${da?`<span class="j" style="left:${pc(now)}">${hmMs(now)}</span>`:''}</div>${wet?`<div class="std wet">${wet}</div>`:''}
 <div class="dic" title="So viele Check-ins sind gleichzeitig offen">${S.filter(s=>s.n).map(s=>`<span class="${s.b<=now?'alt':s.a<=now?'jetzt':''}" style="left:${pc(s.a)};width:${((s.b-s.a)/(t1-t0)*100).toFixed(2)}%;--v:${(s.n/max).toFixed(2)}">${px(s.b)-px(s.a)>13?s.n:''}</span>`).join('')}</div>
-<div class="zln${Z.length>8?' eng':''}" style="--zh:${Z.length>8?Math.max(21,Math.floor(250/Z.length)):32}px;height:calc(${Z.length}*var(--zh))">${zeil}</div>${da?`<i class="jl" style="left:${pc(now)}"></i>`:''}</div>`;
+<div class="zln${zh<28?' eng':''}" style="--zh:${zh}px;height:calc(${Z.length}*var(--zh))">${zeil}</div>${da?`<i class="jl" style="left:${pc(now)}"></i>`:''}</div>`;
 }
 // ---------- Uhr und Wetter (nur am Computer) ----------
 const NWMO={0:'klar',1:'klar',2:'leicht bewölkt',3:'bewölkt',45:'Nebel',48:'Nebel',51:'Nieseln',53:'Nieseln',55:'Nieseln',56:'Eisregen',57:'Eisregen',61:'Regen',63:'Regen',65:'starker Regen',66:'Eisregen',67:'Eisregen',71:'Schnee',73:'Schnee',75:'starker Schnee',77:'Schnee',80:'Regen',81:'Regen',82:'starker Regen',85:'Schnee',86:'starker Schnee',95:'Gewitter',96:'Gewitter',99:'Gewitter'};
@@ -456,7 +457,7 @@ function nEinst(){
  ab('Erinnern',`<small>${esc(nt)}</small>`+fe('Bevor ein Check-in schließt','',nWahl('vorZu',ci,[[0,'Aus'],[5,'5 min'],[10,'10 min'],[15,'15 min'],[20,'20 min']]))+fe('Bevor ein Flieger landet','',nWahl('vorLand',la,[[0,'Aus'],[5,'5 min'],[10,'10 min'],[15,'15 min'],[20,'20 min']])))+
  ab('Radar',fe('Karte zeigt rundherum','',nWahl('umkreis',st.range,[[50,'50 km'],[100,'100 km'],[200,'200 km'],[1000,'Europa']]))+fe('Flieger auf der Karte','',nWahl('andere',st.others?1:0,[[0,'Nur Innsbruck'],[1,'Alle']]))+we('vor','Inntal-Vorführung','Eine Landung und ein Start im Zeitraffer'))+
  ab('Anzeige',fe('Farben','',nWahl('thema',N.thema,[['auto','Wie Gerät'],['hell','Hell'],['dunkel','Dunkel']]))+('wakeLock' in navigator?fe('Bildschirm','Bleibt an, solange Bandplan offen ist',nWahl('wach',N.wach?1:0,[[0,'Normal'],[1,'Immer an']])):'')+(N.form!=='schmal'&&document.fullscreenEnabled?fe('Fenster','',nWahl('voll',document.fullscreenElement?1:0,[[0,'Normal'],[1,'Vollbild']])):''))+
- (N.form!=='schmal'?ab('Anordnung am Computer',`<small>Bereiche am Griff oben in der Mitte ziehen, Größe an den Trennlinien.</small>`+fe('','',nWahl('anord',aArt(),[['standard','Standard'],['unter','Tafel unter Radar'],...(aArt()==='eigen'?[['eigen','Eigene']]:[])]))+(N.an&&N.an.z.unten.length&&N.an.z.mitte.length&&(N.an.z.links.length||N.an.z.rechts.length)?fe('Unterer Bereich','',nWahl('unten',N.an.u.l||!N.an.z.links.length?1:0,[[1,'Ganze Breite'],[0,'Neben der Liste']])):'')):'')+
+ (N.form!=='schmal'?ab('Fenster am Computer',`<small>Verschieben: an den sechs Punkten oben im Fenster ziehen. Größe: am Strich zwischen zwei Fenstern ziehen.</small>`+fe('','',nWahl('anord',N.art,[['standard','Standard'],['unter',N.form==='breit'?'Tafel unter Radar':'Tag ganz unten'],...(N.art==='eigen'?[['eigen','Eigene']]:[])]))):'')+
  ab('Daten',we('quellen','Datenquellen','Woher Flieger und Flugtafel kommen, Zustand gerade')+`<a class="we" href="./"><span>Zur bisherigen Ansicht<small>Die normale App, unverändert</small></span><i aria-hidden="true"></i></a>`)+
  `<div class="cr">${cr?cr.innerHTML.replace(/ id="[^"]*"/g,'').replace(/<details[\s\S]*<\/details>/,''):''}<br>Wetter: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0)</div>`;
  bx.querySelector('.blatt').scrollTop=y;
@@ -465,8 +466,7 @@ let nVor=null;
 function nEinAuf(auf){const b=$('#nEin');if(auf){nVor=document.activeElement;b.hidden=false;nEinst();b.querySelector('.zu').focus({preventScroll:true})}else if(!b.hidden){b.hidden=true;if(nVor&&nVor.isConnected)nVor.focus({preventScroll:true})}}
 async function nWaehle(k,v){
  if(k==='liste'){N.liste=v;store.set('neuListe',v)}
- else if(k==='anord'){if(v!=='eigen'){if(v==='standard')store.del('neuAnord_'+N.form);else aMerk({z:JSON.parse(JSON.stringify(ANORD[N.form][v])),w:{},h:{}});nBau()}}
- else if(k==='unten'){const o=N.an;o.u.l=o.u.r=v==='1';aMerk(o);nBau()}
+ else if(k==='anord'){if(v!=='eigen'){store.del('neuAnord_'+N.form);store.del('neuTal_'+N.form);N.talH=0;if(v==='standard')store.del('neuFenster_'+N.form);else store.set('neuFenster_'+N.form,{b:fVor(v),art:v});nBau()}}
  else if(k==='gross'){N.gross=+v;store.set('neuGross',N.gross)}
  else if(k==='vorZu'){v=+v;if(v){NT_MIN=v;store.set('neuVor',v)}await ntToggle(!!v)}
  else if(k==='vorLand'){v=+v;if(v&&ntPerm()!=='granted'){if(ntPerm()==='unsupported')NT.err='Dieser Browser kann keine Benachrichtigungen';else if(await Notification.requestPermission()!=='granted')NT.err='Nicht erlaubt. In den Website-Einstellungen erlauben.'}if(v&&ntPerm()==='granted')ntReg();N.vorLand=ntPerm()==='granted'?v:0;store.set('neuVorLand',N.vorLand)}
@@ -494,95 +494,135 @@ function nLandCheck(){
  for(const a of data.board.arrivals||[]){const w=nAnk(a);if(!w||w.da||w.aus||w.m==null||w.m>N.vorLand)continue;const id='land:'+a.flights[0]+'@'+a.time+'@'+(data.board.day||'');if(NT.done[id])continue;NT.done[id]=Date.now();store.set('notified',NT.done);ntShow(`${w.m<1?'Landet jetzt':'Landet in '+nMin(w.m)}: ${nKurz(a.place)} ${a.flights[0]}`,[w.t,w.wo].filter(Boolean).join(', '),id)}
 }
 // ---------- Zeichnen und Bedienen ----------
-// ---------- Computer: Bereiche verschieben und in der Größe ziehen ----------
-// Vier Zonen (links, Mitte, rechts, unten), in jeder können mehrere Bereiche liegen. Gemerkt wird es je Bildschirmgröße.
-const PAN={liste:['#nCiL','Check-ins'],radar:['#nRad','Radar'],tafel:['#nFl','Flugtafel'],tag:['#nTa','Der ganze Tag']},ZONEN=['links','mitte','rechts','unten'];
-const ANORD={breit:{standard:{links:['liste'],mitte:['radar'],rechts:['tafel'],unten:['tag']},unter:{links:['liste'],mitte:['radar','tafel'],rechts:[],unten:['tag']}},
- mittel:{standard:{links:['liste'],mitte:['radar','tafel','tag'],rechts:[],unten:[]},unter:{links:['liste'],mitte:['radar','tafel'],rechts:[],unten:['tag']}}};
-const aZ=()=>{                                                        // gemerkte Anordnung, geprüft: jeder Bereich genau einmal
- const g=store.get('neuAnord_'+N.form,null),d=ANORD[N.form].standard,o={z:{},w:g&&g.w||{},h:g&&g.h||{},u:{l:N.form==='breit',r:true,...(g&&g.u||{})}},da=new Set();
- for(const z of ZONEN)o.z[z]=(g&&g.z&&Array.isArray(g.z[z])?g.z[z]:g?[]:d[z]).filter(p=>PAN[p]&&!da.has(p)&&da.add(p));
- for(const z of ZONEN)for(const p of d[z])if(!da.has(p)){da.add(p);o.z[z].push(p)}
- return o;
-};
-const aMerk=o=>store.set('neuAnord_'+N.form,o);
-function nBau(){
- const gr=N.form!=='schmal',G=$('#nGr'),K=$('#nKopf');
- if(!gr){const c=$('#nCi'),r=$('#nRa');if(K.parentElement!==c||$('#nTa').parentElement!==r){c.append(K,$('#nCiL'));r.append($('#nRad'),$('#nTa'),$('#nFl'))}G.querySelectorAll('.pan').forEach(e=>e.remove());return}
- const o=N.an=aZ();
- if(N.form==='breit')$('#zKopf').append(K);else $('#nCiL').prepend(K);
- const alt=[...G.querySelectorAll('.zone>*')];                       // erst alles umhängen, dann die alten Hüllen weg
- for(const z of ZONEN){
-  const e=G.querySelector(`.zone[data-z=${z}]`);
-  o.z[z].forEach((p,i)=>{
-   if(i){const t=document.createElement('div');t.className=z==='unten'?'tr':'tr quer';t.dataset.p=o.z[z][i-1];e.append(t)}
-   const w=document.createElement('section');w.className='pan'+(o.h[p]&&z!=='unten'?' fest':'');w.dataset.p=p;w.setAttribute('aria-label',PAN[p][1]);
-   w.innerHTML=`<button class="griff" title="${PAN[p][1]} verschieben" aria-label="${PAN[p][1]} verschieben"><i></i></button>`;w.append($(PAN[p][0]));
-   if(z==='unten'){if(o.w[p]&&i<o.z[z].length-1)w.style.flex=`0 0 ${Math.round(o.w[p]*innerWidth)}px`}else if(o.h[p]&&i<o.z[z].length-(N.form==='breit'?1:0))w.style.flex=`0 0 ${Math.round(o.h[p]*innerHeight)}px`;
-   e.append(w);
-  });
-  if(z==='unten'&&o.z[z].length&&o.z.mitte.length)for(const [s,q]of[['l','links'],['r','rechts']])if(o.z[q].length){const k=document.createElement('button');k.className='kante';k.dataset.s=s;k.title='Breite ziehen: über die ganze Breite oder nur neben der Spalte';k.setAttribute('aria-label',k.title);k.innerHTML='<i></i>';e.append(k)}
-  e.classList.toggle('leer',!o.z[z].length);
+// ---------- Computer: jedes Fenster frei verschieben und in der Größe ziehen ----------
+// Der Platz ist ein Baum aus Reihen ('r', nebeneinander) und Spalten ('c', übereinander): {d,k:[Kinder],g:[Anteile]}, die Blätter sind die Fenster.
+// So gibt es nie Lücken oder Überlappungen, und jede Kante zwischen zwei Fenstern lässt sich ziehen. Gemerkt je Bildschirmart.
+const FEN={kopf:['#nKopf','Nächste Check-ins'],liste:['#nCiL','Check-ins'],radar:['#nRad','Radar'],ank:['#nFa','Ankünfte'],abf:['#nFd','Abflüge'],tag:['#nTa','Der ganze Tag']};
+const fR=(k,g)=>({d:'r',k,g}),fC=(k,g)=>({d:'c',k,g}),fAlle=()=>N.form==='breit'?['kopf','liste','radar','ank','abf','tag']:['liste','radar','ank','abf','tag'];
+function fVor(art){                                                     // fertige Anordnungen
+ if(N.form==='breit'){
+  const kh=Math.min(.25,274*N.z/innerHeight),th=Math.min(.3,330*N.z/innerHeight),l=500*N.z/innerWidth,r=460*N.z/innerWidth;
+  return fC(['kopf',art==='unter'?fR(['liste',fC(['radar',fR(['ank','abf'],[1,1])],[.56,.44])],[l,1-l]):fR(['liste','radar',fC(['ank','abf'],[1,1])],[l,1-l-r,r]),'tag'],[kh,1-kh-th,th]);
  }
- alt.forEach(x=>x.remove());
- {const l=z=>o.z[z].length,tr=(t,an)=>G.querySelector(`.tr[data-t=${t}]`).classList.toggle('leer',!an);tr('links',l('links')&&l('mitte'));tr('rechts',l('rechts')&&(l('mitte')||l('links')));tr('unten',l('unten')&&(l('links')||l('mitte')||l('rechts')))}
- aMass();
- G.querySelectorAll('.tr').forEach(t=>{t.tabIndex=0;t.setAttribute('role','separator');t.title='Ziehen ändert die Größe, Doppelklick setzt zurück'});
- N.html={};
+ const l=Math.min(.36,410/innerWidth);
+ return art==='unter'?fC([fR(['liste',fC(['radar',fR(['ank','abf'],[1,1])],[.52,.48])],[l,1-l]),'tag'],[.7,.3]):fR(['liste',fC(['radar',fR(['ank','abf'],[1,1]),'tag'],[.37,.35,.28])],[l,1-l]);
 }
-// Spalten und Zeilen setzen. zieht: beim Verschieben bekommen auch leere Zonen Platz
-function aMass(zieht){
- const G=$('#nGr'),o=N.an,b=N.form==='breit',L=z=>o.z[z].length>0,px=(z,ein)=>o.w[z]?Math.round(o.w[z]*ein)+'px':null,l=L('links'),m=L('mitte'),r=L('rechts'),u=L('unten'),voll='minmax(0,1fr)',leer=zieht?'160px':'0px';
- const lw=px('links',innerWidth)||(b?`${Math.round(500*N.z)}px`:'410px'),rw=px('rechts',innerWidth)||(b?`${Math.round(460*N.z)}px`:'410px');
- G.style.gridTemplateColumns=[l?m?lw:voll:leer,'auto',m||!l&&!r?voll:leer,'auto',r?m||l?rw:voll:leer].join(' ');
- G.style.gridTemplateRows=`auto ${l||m||r||zieht?voll:'0px'} auto ${u?l||m||r?px('unten',innerHeight)||`fit-content(${b?60:46}vh)`:voll:zieht?'96px':'0px'}`;
- const cl=!l||!m||o.u.l,cr=!r||!m||o.u.r;for(const [k,v]of[['--le',cl?3:5],['--re',cr?3:5],['--us',cl?1:3],['--ue',cr?6:4]])G.style.setProperty(k,v);
+function fGlatt(n){                                                     // gleiche Richtung ineinander wird eine Ebene
+ if(typeof n==='string')return n;const k=[],g=[];
+ n.k.forEach((c,i)=>{c=fGlatt(c);if(typeof c!=='string'&&c.d===n.d){const s=c.g.reduce((a,b)=>a+b,0);c.k.forEach((x,j)=>{k.push(x);g.push(n.g[i]*c.g[j]/s)})}else{k.push(c);g.push(n.g[i])}});
+ return k.length>1?{d:n.d,k,g}:k[0];
 }
-// Trennlinien
-function trZiel(t){const z=t.dataset.t;return z?{e:$(`#nGr .zone[data-z=${z}]`),k:z,q:z==='unten',sinn:z==='links'?1:-1,feld:'w'}:{e:t.previousElementSibling,k:t.dataset.p,q:t.classList.contains('quer'),sinn:1,feld:t.classList.contains('quer')?'h':'w'}}
-function trSetz(t,px){
- const x=trZiel(t),ein=x.q?innerHeight:innerWidth,min=x.q?(x.k==='radar'?200:x.k==='tal'?130*N.z:110):240,max=x.q?innerHeight*.8:innerWidth*.6;px=Math.max(min,Math.min(max,px));
- if(x.feld==='w'&&t.dataset.t){}else if(x.k!=='tal')x.e.style.flex=`0 0 ${Math.round(px)}px`;if(x.feld==='h'&&x.k!=='tal')x.e.classList.add('fest');N.an[x.feld][x.k]=+(px/ein).toFixed(4);if(t.dataset.t)aMass();
- if(!N.trR)N.trR=requestAnimationFrame(()=>{N.trR=0;nZeichne()});
+function fWeg(n,p){                                                     // Fenster herausnehmen, die Nachbarn übernehmen den Platz
+ if(typeof n==='string')return n===p?null:n;const k=[],g=[];
+ n.k.forEach((c,i)=>{c=fWeg(c,p);if(c){k.push(c);g.push(n.g[i])}});return k.length>1?{d:n.d,k,g}:k[0]||null;
+}
+const fNeben=(n,p,s,a=1,b=1)=>({d:s==='l'||s==='r'?'r':'c',k:s==='l'||s==='t'?[p,n]:[n,p],g:s==='l'||s==='t'?[a,b]:[b,a]});
+const fEin=(n,z,p,s)=>typeof n==='string'?(n===z?fNeben(n,p,s):n):{d:n.d,k:n.k.map(c=>fEin(c,z,p,s)),g:n.g};
+const fTausch=(n,a,b)=>typeof n==='string'?(n===a?b:n===b?a:n):{d:n.d,k:n.k.map(c=>fTausch(c,a,b)),g:n.g};
+function fPruef(n,da=new Set()){                                        // Gemerktes prüfen: jedes Fenster genau einmal
+ if(typeof n==='string')return fAlle().includes(n)&&!da.has(n)&&da.add(n)?n:null;
+ if(!n||!Array.isArray(n.k)||!Array.isArray(n.g)||!/^[rc]$/.test(n.d))return null;
+ const k=[],g=[];n.k.forEach((c,i)=>{c=fPruef(c,da);if(c){k.push(c);g.push(n.g[i]>0?+n.g[i]:.2)}});return k.length>1?{d:n.d,k,g}:k[0]||null;
+}
+function fAlt(){                                                        // Anordnung aus den ersten Versionen übernehmen
+ const o=store.get('neuAnord_'+N.form,null);if(!o||!o.z)return null;
+ const S=z=>{const k=(o.z[z]||[]).map(p=>p==='tafel'?fR(['ank','abf'],[1,1]):p);return k.length?k.length>1?{d:z==='unten'?'r':'c',k,g:k.map(()=>1)}:k[0]:null};
+ const l=S('links'),m=S('mitte'),r=S('rechts'),u=S('unten'),lw=o.w&&o.w.links||.27,rw=o.w&&o.w.rechts||.22,R=(L)=>{const x=L.filter(q=>q[0]);return x.length>1?{d:'r',k:x.map(q=>q[0]),g:x.map(q=>q[1])}:x.length?x[0][0]:null};
+ let b;if(u&&l&&m&&o.u&&!o.u.l)b=R([[l,lw],[{d:'c',k:[R([[m,1-lw-rw],[r,rw]]),u],g:[.7,.3]},1-lw]]);else{const x=R([[l,lw],[m,1-lw-(r?rw:0)],[r,rw]]);b=x&&u?{d:'c',k:[x,u],g:[.7,.3]}:x||u}
+ return b&&N.form==='breit'?{d:'c',k:['kopf',b],g:[.24,.76]}:b;
+}
+function fLad(){
+ const s=store.get('neuFenster_'+N.form,null);let b=fPruef(s&&s.b),art=s&&s.art||'eigen';
+ if(!b&&(b=fPruef(fAlt())))art='eigen';
+ if(!b){b=fVor('standard');art='standard'}else if(art==='unter')b=fVor('unter');
+ const da=new Set();(function f(n){typeof n==='string'?da.add(n):n.k.forEach(f)})(b);for(const p of fAlle())if(!da.has(p))b={d:'c',k:[b,p],g:[.75,.25]};
+ N.art=art;return fGlatt(b);
+}
+// Kleinste sinnvolle Größe [Breite, Höhe] je Fenster, für eine Gruppe zusammengerechnet
+const FMIN={kopf:[400,120],liste:[350,150],radar:[320,200],ank:[250,110],abf:[250,110],tag:[430,170]};
+const fMin=(n,x)=>typeof n==='string'?Math.round(FMIN[n][x]*(N.form==='breit'&&n!=='kopf'?N.z:1)):n.k.map(c=>fMin(c,x)).reduce((a,b)=>(n.d==='r')===(x===0)?a+b+1:Math.max(a,b));
+const fMerk=()=>{N.art='eigen';store.set('neuFenster_'+N.form,{b:N.bau,art:'eigen'})};
+const FGRIFF='<svg width="22" height="10" viewBox="0 0 22 10" aria-hidden="true"><g fill="currentColor"><circle cx="3" cy="2" r="1.6"/><circle cx="11" cy="2" r="1.6"/><circle cx="19" cy="2" r="1.6"/><circle cx="3" cy="8" r="1.6"/><circle cx="11" cy="8" r="1.6"/><circle cx="19" cy="8" r="1.6"/></g></svg>';
+function nBau(){
+ const G=$('#nGr'),E=Object.fromEntries(Object.entries(FEN).map(([k,v])=>[k,$(v[0])]));
+ if(N.form==='schmal'){
+  if(E.tag.parentElement!==$('#nRa')){$('#nCi').append(E.kopf,E.liste);$('#nRa').append(E.radar,E.tag,$('#nFl'));$('#nFl').append(E.ank,E.abf);E.kopf.style.zoom=E.kopf.style.gridTemplateColumns=''}
+  G.replaceChildren();return;
+ }
+ N.bau=fLad();N.html={};N.bauFuer=innerWidth+'x'+innerHeight;
+ const Y=['liste','ank','abf','tag'].map(k=>[E[k],E[k].scrollTop]).concat([[$('#nListe'),$('#nListe').scrollTop]]);
+ const passt=[fMin(N.bau,0)<=innerWidth,fMin(N.bau,1)<=innerHeight];
+ const bau=(n,g)=>{
+  const e=document.createElement(typeof n==='string'?'section':'div');e.style.flex=`${g} 1 0px`;if(passt[0])e.style.minWidth=fMin(n,0)+'px';if(passt[1])e.style.minHeight=fMin(n,1)+'px';
+  if(typeof n==='string'){
+   e.className='fen';e.dataset.p=n;e.setAttribute('aria-label',FEN[n][1]);e.innerHTML=`<button class="griff" title="${FEN[n][1]} verschieben" aria-label="${FEN[n][1]} verschieben">${FGRIFF}</button>`;e.append(E[n]);
+   if(n==='liste'&&N.form!=='breit')E.liste.prepend(E.kopf);
+  }else{
+   e.className='tei '+n.d;n.k.forEach((c,i)=>{
+    if(i){const t=document.createElement('div');t.className=n.d==='c'?'tr quer':'tr';t.innerHTML='<i></i>';t._n=n;t._i=i-1;t.tabIndex=0;t.setAttribute('role','separator');t.setAttribute('aria-orientation',n.d==='c'?'horizontal':'vertical');t.title='Ziehen ändert die Größe';e.append(t)}
+    e.append(bau(c,n.g[i]));
+   });
+  }
+  return e;
+ };
+ const w=bau(N.bau,1);G.replaceChildren(w);if(N.form!=='breit')E.kopf.style.zoom=E.kopf.style.gridTemplateColumns='';for(const [e,y]of Y)e.scrollTop=y;
+}
+// Kante ziehen: verschiebt nur die Grenze zwischen den beiden Nachbarn
+const fSpaeter=()=>{if(!N.trR)N.trR=requestAnimationFrame(()=>{N.trR=0;nZeichne()})};
+function fKante(t){
+ if(t.dataset.p==='tal'){const h0=$('#nTal').offsetHeight*(N.form==='breit'?N.z:1);return d=>{N.talH=Math.max(120,h0+d)/innerHeight;store.set('neuTal_'+N.form,N.talH)}}
+ // Wird ein Nachbar zu klein, gibt der übernächste Platz her
+ const n=t._n,i=t._i,q=n.d==='c',E=[...t.parentElement.children].filter(e=>!e.classList.contains('tr')),S=E.map(e=>{const r=e.getBoundingClientRect();return q?r.height:r.width}),ges=S.reduce((a,b)=>a+b,0),sg=n.g.reduce((a,b)=>a+b,0),min=n.k.map((c,x)=>Math.min(S[x],fMin(c,q?1:0)));
+ return d=>{
+  const s=S.slice(),plus=d>0?i:i+1,nehm=d>0?E.map((_,x)=>x).slice(i+1):E.map((_,x)=>x).slice(0,i+1).reverse();let r=Math.abs(d);
+  for(const x of nehm){const z=Math.min(r,Math.max(0,s[x]-min[x]));s[x]-=z;s[plus]+=z;r-=z;if(r<=0)break}
+  s.forEach((v,x)=>{n.g[x]=+(v/ges*sg).toFixed(5);E[x].style.flex=`${n.g[x]} 1 0px`});
+ };
 }
 $('#nGr').addEventListener('pointerdown',e=>{
- const t=e.target.closest('.tr'),g=e.target.closest('.griff'),k=e.target.closest('.kante');
- if(k){
-  e.preventDefault();k.setPointerCapture(e.pointerId);const l=k.dataset.s==='l',S=$(`#nGr .zone[data-z=${l?'links':'rechts'}]`);
-  const mv=e=>{const r=S.getBoundingClientRect(),m=r.left+r.width/2,an=l?e.clientX<m:e.clientX>m;if(an!==N.an.u[l?'l':'r']){N.an.u[l?'l':'r']=an;aMass();nZeichne()}},up=()=>{k.removeEventListener('pointermove',mv);aMerk(N.an);nEinst()};
-  k.addEventListener('pointermove',mv);k.addEventListener('pointerup',up,{once:true});k.addEventListener('pointercancel',up,{once:true});
- }else if(t){
-  e.preventDefault();t.setPointerCapture(e.pointerId);t.classList.add('an');const x=trZiel(t),r=x.e.getBoundingClientRect(),s0=x.q?e.clientY:e.clientX,g0=x.q?r.height:r.width;
-  const mv=e=>trSetz(t,g0+((x.q?e.clientY:e.clientX)-s0)*x.sinn),up=()=>{t.removeEventListener('pointermove',mv);t.classList.remove('an');aMerk(N.an);nZeichne()};
+ const t=e.target.closest('.tr'),g=e.target.closest('.griff');
+ if(t){
+  e.preventDefault();t.setPointerCapture(e.pointerId);t.classList.add('an');const q=t.classList.contains('quer'),s0=q?e.clientY:e.clientX,zieh=fKante(t),tal=t.dataset.p==='tal';
+  const mv=e=>{zieh((q?e.clientY:e.clientX)-s0);fSpaeter()},up=()=>{t.removeEventListener('pointermove',mv);t.classList.remove('an');if(!tal)fMerk();nZeichne();nEinst()};
   t.addEventListener('pointermove',mv);t.addEventListener('pointerup',up,{once:true});t.addEventListener('pointercancel',up,{once:true});
  }else if(g){
   e.preventDefault();g.setPointerCapture(e.pointerId);const G=$('#nGr'),w=g.parentElement,p=w.dataset.p,s=document.createElement('div'),l=document.createElement('div');let ziel=null,weit=false;const x0=e.clientX,y0=e.clientY;
-  s.className='nzug';s.textContent=PAN[p][1];l.className='nziel';
+  s.className='nzug';l.className='nziel';
   const mv=e=>{
-   if(!weit){if(Math.hypot(e.clientX-x0,e.clientY-y0)<6)return;weit=true;G.classList.add('zieht');aMass(true);w.classList.add('weg');document.body.append(s,l)}
-   s.style.transform=`translate(${e.clientX+14}px,${e.clientY+12}px)`;
-   const Z=[...G.querySelectorAll('.zone')].map(z=>({z,r:z.getBoundingClientRect()})),d=r=>Math.max(r.left-e.clientX,0,e.clientX-r.right)+Math.max(r.top-e.clientY,0,e.clientY-r.bottom);
-   const {z,r}=Z.sort((a,b)=>d(a.r)-d(b.r))[0],q=z.dataset.z==='unten',P=[...z.querySelectorAll('.pan')].filter(x=>x!==w),R=P.map(x=>x.getBoundingClientRect());
-   const i=R.filter(r=>q?r.left+r.width/2<e.clientX:r.top+r.height/2<e.clientY).length;ziel={z:z.dataset.z,i};
-   // Einfügestelle zeigen: Linie zwischen den Bereichen, in einer leeren Zone die ganze Fläche
-   const L=!P.length?[r.left,r.top,r.width,r.height]:q?[i<P.length?R[i].left:R[i-1].right,r.top,0,r.height]:[r.left,i<P.length?R[i].top:R[i-1].bottom,r.width,0];
-   l.classList.toggle('flaeche',!P.length);l.style.cssText=`left:${L[0]}px;top:${L[1]}px;width:${L[2]}px;height:${L[3]}px`;
+   if(!weit){if(Math.hypot(e.clientX-x0,e.clientY-y0)<6)return;weit=true;G.classList.add('zieht');w.classList.add('weg');document.body.append(s,l)}
+   const X=e.clientX,Y=e.clientY,R=G.getBoundingClientRect(),rand=[['l',X-R.left],['r',R.right-X],['t',Y-R.top],['b',R.bottom-Y]].sort((a,b)=>a[1]-b[1])[0];let r,text='Hierher ziehen';ziel=null;
+   if(rand[1]<16){                                                      // ganz am Rand: über die volle Breite oder Höhe
+    const c=rand[0],b=R.width/4,h=R.height/4;ziel={s:c};r=c==='l'?[R.left,R.top,b,R.height]:c==='r'?[R.right-b,R.top,b,R.height]:c==='t'?[R.left,R.top,R.width,h]:[R.left,R.bottom-h,R.width,h];text='Über die ganze '+(c==='l'||c==='r'?'Höhe':'Breite');
+   }else{
+    const f=[...G.querySelectorAll('.fen')].find(f=>{const r=f.getBoundingClientRect();return X>=r.left&&X<=r.right&&Y>=r.top&&Y<=r.bottom});
+    if(f&&f!==w){
+     const q=f.getBoundingClientRect(),K=[['l',(X-q.left)/q.width],['r',(q.right-X)/q.width],['t',(Y-q.top)/q.height],['b',(q.bottom-Y)/q.height]].sort((a,b)=>a[1]-b[1])[0],c=K[1]>.32?'x':K[0],n=FEN[f.dataset.p][1];ziel={f:f.dataset.p,s:c};
+     r=c==='x'?[q.left,q.top,q.width,q.height]:c==='l'?[q.left,q.top,q.width/2,q.height]:c==='r'?[q.left+q.width/2,q.top,q.width/2,q.height]:c==='t'?[q.left,q.top,q.width,q.height/2]:[q.left,q.top+q.height/2,q.width,q.height/2];
+     text=c==='x'?'Tauschen mit '+n:{l:'Links neben ',r:'Rechts neben ',t:'Über ',b:'Unter '}[c]+n;
+    }
+   }
+   s.textContent=FEN[p][1]+(ziel?': '+text:'');const sb=s.offsetWidth;s.style.transform=`translate(${Math.min(X+14,innerWidth-sb-8)}px,${Math.min(Y+14,innerHeight-50)}px)`;
+   l.hidden=!ziel;if(ziel)l.style.cssText=`left:${r[0]}px;top:${r[1]}px;width:${r[2]}px;height:${r[3]}px`;
   };
   const up=()=>{
-   g.removeEventListener('pointermove',mv);s.remove();l.remove();G.classList.remove('zieht');w.classList.remove('weg');if(weit)aMass();if(!weit||!ziel)return;
-   const o=N.an;for(const z of ZONEN)o.z[z]=o.z[z].filter(x=>x!==p);o.z[ziel.z].splice(ziel.i,0,p);delete o.h[p];aMerk(o);nBau();render();nEinst();
+   g.removeEventListener('pointermove',mv);s.remove();l.remove();G.classList.remove('zieht');w.classList.remove('weg');if(!weit||!ziel)return;
+   if(ziel.s==='x')N.bau=fTausch(N.bau,p,ziel.f);
+   else{const o=fWeg(N.bau,p);if(!o)return;N.bau=fGlatt(ziel.f?fEin(o,ziel.f,p,ziel.s):fNeben(o,p,ziel.s,.25,.75))}
+   fMerk();nBau();render();nEinst();
   };
   g.addEventListener('pointermove',mv);g.addEventListener('pointerup',up,{once:true});g.addEventListener('pointercancel',()=>{ziel=null;up()},{once:true});
  }
 });
-$('#nGr').addEventListener('dblclick',e=>{const t=e.target.closest('.tr');if(!t)return;const x=trZiel(t);delete N.an[x.feld][x.k];aMerk(N.an);nBau();render()});
-$('#nGr').addEventListener('keydown',e=>{const t=e.target.closest('.tr'),d={ArrowLeft:-1,ArrowUp:-1,ArrowRight:1,ArrowDown:1}[e.key];if(!t||!d)return;e.preventDefault();const x=trZiel(t),r=x.e.getBoundingClientRect();trSetz(t,(x.q?r.height:r.width)+d*24*x.sinn);aMerk(N.an)});
-const aArt=()=>{if(N.form==='schmal')return '';const o=N.an||aZ(),g=x=>ZONEN.every(z=>JSON.stringify(ANORD[N.form][x][z])===JSON.stringify(o.z[z]));return Object.keys(o.w).length||Object.keys(o.h).length?'eigen':g('standard')?'standard':g('unter')?'unter':'eigen'};
+$('#nGr').addEventListener('dblclick',e=>{const t=e.target.closest('.tr[data-p=tal]');if(t){N.talH=0;store.del('neuTal_'+N.form);nZeichne()}});
+$('#nGr').addEventListener('keydown',e=>{const t=e.target.closest('.tr'),d={ArrowLeft:-24,ArrowUp:-24,ArrowRight:24,ArrowDown:24}[e.key];if(!t||!d)return;e.preventDefault();fKante(t)(d);if(t.dataset.p!=='tal')fMerk();nZeichne()});
 function nForm(){
  const w=innerWidth,h=innerHeight,quer=N.quer=w<900&&w>h&&h<560,f=w>=1700&&h>=800?'breit':w>=900?'mittel':'schmal';
  N.z=f==='breit'?Math.max(1,Math.min(2.4,w/2100,h/1120)):1;$('#neu').style.setProperty('--z',N.z.toFixed(3));
- if(f!==N.form){N.form=f;N.html={};nBau()}
- {const q=f!=='schmal'&&$('#nRad').parentElement,rh=q?q.clientHeight/N.z:0;N.radH=q&&(f==='breit'||q.classList.contains('fest'))?rh:0;N.beide=N.radH>=(N.beide?450:470)}   // Platz für Inntal und Karte gleichzeitig?
+ if(f!==N.form){N.form=f;N.html={};N.talH=store.get('neuTal_'+f,0);nBau()}else if(f!=='schmal'&&N.art!=='eigen'&&N.bauFuer!==w+'x'+h)nBau();
+ if(f!=='schmal'){
+  N.radH=$('#nRad').parentElement.clientHeight/N.z;N.beide=N.radH>=(N.beide?430:450)+(f==='breit'?0:66);   // Platz für Inntal und Karte gleichzeitig?
+  if(f==='breit'){const K=$('#nKopf'),b=K.parentElement.clientWidth,H=K.parentElement.clientHeight,m=Math.max(1,K.childElementCount),[zo,sp]=[4,3,2,1].filter(s=>s<=m).map(s=>[Math.min(b/(s*410),H/(Math.ceil(m/s)*272)),s]).sort((a,b)=>b[0]-a[0])[0]||[1,1];K.style.gridTemplateColumns=`repeat(${sp},minmax(0,1fr))`;K.style.zoom=Math.max(.4,zo).toFixed(3)}   // die großen Blöcke wachsen mit ihrem Fenster
+ }else N.beide=false
  $('#neu').className=[f,N.tab,N.radar==='karte'?'karte':'',N.fl==='dep'?'fdep':'farr',f==='schmal'?'':N.beide?'beide':'eins',quer?'quer':''].filter(Boolean).map(k=>'n-'+k).join(' ');
 }
 function nZeichne(){
@@ -597,7 +637,6 @@ function nZeichne(){
   if(karte){if(!N.mapInit&&$('#scopeBox').clientWidth){N.mapInit=true;VW_init=true;setRange(st.range||100)}renderScope()}
  }
  if(gr)nSet('nTa',nTag());
- if(gr)$('#nFl').classList.toggle('neben',$('#nFl').parentElement.clientWidth/N.z>(F==='breit'?800:700));
  if(gr||N.tab==='fl'){if(data){if(gr||N.fl==='arr')nSet('nFa',nFluege('arr'));if(gr||N.fl==='dep')nSet('nFd',nFluege('dep'))}}
  if(N.mini)drawMinis();
 }
