@@ -60,7 +60,7 @@ function nKopf(){
  const L=deps().filter(f=>!nAus(f)).map(f=>({f,c:ciOf(f)})),off=L.filter(x=>x.c.s==='open'||x.c.s==='soon').sort((a,b)=>a.c.close-b.c.close),bald=L.filter(x=>x.c.s==='todo').sort((a,b)=>a.c.open-b.c.open);
  const x=off[0]||bald[0];
  if(!x){const z=Math.max(0,...L.map(x=>x.c.close));return `<div class="nhero ruhig leer"><div class="o"><h1>Check-in</h1><span>${uhr}</span></div><p class="z">Heute ist alles zu</p>${z?`<div>Letzter Schluss war ${hmMs(z)}</div>`:''}</div>`}
- const zu=!!off[0],m=Math.max(0,Math.ceil(((zu?x.c.close:x.c.open)-Date.now())/60000)),lang=m>99,a=PAIR.get(x.f),w=nAnk(a),sp=nSpaet(x.f);
+ const zu=!!off[0],m=Math.max(0,Math.ceil(((zu?x.c.close:x.c.open)-Date.now())/60000)),lang=m>59,a=PAIR.get(x.f),w=nAnk(a),sp=nSpaet(x.f);
  return `<div class="nhero${zu?'':' ruhig'}" data-kopf="${esc(fid(x.f))}"><div class="o"><h1>${zu?'Schließt als Nächstes':'Öffnet als Nächstes'}</h1><span>${uhr}</span></div>
 <div class="m"><span class="n z${lang?' h':''}"><b>${lang?`${Math.floor(m/60)}:${String(m%60).padStart(2,'0')}`:m}</b><i>${lang?'h':'min'}</i></span><span class="c z">${nCodeHtml(x.f.place).replace(' class="z"','').replace('class="z lang"','class="lang"')}<span>${esc(x.f.flights[0])}</span></span></div>
 <div class="u"><b>${zu?'bis '+hmMs(x.c.close):'ab '+hmMs(x.c.open)}</b><span>Abflug ${sp?sp+' statt ':''}${esc(x.f.time)}</span></div></div>`+
