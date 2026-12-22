@@ -205,7 +205,7 @@ function nFluege(kind){
 // ---------- Radar: das Inntal von der Seite (links Westen, rechts Osten) ----------
 // ---------- Inntal von der Seite, lebendig ----------
 // Alles bleibt stehen und wird nur bewegt: nTal() plant alle 2 s (wer ist da, wohin mit der Schrift), tBild() zeichnet jedes Bild dazwischen.
-// Ist kein Flieger da, laufen nur leise Radarwellen; das kostet kaum Strom.
+// Ist kein Flieger da, steht das Bild still und nennt den nächsten Flug.
 const RUHIG=matchMedia('(prefers-reduced-motion:reduce)');
 const TPL='M24 .9C22.4-1.9 18.6-3.6 14-3.6L-13-3.6L-20.4-12.6L-24.6-12.6L-21.4-3.2L-25.6-2.2C-21 .8-15.6 3.4-10 3.4L15 3.4C19.4 3.4 23 2.8 24 .9Z',TFL='M5.6 1L-9.4 6.6L-13 6.6L-4.6.6Z',TTW='M7.6 3.2L1 3.2L-.4 4.4L-.4 6L1 7L7 7Q8.6 5.2 7.6 3.2Z',TLW='M-17.6-2.6L-25-5L-27.2-5L-23.4-1.8Z';
 const T={F:new Map(),sp:64,top:4200,W:0,H:0,el:null,raf:0,last:0,demo:0};
@@ -231,6 +231,12 @@ function tJetzt(){                                                      // wer i
    continue;
   }
   if(p.alt==null)continue;
+  // Endanflug: tief und auf INN zu. Reißt das Signal ab (bei uns meist auf den letzten 4 km), geht es mit dem letzten Tempo bis zur Bahn weiter
+  if(k==='arr'&&p.d<8&&nM(p.alt)<1400&&!(p.vr>200)&&p.gs>60&&p.trk!=null&&Math.cos((bearing(p.lat,p.lon,apt.lat,apt.lon)-p.trk)*R)>.8){
+   const age=Math.max(0,now/1000-(data.generated-(p.seen||0))),v=p.gs*1.852/3600,u=Math.max(0,1-age*v/p.d),at=now+(p.d/v-age)*1000,km=nKmO(p.lon)*u;
+   if(u<=.02&&now-at>90000)continue;
+   L.push({hex:p.hex,p,k,name,km,m:581+(nM(p.alt)-581)*u,gs:p.gs,vr:p.vr,ost:nKmO(p.lon)<0,eta:Math.max(0,(at-now)/60000),boden:u<=.02,...(u<=.02?{zeit:at}:{})});continue;
+  }
   const [la,lo]=livePos(p),dt=Math.min(25,Math.max(0,now/1000-(data.generated-(p.seen||0)))),m=Math.max(590,nM(p.alt+(p.vr||0)/60*dt));if(!nImTal(la,lo,nM(p.alt)))continue;
   const km=nKmO(lo),quer=p.trk==null||Math.abs(Math.sin(p.trk*R))<.5;
   L.push({hex:p.hex,p,k,name,km,m,gs:p.gs,vr:p.vr,ost:quer?(k==='arr')!==(km>0):Math.sin(p.trk*R)>=0,eta:k==='arr'?nEta(p):null});
@@ -282,7 +288,7 @@ function tPlan(){
  }
  for(const f of T.F.values())if(!da.has(f.hex)){
   // Signal knapp vor der Bahn weg = gelandet (tief im Tal reißt es oft ab); sonst ist er aus dem Bild geflogen
-  if(f.k==='arr'&&!f.q.boden&&!f.land&&Math.abs(f.km)<7&&f.m<1100)f.q={...f.q,km:0,m:581,gs:0,boden:true,p:null};
+  if(f.k==='arr'&&!f.q.boden&&!f.land&&Math.abs(f.km)<8&&f.m<1400)f.q={...f.q,km:0,m:581,gs:0,boden:true,p:null};
   if(!f.weg&&(!f.land||now-f.landT>(f.q.p===undefined?9000:90000)))f.weg=now;
   if(f.weg&&now-f.weg>900){f.g.remove();T.F.delete(f.hex)}else if(f.weg)f.g.classList.add('weg');
  }

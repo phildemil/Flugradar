@@ -97,12 +97,12 @@ html,body.neu{overflow:hidden!important;margin:0}
 #neu .numsch button{text-align:center;padding:0 12px}#neu .numsch button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 #nTal{flex:none}#nTal svg{display:block;width:100%;height:auto}
 .trt{display:none}.n-beide .trt{display:block}.n-breit .n-beide #nKa .scope{border-top:0}
-/* Inntal lebendig: Radarwellen im Leerlauf, Lauflicht zur Bahn, Blitzlichter, Aufsetzen */
+/* Inntal lebendig, sobald ein Flieger da ist (sonst steht alles still): Radarwellen, Lauflicht zur Bahn, Blitzlichter, Aufsetzen */
 :root{--liarr:#c93a08;--lidep:#1b62db}@media (prefers-color-scheme:dark){:root{--liarr:#fff3cf;--lidep:#fff3cf}}
 #nTal .orte g{transition:opacity .5s}#nTal .tf{animation:tein .7s both}#nTal .tf.weg{opacity:0;transition:opacity .8s;animation:none}#nTal .tf>*{transition:opacity .4s}#nTal .fz{cursor:pointer}
 #nTal .licht,#nTal .rad{transition:opacity .9s}#nTal .tf.da .sp{opacity:0;transition:opacity 1.6s}
-#nTal .wel,#nTal .frei{opacity:0;transition:opacity .8s}#nTal .leer .wel,#nTal .leer .frei{opacity:1}#nTal .frei{pointer-events:none}
-#nTal .wel circle{transform:scale(0);animation:none}#nTal .leer .wel circle{animation:twelle 7.8s linear infinite}
+#nTal .wel{opacity:.55;transition:opacity 1.2s}#nTal .leer .wel{opacity:0}#nTal .frei{opacity:0;transition:opacity .8s}#nTal .leer .frei{opacity:1}#nTal .frei{pointer-events:none}
+#nTal .wel circle{transform:scale(0);animation:twelle 7.8s linear infinite}#nTal .leer .wel circle{animation:none}
 #nTal .ziel{animation:tfluss .9s linear infinite}#nTal .dep .ziel{animation-duration:.7s}
 #nTal .lauf{opacity:0}#nTal .lauf.an{opacity:1}#nTal .lauf circle{opacity:.22}#nTal .lauf.an circle{animation:tlauf 1.15s linear infinite}
 #nTal .blitz{fill:var(--ink);opacity:0;animation:tblitz 1.3s linear infinite}#nTal .blitz.b2{animation-delay:.55s;fill:var(--ink)}
@@ -110,7 +110,7 @@ html,body.neu{overflow:hidden!important;margin:0}
 @keyframes tein{from{opacity:0}}@keyframes twelle{0%{transform:scale(.03);opacity:0}8%{opacity:.75}100%{transform:scale(1);opacity:0}}
 @keyframes tfluss{to{stroke-dashoffset:-9}}@keyframes tlauf{0%{opacity:1}35%,100%{opacity:.22}}@keyframes tblitz{0%,4%{opacity:1}6%,9%{opacity:0}11%,14%{opacity:1}17%,100%{opacity:0}}
 @keyframes tkante{from{transform:scaleX(.05);opacity:1}to{transform:scaleX(3);opacity:0}}@keyframes tbox{0%{opacity:1}55%{opacity:.9}100%{opacity:0}}@keyframes tbogen{from{transform:scale(.1);opacity:.9}to{transform:scale(2.2);opacity:0}}
-@media (prefers-reduced-motion:reduce){#nTal *{animation:none!important;transition:none!important}#nTal .leer .wel circle:first-child{transform:scale(.45);opacity:.4}}
+@media (prefers-reduced-motion:reduce){#nTal *{animation:none!important;transition:none!important}}
 #nTal text{font-family:Barlow,sans-serif}#nTal text.z{font-family:"Barlow Condensed","Arial Narrow",sans-serif}
 #nRl{flex:none;margin-top:12px;padding-bottom:16px}
 #neu .nrz{position:relative;display:grid;width:100%;grid-template-columns:minmax(0,1fr) 40px 80px;column-gap:8px;align-items:center;padding:10px 20px;border-top:1px solid var(--line)}
