@@ -64,6 +64,7 @@ test('Flugzeug und Flug werden zugeordnet, Umlauf und Zeiten der Partnerflughäf
   assert.ok(j, 'keine Zuordnung nach 20 s'); assert.equal(j.zu.p['440a04'], 'arr:OS 0107@18:10'); assert.equal(j.zu.p['400a01'], 'arr:U2 8699@17:20');
   assert.equal(j.zu.u['dep:U2 8700@18:00'], 'arr:U2 8699@17:20'); assert.equal(j.pt['arr:OS 0107@18:10'][0], Date.parse('2026-12-21T16:52:00+01:00') / 1000);
   assert.ok(j.trk.find(x => x.hex === '400a01').tr.length >= 1);
+  const S = (await hol('/stand')).j.sicht.L.filter(x => x[1] === '400a01'); assert.equal(S.length, 1, 'jeder Flieger wird beim Auftauchen genau einmal notiert'); assert.equal(S[0][3], false); assert.ok(S[0][5] < 40);
 });
 test('nur bekannte Adressen werden abgefragt, und nur Partner, die heute auf der Tafel stehen', () => {
   assert.equal(netz.unbekannt, undefined); assert.ok(!netz.anfragen.some(a => /hamburg|finavia|swedavia|rotterdam|schiphol/.test(a)));

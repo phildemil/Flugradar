@@ -1,6 +1,6 @@
 // ================= Kern: Daten holen, Zeiten rechnen, flache Karte =================
 // Der Server liefert alles fertig: Flugtafel, Flieger mit Spur und die Zuordnung Flugzeug ↔ Flug. Hier wird nur gerechnet, was angezeigt wird.
-const FASSUNG='3.0 · 22.12.2026';                                       // bei jeder Änderung erhöhen
+const FASSUNG='3.1 · 22.12.2026';                                       // bei jeder Änderung erhöhen
 const SERVER='https://flugradar.phildemil.workers.dev';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -422,11 +422,11 @@ function renderScope(){
  }
  // Distanzringe um den Flughafen
  const ax=px(0),ay=py(0);
- const RINGS=[[0,0,54,54],[VW-62,0,VW,168],[0,VH-38,210,VH]];{const q=nSperr();if(q)RINGS.push(q)}   // Kompass, Zoomknöpfe, Maßstab freihalten
+ const KN=[nSperr(),nSperr('.mctl')].filter(Boolean),li=KN[0]?KN[0][0]+4:20,RINGS=[[0,VH-44,li+210,VH],...KN];   // Maßstab und Knöpfe freihalten
  for(const r of [25,50,100,200,400,800,1600]){
   const rp=r/view.u;if(rp<30||rp>Math.hypot(VW,VH))continue;
   h+=`<circle cx="${ax.toFixed(1)}" cy="${ay.toFixed(1)}" r="${rp.toFixed(1)}" fill="none" stroke="var(--geo)" stroke-width="1" stroke-dasharray="3 5"/>`;
-  const ly=ay-rp;if(ly>12&&ly<VH-12&&ax>20&&ax<VW-20){const t=`${r} km`,w=t.length*6.4+10;RINGS.push([ax-w/2,ly-9,ax+w/2,ly+9]);h+=`<rect x="${(ax-w/2).toFixed(1)}" y="${(ly-9).toFixed(1)}" width="${w.toFixed(1)}" height="18" rx="9" fill="var(--panel)" stroke="var(--geo)" stroke-width="1"/><text x="${ax.toFixed(1)}" y="${(ly+4.5).toFixed(1)}" font-size="12" text-anchor="middle" class="mapt" fill="var(--geotxt)">${t}</text>`}
+  const ly=ay-rp;if(ly>12&&ly<VH-12&&ax>20&&ax<VW-20){const t=`${r} km`,w=t.length*6.4+10;RINGS.push([ax-w/2,ly-9,ax+w/2,ly+9]);h+=`<text x="${ax.toFixed(1)}" y="${(ly+4.5).toFixed(1)}" font-size="12" text-anchor="middle" class="mapt" fill="var(--geotxt)" stroke="var(--land)" stroke-width="5" paint-order="stroke">${t}</text>`}
  }
  // Ländernamen groß und blass: zeigen auf einen Blick, aus welcher Richtung ein Flieger kommt
  const CTRY=[];
@@ -452,10 +452,9 @@ function renderScope(){
    h+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.5" fill="var(--panel)" stroke="var(--geotxt)" stroke-width="1.2"/><text x="${(x+5).toFixed(1)}" y="${(y-3).toFixed(1)}" class="mapt" font-size="12.5" fill="var(--geotxt)">${esc(c.n)}</text>`;
   }
  }
- // Maßstab + Nordpfeil
+ // Maßstab, links bündig mit den Knöpfen; Norden ist immer oben
  const nice=[1,2,5,10,20,25,50,100,200,500,1000,2000],want=view.u*90,sb=nice.find(v=>v>=want)||2000,sl=sb/view.u;
- h+=`<g transform="translate(12 ${VH-16})"><rect x="-4" y="-18" width="${(sl+50).toFixed(0)}" height="26" rx="6" fill="var(--panel)" opacity=".85"/><path d="M0 0H${sl.toFixed(1)}" stroke="var(--mapink)" stroke-width="3" stroke-linecap="round"/><path d="M0 -5V3M${sl.toFixed(1)} -5V3" stroke="var(--mapink)" stroke-width="2"/><text x="${(sl+6).toFixed(1)}" y="4" font-size="13" class="mapt" fill="var(--mapink)">${sb} km</text></g>`;
- h+=`<g transform="translate(24 26)"><circle r="15" fill="var(--panel)" stroke="var(--mapink)" stroke-width="1.6"/><path d="M0 -10L4.5 3L0 .5L-4.5 3Z" fill="var(--arr)" stroke="var(--mapink)" stroke-width="1"/><text y="11" font-size="8.5" text-anchor="middle" font-weight="700" fill="var(--mapink)">N</text></g>`;
+ h+=`<g transform="translate(${li} ${VH-16})" stroke="var(--mapink2)"><path d="M1 -8V0H${sl.toFixed(1)}V-8" fill="none" stroke="var(--land)" stroke-width="5"/><path d="M1 -8V0H${sl.toFixed(1)}V-8" fill="none" stroke-width="1.6"/><text x="${(sl+8).toFixed(1)}" y="1" font-size="13" class="mapt" fill="var(--mapink2)" stroke="var(--land)" stroke-width="4" paint-order="stroke">${sb} km</text></g>`;
  // Flughafen unter die Flieger zeichnen, damit Flieger direkt nach dem Start anklickbar bleiben
  h+=`<g transform="translate(${ax.toFixed(1)} ${ay.toFixed(1)})"><circle r="15" fill="var(--mapink)" stroke="var(--panel)" stroke-width="2.5"/><text y="4.5" font-size="12" text-anchor="middle" fill="var(--panel)" font-weight="700">INN</text></g>`;
  if(data){
@@ -463,10 +462,10 @@ function renderScope(){
   for(const p of planes){
    const k=kindOf(p);
    const [la,lo]=livePos(p),[kx,ky]=km(la,lo);let x=px(kx),y=py(ky);
-   const mr=y<160?62:m,out=x<m||y<m||x>VW-mr||y>VH-m;
+   const out=x<m||y<m||x>VW-m||y>VH-m;
    if(k==='oth'&&(!st.others||out))continue;
    if(out){ // an den Rand setzen, Richtung vom Kartenmittelpunkt
-    const cx=VW/2,cy=VH/2,dx=x-cx,dy=y-cy,t=Math.min((VW/2-(dx>0?62:m))/Math.abs(dx||1e-9),(VH/2-m)/Math.abs(dy||1e-9));x=cx+dx*t;y=cy+dy*t;const q=nSperr();if(q&&x>q[0]-14&&x<q[2]+14&&y>q[1]-14&&y<q[3]+14){if(q[2]-x<x-q[0]+60)x=q[2]+22;else y=q[3]+20}
+    const cx=VW/2,cy=VH/2,dx=x-cx,dy=y-cy,t=Math.min((VW/2-m)/Math.abs(dx||1e-9),(VH/2-m)/Math.abs(dy||1e-9));x=cx+dx*t;y=cy+dy*t;for(const[i,q]of KN.entries())if(x>q[0]-14&&x<q[2]+14&&y>q[1]-14&&y<q[3]+14){if(!i&&q[2]-x<x-q[0]+60)x=q[2]+22;else y=q[3]+20}
    }
    items.push({p,k,x,y,out,dx:x-VW/2,dy:y-VH/2});
   }
@@ -541,7 +540,7 @@ function fitTrack(p,dazu){
  // Platz, den das Infofenster verdeckt, freihalten (Handy: unten oder oben, breit: seitlich)
  const b=$('#rinfo'),on=b.classList.contains('on'),wide=VW>=520,side=on&&wide?b.offsetWidth+16:0,low=on&&!wide?b.offsetHeight+14:0,L=b.classList.contains('sl'),top=b.classList.contains('top');
  view.u=Math.min(20,Math.max(.03,(x1-x0)/Math.max(80,VW-(wide?90:70)-Math.max(side,wide?62:62)),(y1-y0)/Math.max(80,VH-90-low)));
- const q=nSperr(),ob=q?q[3]+22:0;if(q&&!low)view.u=Math.min(20,Math.max(.03,(x1-x0)/Math.max(80,VW-150-side),(y1-y0)/Math.max(80,VH-ob-44)));view.cx=(x0+x1)/2+(side?(L?-1:1)*side/2:26)*view.u;view.cy=(y0+y1)/2+(top?-1:1)*low/2*view.u-(q&&!low?(ob-44)/2*view.u:0);if(q&&!dazu){const D=planes.filter(o=>{if(o===p||kindOf(o)==='oth'||o.lat==null)return false;const [a,b]=km(...livePos(o)),x=px(a),y=py(b);return x>q[0]-16&&x<q[2]+16&&y>-60&&y<q[3]+16});if(D.length)return fitTrack(p,D)}st.range=0;renderScope();
+ const q=nSperr(),ob=q?q[3]+22:0;if(q&&!low)view.u=Math.min(20,Math.max(.03,(x1-x0)/Math.max(80,VW-150-side),(y1-y0)/Math.max(80,VH-ob-44)));view.cx=(x0+x1)/2+(side?(L?-1:1)*side/2:0)*view.u;view.cy=(y0+y1)/2+(top?-1:1)*low/2*view.u-(q&&!low?(ob-44)/2*view.u:0);if(q&&!dazu){const D=planes.filter(o=>{if(o===p||kindOf(o)==='oth'||o.lat==null)return false;const [a,b]=km(...livePos(o)),x=px(a),y=py(b);return x>q[0]-16&&x<q[2]+16&&y>-60&&y<q[3]+16});if(D.length)return fitTrack(p,D)}st.range=0;renderScope();
 }
 // Nah an den Flieger heran: am Boden so weit, dass man das Rollen sieht
 function zoomPlane(p){

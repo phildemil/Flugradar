@@ -259,7 +259,7 @@ function dBild(t){
  if(!document.hidden&&!RUHIG.matches)setTimeout(()=>{if(!DR.raf)DR.raf=requestAnimationFrame(dBild)},DR.zieh?0:30);
 }
 function dZeigen(){                                                     // vom Zeichnen der Seite aufgerufen
- if(GEO&&(!KM||KM.apt!==apt.icao))buildKm();const el=$('#nDrei');if(!el.firstChild)el.innerHTML='<canvas role="img"></canvas><button class="nzen" aria-label="Ansicht zurücksetzen" title="Ansicht zurücksetzen"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>';
+ if(GEO&&(!KM||KM.apt!==apt.icao))buildKm();const el=$('#nDrei');if(!el.firstChild)el.innerHTML='<canvas role="img"></canvas><button class="nzen" aria-label="Ansicht zurücksetzen" title="Ansicht zurücksetzen"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>';
  const l=DART[N.bild]+[...DR.F.values()].map(f=>`. ${f.name} ${dWort(f)}`).join('');el.firstChild.setAttribute('aria-label',l);el.dataset.art=N.bild;
  if(!DR.raf)DR.raf=requestAnimationFrame(dBild);
 }

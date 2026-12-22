@@ -7,7 +7,6 @@
 html,body.neu{overflow:hidden!important;margin:0}
 #neu{position:fixed;inset:0;overflow:hidden;display:grid;grid-template-rows:minmax(0,1fr) auto;background:var(--bg);color:var(--ink);font:16px/1.35 Barlow,system-ui,sans-serif}
 #neu button,.nfe button{font:inherit;color:inherit;background:none;border:0;border-radius:0;padding:0;text-align:left;cursor:pointer}
-#neu .mctl button{border:2px solid var(--mapink);background:var(--panel);font:700 22px/1 Barlow,sans-serif;text-align:center;border-radius:10px}
 #neu #rinfo .rbs button{border:1px solid var(--mute);background:transparent;font-size:14px;font-weight:600;padding:0 8px;text-align:center}
 #neu #rinfo h3 button{color:var(--mute);font-size:22px;line-height:1;min-width:32px;min-height:32px;text-align:center}
 #neu .z,.nfe .z{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700;font-variant-numeric:tabular-nums}
@@ -93,15 +92,22 @@ html,body.neu{overflow:hidden!important;margin:0}
 .nko{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:calc(env(safe-area-inset-top) + 14px) 20px 10px;flex:none}
 #nDrei{display:none;position:relative;flex:1 1 0;min-height:0;overflow:hidden;touch-action:none;user-select:none}#nDrei[data-art=ringe],#nDrei[data-art=lotse],#nDrei[data-art=hoehe]{touch-action:auto}#nDrei canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #nMap{display:none;position:relative;flex:1 1 auto;flex-direction:column;min-height:0}.n-karte #nMap,.n-drei #nMap{display:flex}.n-mittel #nMap,.n-breit #nMap{flex:1 1 0}
-#neu .nart{position:absolute;left:66px;top:12px;z-index:3;height:40px;min-width:0;background:var(--bg)}#neu .nart button{padding:0 13px;font-size:15px}.n-breit .nart{zoom:var(--z)}#neu:not(.n-hoch) .nurHoch{display:none}
+/* Knöpfe auf der Karte: links bündig mit der Überschrift, rechts mit dem Rand, gleich hoch; gleiche Form wie der Umschalter darüber, nur leiser */
+#neu{--rd:20px}#neu.n-mittel{--rd:28px}
+#neu .nart,#neu .mctl,#neu .nzen{position:absolute;top:12px;z-index:3;height:36px;box-sizing:border-box;border:1px solid color-mix(in srgb,var(--mute) 45%,var(--bg));background:color-mix(in srgb,var(--bg) 88%,transparent);color:var(--mute)}#neu.n-schmal .nart,#neu.n-schmal .mctl,#neu.n-schmal .nzen{height:40px}.n-breit .nart,.n-breit .mctl,.n-breit .nzen{zoom:var(--z)}
+#neu .nart{left:var(--rd);min-width:0}#neu .nart button{padding:0 13px;font-size:15px}#neu .nart.numsch button[aria-pressed=true]{background:color-mix(in srgb,var(--ink) 17%,var(--bg));color:var(--ink)}
+/* wird das Fenster am Computer schmal, genügt das Mausrad */
+#neu .mctl{right:var(--rd);top:11px;display:flex}#neu .mctl button{display:grid;place-items:center;width:39px}#neu .nzen{right:var(--rd);width:41px;display:none;place-items:center}#nDrei.hand .nzen{display:grid}
+#neu .mctl svg,.nzen svg{position:static;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}@container (max-width:580px){#neu:not(.n-schmal) #zin,#neu:not(.n-schmal) #zout{display:none}}@container (max-width:410px){#neu:not(.n-schmal) .mctl,#neu:not(.n-schmal) .nzen{top:56px}}
+@media(hover:hover){#neu .nart button:hover,#neu .mctl button:hover,#neu .nzen:hover{color:var(--ink)}}
+#neu:not(.n-hoch) .nurHoch{display:none}
 .n-drei #nDrei{display:block;min-height:320px}.n-mittel #nDrei,.n-breit #nDrei{min-height:0}.n-drei #nTal,.n-drei #nRl,#neu.n-drei #nKa{display:none!important}.n-drei.n-beide #nTal{display:block!important}
-#neu .nzen{position:absolute;right:14px;top:14px;width:44px;height:44px;display:none;place-items:center;border:2px solid var(--ink);border-radius:10px;background:var(--bg);color:var(--ink)}#nDrei.hand .nzen{display:grid}
 .n-schmal .nurG{display:none}#nRad{container-type:inline-size}@container (max-width:460px){#neu:not(.n-schmal) #nRad .numsch button{padding:0 8px;font-size:15px}}@container (max-width:380px){#neu:not(.n-schmal) #nRad h2{display:none!important}}
 .numsch{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;height:44px;border:1px solid var(--mute);font-weight:600;min-width:186px}
 #nFl .numsch{flex:1}
 #neu .numsch button{text-align:center;padding:0 12px}#neu .numsch button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 #nTal{flex:none}#nTal svg{display:block;width:100%;height:auto}
-.trt{display:none}.n-beide .trt{display:block}.n-breit .n-beide #nKa .scope{border-top:0}
+.trt{display:none}.n-beide .trt{display:block}
 /* Inntal lebendig, sobald ein Flieger da ist (sonst steht alles still): Radarwellen, Lauflicht zur Bahn, Blitzlichter, Aufsetzen */
 :root{--liarr:#c93a08;--lidep:#1b62db}@media (prefers-color-scheme:dark){:root{--liarr:#fff3cf;--lidep:#fff3cf}}
 #nTal .orte g{transition:opacity .5s}#nTal .tf{animation:tein .7s both}#nTal .tf.weg{opacity:0;transition:opacity .8s;animation:none}#nTal .tf>*{transition:opacity .4s}#nTal .fz{cursor:pointer}
@@ -146,7 +152,7 @@ html,body.neu{overflow:hidden!important;margin:0}
 .nfe.mitte{justify-content:center;align-items:center;padding:16px;z-index:60}.nfe.mitte .blatt{height:auto;max-width:420px;padding-bottom:20px}.nfe.mitte .in{padding:14px 20px 0}.nfe.mitte p{margin:0 0 14px;color:var(--mute)}
 .nfe.mitte label{display:block;margin-bottom:14px}.nfe.mitte label[hidden]{display:none}.nfe.mitte label span{display:block;margin-bottom:6px;font-weight:600}.nfe.mitte input{box-sizing:border-box;width:100%;height:48px;padding:0 12px;border:1px solid var(--mute);border-radius:0;background:var(--bg);font-size:18px}
 .nfe.mitte .fm{color:var(--ink);font-weight:600}.nfe.mitte .fm:empty{display:none}.nfe .los{width:100%;min-height:48px!important;background:var(--ink)!important;color:var(--bg)!important;text-align:center!important;font-weight:600!important}
-#neu #rinfo.sl,#neu #rinfo.sr,#neu #rinfo.top{top:calc(52px*var(--z,1) + 12px);max-height:calc(100% - 52px*var(--z,1) - 22px)}#rinfo .weg{font-weight:600;margin-bottom:4px}#rinfo p{margin:0 0 6px}
+#neu #rinfo{left:var(--rd);right:var(--rd);bottom:12px;border:1px solid var(--mute);border-radius:0}.n-breit #rinfo{zoom:var(--z)}#neu #rinfo.sl,#neu #rinfo.sr,#neu #rinfo.top{top:60px;bottom:auto;max-height:calc(100% - 72px)}#neu #rinfo.sl{right:auto}#neu #rinfo.sr{left:auto}#rinfo .weg{font-weight:600;margin-bottom:4px}#rinfo p{margin:0 0 6px}
 #settings{padding:0!important;align-items:stretch!important;justify-content:flex-end!important;background:rgba(0,0,0,.5)!important;overflow:hidden!important}
 #settings .sbox{box-sizing:border-box;width:100%;max-width:520px!important;min-height:0!important;display:flex;flex-direction:column;height:100%;overflow:hidden;border-radius:0!important;padding:calc(env(safe-area-inset-top) + 18px) 20px 0!important;background:var(--bg);box-shadow:none!important;font:16px/1.35 Barlow,sans-serif}
 #settings h3{font-size:36px!important;line-height:1!important;margin-bottom:10px!important}#settings .sbox p{font-size:15px}
@@ -188,7 +194,7 @@ html,body.neu{overflow:hidden!important;margin:0}
 #nLauf em,#nLauf u{font-style:normal;text-decoration:none;color:var(--mute)}#nLauf b{display:flex;align-items:center;gap:7px;font-weight:600}#nLauf .ma{width:13px;height:13px}@keyframes nlauf{to{transform:translateX(-50%)}}@media(prefers-reduced-motion:reduce){#nLauf>span{animation:none}}
 .n-mittel #nRad h2{margin-right:0!important}#nLauf[hidden]~.numsch{margin-left:auto}@container (max-width:640px){#nLauf{display:none}#nLauf~.numsch{margin-left:auto}}
 /* Stift rechts oben: Ansicht bearbeiten (nur am Computer) */
-#neu #nStift{position:absolute;right:14px;top:14px;z-index:20;width:40px;height:40px;display:grid;place-items:center;color:var(--mute);border:1px solid transparent}#neu #nStift:hover,#neu #nStift:focus-visible{color:var(--ink);border-color:var(--mute)}#neu #nStift[aria-pressed=true]{background:var(--ink);color:var(--bg)}.n-schmal #nStift{display:none!important}.n-breit #nStift{zoom:var(--sz)}
+#neu #nStift{position:absolute;right:calc(var(--rd) - 10px);top:16px;z-index:20;width:40px;height:40px;display:grid;place-items:center;color:var(--mute);border:1px solid transparent}#neu #nStift:hover,#neu #nStift:focus-visible{color:var(--ink);border-color:var(--mute)}#neu #nStift[aria-pressed=true]{background:var(--ink);color:var(--bg)}.n-schmal #nStift{display:none!important}.n-breit #nStift{zoom:var(--sz)}
 #nStift span{position:absolute;right:0;top:48px;width:max-content;max-width:300px;padding:10px 14px;background:var(--ink);color:var(--bg);font-size:15px;line-height:1.35;text-align:left;opacity:0;visibility:hidden;transition:opacity .15s;pointer-events:none}#nStift span b{display:block;font-size:16px;font-weight:600}#nStift:hover span,#nStift:focus-visible span{opacity:1;visibility:visible}#nStift[aria-pressed=true] span{display:none}
 .fen.eck .nko,.fen.eck .fk,.fen.eck .kopf{padding-right:66px!important}.fen.eck .nruh{padding-right:66px}.fen.eck .nin .o{padding-right:44px}
 /* Leiste unten: beim Anpassen der Fenster */

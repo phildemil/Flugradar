@@ -1,0 +1,179 @@
+#!/usr/bin/env python3
+"""Misst, ob OpenSky Abflüge in Innsbruck früher sieht als der Bandplan-Server. Läuft zu Hause (Home Assistant), weil OpenSky Cloud-Server abweist.
+
+  python3 opensky_messung.py messen    jede Minute aufrufen, dauert höchstens 45 s; fragt OpenSky nur rund um einen Abflug
+  python3 opensky_messung.py bericht   einmal abends (22:45), gibt einen kurzen Vergleich aus
+
+Braucht nur Python 3 und Internet. Ohne Anmeldung erlaubt OpenSky 400 Abfragen am Tag, das reicht für etwa 15 Abflüge; das Skript hört bei 380 auf.
+Mit dem eigenen OpenSky-Konto sind es 4000: dazu OPENSKY_ID und OPENSKY_SECRET (API-Client) als Umgebungsvariablen setzen, nie hier hineinschreiben.
+Alles bleibt in der Datei opensky_messung.json neben dem Skript und wird nirgends hochgeladen."""
+import json, math, os, sys, time, urllib.error, urllib.parse, urllib.request
+from datetime import datetime
+
+SERVER = os.environ.get("BANDPLAN", "https://flugradar.phildemil.workers.dev")
+OPENSKY = os.environ.get("OPENSKY", "https://opensky-network.org/api/states/all")
+DATEI = os.environ.get("MESSUNG", os.path.join(os.path.dirname(os.path.abspath(__file__)), "opensky_messung.json"))
+PAUSE = float(os.environ.get("PAUSE", "30"))
+ANMELDUNG = os.environ.get("OPENSKY_ANMELDUNG", "https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token")
+WER, GEHEIM = os.environ.get("OPENSKY_ID"), os.environ.get("OPENSKY_SECRET")
+INN, KM, GRENZE = (47.2602, 11.3439), 40, 3800 if WER and GEHEIM else 380
+MARKE = ["", 0]   # Zugangsmarke, nur im Speicher
+UA = {"User-Agent": "Bandplan-INN/3 (privates Hobbyprojekt)", "Accept": "application/json"}
+try:
+    from zoneinfo import ZoneInfo
+    WIEN = ZoneInfo("Europe/Vienna")
+except Exception:
+    WIEN = None   # dann gilt die Uhr des Geräts
+
+
+def hole(url, frist=15, mehr=None, daten=None):
+    with urllib.request.urlopen(urllib.request.Request(url, data=daten, headers={**UA, **(mehr or {})}), timeout=frist) as r:
+        return json.load(r), r.headers
+
+
+def ausweis():
+    if not (WER and GEHEIM):
+        return {}
+    if time.time() > MARKE[1]:
+        d, _ = hole(ANMELDUNG, 10, None, urllib.parse.urlencode({"grant_type": "client_credentials", "client_id": WER, "client_secret": GEHEIM}).encode())
+        MARKE[:] = [d["access_token"], time.time() + d.get("expires_in", 1800) - 60]
+    return {"Authorization": "Bearer " + MARKE[0]}
+
+
+def lade():
+    try:
+        with open(DATEI, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def sichere(z):   # erst daneben schreiben, dann tauschen: die Datei ist nie halb geschrieben
+    with open(DATEI + ".neu", "w", encoding="utf-8") as f:
+        json.dump(z, f, ensure_ascii=False)
+    os.replace(DATEI + ".neu", DATEI)
+
+
+uhr = lambda t: datetime.fromtimestamp(t, WIEN).strftime("%H:%M:%S")
+heute = lambda: datetime.fromtimestamp(time.time(), WIEN).strftime("%Y-%m-%d")
+
+
+def km(a, b):
+    x = (b[1] - a[1]) * math.cos(math.radians((a[0] + b[0]) / 2))
+    return 111.2 * math.hypot(b[0] - a[0], x)
+
+
+def zeitpunkt(tag, hhmm):
+    j, m, t = map(int, tag.split("-"))
+    h, mi = map(int, hhmm.split(":"))
+    return datetime(j, m, t, h, mi, tzinfo=WIEN).timestamp()
+
+
+def abfluege(z):
+    """Abflüge von heute laut Bandplan, höchstens alle 2 Minuten neu geholt."""
+    if time.time() - z.get("tafel_um", 0) > 110:
+        d, _ = hole(SERVER + "/state")
+        b, zu, L = d.get("board") or {}, (d.get("zu") or {}).get("f") or {}, []
+        for f in b.get("departures") or []:
+            info, nr = f.get("info") or "", f["flights"][0]
+            if any(w in info.lower() for w in ("annul", "gestrichen", "cancel")):
+                continue
+            uhrzeit = next((w for w in info.replace(",", " ").split() if len(w) == 5 and w[2] == ":" and "einsteigen" not in info.lower()), f["time"])
+            o = zu.get(f"dep:{nr}@{f['time']}") or {}
+            L.append({"nr": nr, "ort": f.get("place"), "t": zeitpunkt(b["day"], uhrzeit), "zu": "geschl" in info.lower(), "hex": o.get("hex"), "weg": o.get("weg")})
+        z["tafel_um"], z["abfluege"], z["tag"] = time.time(), L, b.get("day")
+    return z.get("abfluege") or []
+
+
+def faellig(L):   # steht gerade ein Abflug an?
+    jetzt = time.time()
+    for f in L:
+        if f["weg"]:
+            if jetzt < f["weg"] + 180:
+                return True
+        elif f["t"] - 180 <= jetzt <= f["t"] + 2400 or f["zu"] and jetzt <= f["t"] + 5400:
+            return True
+    return False
+
+
+def frage(z):
+    n = z.setdefault("abfragen", {})
+    if n.get("tag") != heute():
+        n.clear(); n.update(tag=heute(), n=0)
+    if n["n"] >= GRENZE or time.time() < z.get("sperre", 0):
+        return
+    dl, dk = KM / 111.2, KM / 111.2 / math.cos(math.radians(INN[0])); n["n"] += 1
+    try:
+        d, kopf = hole(f"{OPENSKY}?lamin={INN[0]-dl:.3f}&lomin={INN[1]-dk:.3f}&lamax={INN[0]+dl:.3f}&lomax={INN[1]+dk:.3f}", 15, ausweis())
+        z["rest"], z["fehler"] = kopf.get("X-Rate-Limit-Remaining"), None
+    except urllib.error.HTTPError as e:
+        z["fehler"] = f"HTTP {e.code}"
+        if e.code == 429:
+            z["sperre"] = time.time() + min(6 * 3600, int(e.headers.get("X-Rate-Limit-Retry-After-Seconds") or 600))
+        return
+    except Exception as e:
+        z["fehler"] = type(e).__name__
+        return
+    jetzt, S = time.time(), z.setdefault("stand", {})
+    for s in d.get("states") or []:
+        if s[5] is None or s[6] is None:
+            continue
+        weit, t = km(INN, (s[6], s[5])), s[3] or s[4]
+        alt = S.get(s[0])
+        if weit > KM or alt and t <= alt[0]:
+            continue
+        if not alt or t - alt[0] > 300 or alt[1] != s[8]:   # neu, nach einer Lücke, abgehoben oder aufgesetzt
+            z.setdefault("sicht", []).append([round(t), s[0], (s[1] or "").strip(), s[8], round(s[7] or 0), round(weit, 1), round(jetzt)])
+        S[s[0]] = [t, s[8]]
+    z["sicht"] = z.get("sicht", [])[-3000:]
+    z["stand"] = {k: v for k, v in S.items() if jetzt - v[0] < 7200}
+
+
+def messen():
+    z = lade(); start = time.time()
+    try:
+        L = abfluege(z)
+    except Exception as e:
+        z["fehler"] = "Bandplan: " + type(e).__name__; L = z.get("abfluege") or []
+    while faellig(L):
+        frage(z); sichere(z)
+        if time.time() - start + PAUSE > 45:
+            break
+        time.sleep(PAUSE)
+    sichere(z)
+
+
+def erste(sicht, hexid, boden, weg):   # erste Meldung dieses Flugzeugs rund um den Start: wann sie angekommen ist
+    t = [e[6] for e in sicht if len(e) > 6 and e[1] == hexid and bool(e[3]) == boden and weg - 1500 <= e[0] <= weg + 900]
+    return min(t) if t else None
+
+
+def bericht():
+    z = lade(); z["tafel_um"] = 0; L = abfluege(z)
+    wir = (hole(SERVER + "/stand")[0].get("sicht") or {}).get("L") or []
+    T = z.setdefault("tage", {})[z["tag"]] = []
+    for f in L:
+        if not f["weg"]:
+            continue
+        if not f["hex"]:
+            T.append({"nr": f["nr"], "ort": f["ort"], "was": "kein Flugzeug zugeordnet"}); continue
+        T.append({"nr": f["nr"], "ort": f["ort"], **{n + "_" + a: erste(s, f["hex"], b, f["weg"]) for n, s in (("os", z.get("sicht") or []), ("wir", wir)) for a, b in (("boden", True), ("luft", False))}})
+    sichere(z)
+    print(f"Abflüge in Innsbruck am {z['tag']}")
+    for f in T:
+        if "was" in f:
+            print(f"{f['nr']} {f['ort']}: {f['was']}"); continue
+        o, w = f["os_luft"], f["wir_luft"]
+        u = "beide haben ihn nicht gesehen" if not o and not w else "nur Bandplan" if not o else "nur OpenSky" if not w else "gleich schnell" if abs(o - w) <= 30 else f"{'OpenSky' if o < w else 'Bandplan'} {abs(o - w)} s früher"
+        am = lambda n: f"{uhr(f[n + '_boden'])} am Boden, " if f[n + "_boden"] else ""
+        print(f"{f['nr']} {f['ort']}: {u}\n  OpenSky {am('os')}{uhr(o) + ' in der Luft' if o else 'nie in der Luft'}\n  Bandplan {am('wir')}{uhr(w) + ' in der Luft' if w else 'nie in der Luft'}")
+    A = [f for t in z["tage"].values() for f in t if "was" not in f and (f["os_luft"] or f["wir_luft"])]
+    fr = sum(1 for f in A if f["os_luft"] and (not f["wir_luft"] or f["os_luft"] < f["wir_luft"] - 30))
+    sp = sum(1 for f in A if f["wir_luft"] and (not f["os_luft"] or f["wir_luft"] < f["os_luft"] - 30))
+    bo = sum(1 for f in A if f["os_boden"] and not f["wir_boden"])
+    print(f"Bisher {len(A)} Abflüge an {len(z['tage'])} Tagen: OpenSky {fr}-mal früher, Bandplan {sp}-mal früher, {len(A) - fr - sp}-mal gleich. Nur OpenSky sah ihn schon am Boden: {bo}-mal.")
+    print(f"OpenSky-Abfragen heute: {z.get('abfragen', {}).get('n', 0)}, erlaubt {GRENZE + GRENZE // 19}" + (f", letzter Fehler: {z['fehler']}" if z.get("fehler") else ""))
+
+
+if __name__ == "__main__":
+    {"messen": messen, "bericht": bericht}.get(sys.argv[1] if len(sys.argv) > 1 else "", lambda: sys.exit(__doc__))()

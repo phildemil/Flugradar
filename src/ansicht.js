@@ -813,7 +813,7 @@ function nForm(){
  N.beide=N.sicht==='beide';
  $('#neu').className=[f,N.tab,N.sicht==='tal'?'':N.bild==='2d'?'karte':'drei',N.hoch?'hoch':'',N.fl==='dep'?'fdep':'farr',f==='schmal'?'':N.beide?'beide':'eins',N.anp?'anp':'',quer?'quer':'',f==='breit'&&!N.oben?'links':''].filter(Boolean).map(k=>'n-'+k).join(' ');
 }
-const nSperr=()=>{const n=$('.nart'),b=$('#scopeBox');if(!n||!n.offsetWidth||!b)return null;const q=n.getBoundingClientRect(),e=b.getBoundingClientRect();return q.bottom<e.top||q.top>e.bottom?null:[q.left-e.left-4,q.top-e.top-4,q.right-e.left+4,q.bottom-e.top+4]};   // Platz des Umschalters auf der Karte
+const nSperr=(k='.nart')=>{const n=$(k),b=$('#scopeBox');if(!n||!n.offsetWidth||!b)return null;const q=n.getBoundingClientRect(),e=b.getBoundingClientRect();return q.bottom<e.top||q.top>e.bottom?null:[q.left-e.left-4,q.top-e.top-4,q.right-e.left+4,q.bottom-e.top+4]};   // Platz der Knöpfe auf der Karte
 // Inntal auf- und zuklappen
 function nTalWeg(){const e=$('#nTal'),h=getComputedStyle(e).height;e.style.overflow='hidden';const a=e.animate([{height:h,opacity:1},{height:'0px',paddingTop:0,paddingBottom:0,opacity:0}],{duration:700,easing:nSanft,fill:'forwards'});setTimeout(()=>{nZeichne();a.cancel();e.style.overflow=''},690)}
 function nTalKommt(){N.kommt=false;const e=$('#nTal'),h=getComputedStyle(e).height;e.style.overflow='hidden';e.animate([{height:'0px',paddingTop:0,paddingBottom:0,opacity:0},{height:h,opacity:1}],{duration:700,easing:nSanft}).finished.catch(()=>{}).then(()=>{e.style.overflow=''})}

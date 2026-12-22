@@ -791,7 +791,7 @@ export class Tracker {
     for (const [h, x] of Object.entries(T.t)) if (s - x.a.at > 1500) delete T.t[h];
     const fertig = async () => { T.z = zuordnen(T.z, { board, trk: T.t, bound: obs.bound, snap, adb, now }); T.at = Math.floor(s); await this.s.storage.put('tr', T); };
     if (!T.w) { T.err = null; await fertig(); return 120000; }
-    const L = [...w.cs.keys()].sort((a, b) => ((w.cs.get(b) || [])[3] || 0) - ((w.cs.get(a) || [])[3] || 0)).slice(0, 150), jobs = [], neu = [];
+    const L = [...w.cs.keys()].sort((a, b) => ((w.cs.get(b) || [])[3] || 0) - ((w.cs.get(a) || [])[3] || 0)).slice(0, 150), jobs = [];
     for (let i = 0; i < L.length; i += 50) jobs.push('callsign/' + L.slice(i, i + 50).join(','));
     if (w.regs.size && c.n++ % 2 === 0) jobs.push('reg/' + [...w.regs.keys()].slice(0, 25).flatMap(regForms).join(','));
     let err = null;
@@ -805,25 +805,29 @@ export class Tracker {
         const at = at0 - (a.seen || 0); if (at0 - at > 300) continue;
         const k1 = w.cs.get(a.cs) || null, k2 = w.regs.get((a.reg || '').replace(/-/g, '')) || null, kn = k2 && !(k1 && k1[4]) && (k2[5] || !(a.ground === false && !k1)) ? k2 : k1, o = T.t[a.hex];
         if (o && o.a.cs !== a.cs && a.cs && o.a.cs && at - o.a.at > 0) delete T.t[a.hex];   // neues Rufzeichen: neuer Flug, neue Spur
-        if (!T.t[a.hex]) neu.push([a, at, kn]);
         const x = T.t[a.hex] || (T.t[a.hex] = { p: [], a: null, kn }); if (x.a && at < x.a.at) continue;
         delete a.seen; delete a.desc; x.a = { ...a, at }; x.kn = kn || x.kn; tkPoint(x, a, at);
       }
     }));
-    await this.erstmals(neu, now);
     // Im Inntal reißt das eine Netz oft ab: nahe Flieger ohne frisches Signal beim zweiten Netz nachfragen, höchstens alle 28 s
     const still = Object.values(T.t).filter(x => x.a && !x.a.ground && x.kn && s - x.a.at > 25 && s - x.a.at < 600 && distKm(x.a.lat, x.a.lon, APT.lat, APT.lon) < 75).slice(0, 4);
     if (still.length && now - (c.lolAt || 0) > 28000) {
       c.lolAt = now;
       for (const q of await hexList(still.map(x => x.a.hex))) { const x = T.t[q.hex], at = s - (q.seen || 0); if (!x || at < x.a.at + 3 || q.cs && x.a.cs && q.cs !== x.a.cs) continue; const a = { ...q }; delete a.seen; delete a.desc; delete a.rt; x.a = { ...x.a, ...a, at }; tkPoint(x, a, at); }
     }
-    T.err = err; await fertig();
+    await this.sichten(now); T.err = err; await fertig();
     return err === 'HTTP 429' ? 60000 : TAKT * Math.max(1, Math.ceil(jobs.length / 2));
   }
-  // Mitschreiben, wann ein Flieger in Innsbruck zum ersten Mal zu sehen war (Vergleich mit OpenSky): [Zeit, Kennung, Rufzeichen, am Boden, Höhe ft, km]
-  async erstmals(neu, now) {
-    const L = neu.map(([a, at]) => [wien(at * 1000), a.hex, a.cs, a.ground, a.alt, Math.round(distKm(a.lat, a.lon, APT.lat, APT.lon) * 10) / 10]).filter(x => x[5] < 40); if (!L.length) return;
-    const S = await this.L.get('sicht'); S.L = (S.L || []).concat(L).slice(-400); await this.L.put('sicht', S);
+  // Mitschreiben, wann ein Flieger rund um Innsbruck auftaucht, abhebt oder aufsetzt (Vergleich mit OpenSky, scripts/opensky_messung.py):
+  // [Zeit der Position, Kennung, Rufzeichen, am Boden, Höhe m, km, Zeit des Empfangs]
+  async sichten(now) {
+    const Z = this.c.sicht || (this.c.sicht = {}), neu = [];
+    for (const [hex, { a }] of Object.entries(this.T.t)) {
+      const d = distKm(a.lat, a.lon, APT.lat, APT.lon), z = Z[hex]; if (d > 40 || z && a.at <= z[0]) continue;
+      if (!z || a.at - z[0] > 300 || z[1] !== a.ground) neu.push([Math.round(a.at), hex, a.cs, a.ground, Math.round((a.alt || 0) * 0.3048), Math.round(d * 10) / 10, Math.round(now / 1000)]);
+      Z[hex] = [a.at, a.ground];
+    }
+    if (neu.length) { const S = await this.L.get('sicht'); S.L = (S.L || []).concat(neu).slice(-400); await this.L.put('sicht', S); }
   }
 }
 const hexVon = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''), zufall = n => hexVon(crypto.getRandomValues(new Uint8Array(n)));
