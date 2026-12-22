@@ -5,7 +5,8 @@
  .scope{--land:#212427;--sea:#101416;--river:#3d474c;--geo:#55595e;--geotxt:#a4a6a5;--ctry:#4a4e53;--panel:#141516;--ink:#f5f5f2;--mute:#b4b5b3;--line:#33363a;--mapink:#f5f5f2;--mapink2:#c9cbca}}
 @media (prefers-color-scheme:light){:root{--bg:#fff;--mute:#5b6167;--soft:#eef0f1;--line:#d9dcde}}
 body>header,main.layout,#toMap{display:none!important}
-#neu{position:fixed;inset:0;display:grid;grid-template-rows:minmax(0,1fr) auto;background:var(--bg);color:var(--ink);font:16px/1.35 Barlow,system-ui,sans-serif}
+html,body.neu{overflow:hidden!important;margin:0}
+#neu{position:fixed;inset:0;overflow:hidden;display:grid;grid-template-rows:minmax(0,1fr) auto;background:var(--bg);color:var(--ink);font:16px/1.35 Barlow,system-ui,sans-serif}
 #neu button,.nfe button{font:inherit;color:inherit;background:none;border:0;border-radius:0;padding:0;text-align:left;cursor:pointer}
 #neu .mctl button{border:2px solid var(--mapink);background:var(--panel);font:700 22px/1 Barlow,sans-serif;text-align:center;border-radius:10px}
 #neu #rinfo .rbs button{border:1px solid var(--mute);background:transparent;font-size:14px;font-weight:600;padding:0 8px;text-align:center}

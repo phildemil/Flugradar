@@ -1601,7 +1601,7 @@ function drawMini(el,f){
  }else if(!p&&pl)h+=dash(X(0),Y(0),X(pl[0]),Y(pl[1]),COL[k]);
  if(pl&&!via){
   const ox=X(pl[0]),oy=Y(pl[1]);
-  if(ox>8&&ox<W-8&&oy>8&&oy<H-8){const r=ox<W-90;h+=`<circle cx="${ox.toFixed(1)}" cy="${oy.toFixed(1)}" r="5" fill="${COL[k]}" stroke="var(--panel)" stroke-width="2"/>`;if(!pp||Math.hypot(X(pp[0])-ox,Y(pp[1])-oy)>60)h+=`<text x="${(ox+(r?9:-9)).toFixed(1)}" y="${(oy+4.5).toFixed(1)}" text-anchor="${r?'start':'end'}" font-size="13" font-weight="700" fill="${COL[k]}" stroke="var(--panel)" stroke-width="3.5" paint-order="stroke" class="mapt">${esc(f.place)}</text>`}
+  if(ox>8&&ox<W-8&&oy>8&&oy<H-8){const r=ox<W-90;h+=`<circle cx="${ox.toFixed(1)}" cy="${oy.toFixed(1)}" r="5" fill="${COL[k]}" stroke="var(--panel)" stroke-width="2"/>`;if(!NEU&&(!pp||Math.hypot(X(pp[0])-ox,Y(pp[1])-oy)>60))h+=`<text x="${(ox+(r?9:-9)).toFixed(1)}" y="${(oy+4.5).toFixed(1)}" text-anchor="${r?'start':'end'}" font-size="13" font-weight="700" fill="${COL[k]}" stroke="var(--panel)" stroke-width="3.5" paint-order="stroke" class="mapt">${esc(f.place)}</text>`}
  }
  // INN
  h+=`<circle cx="${X(0).toFixed(1)}" cy="${Y(0).toFixed(1)}" r="13" fill="var(--ink)"/><text x="${X(0).toFixed(1)}" y="${(Y(0)+4).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="800" fill="var(--panel)" class="mapt">${esc(apt.iata)}</text>`;
@@ -1610,7 +1610,7 @@ function drawMini(el,f){
   if(tr.length>1)h+=`<path d="${tr.map((t,i)=>{const [a,b]=km(t[0],t[1]);return (i?'L':'M')+X(a).toFixed(1)+' '+Y(b).toFixed(1)}).join('')}L${X(pp[0]).toFixed(1)} ${Y(pp[1]).toFixed(1)}" fill="none" stroke="${col}" stroke-width="2.4" opacity=".45" stroke-linecap="round" stroke-linejoin="round"/>`;
   const x=X(pp[0]),y=Y(pp[1]);
   h+=`<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${p.trk||0}) scale(2.3)"${p.ghost?' opacity=".5"':''}><path d="${PLANE}" fill="${col}" stroke="var(--panel)" stroke-width=".7"/></g>`;
-  const t1=(via?via.flights[0]+' (für '+f.flights[0]+')':f.flights[0])+(sure(p)?' ✓':'');
+  const t1=NEU?NEU.name(p):(via?via.flights[0]+' (für '+f.flights[0]+')':f.flights[0])+(sure(p)?' ✓':'');
   const t2=p.ghost?`Signal weg seit ${hm(p.lastSeen)}`:[p.ground?(p.d>15?groundTxt(p):'am Boden'):p.alt!=null?nf(p.alt*0.3048)+' m':'',nf(p.d)+' km'].filter(Boolean).join(' · ');
   // Beschriftung rechts, links, darüber oder darunter – dort, wo sie INN, das Signal-Schild und den Rand nicht berührt
   const lw=Math.max(t1.length*8.4,t2.length*6.9),ix=X(0),iy=Y(0);
@@ -1812,7 +1812,8 @@ function renderBoard(kind){
 }
 
 // ---------- Radar ----------
-function kindOf(p){return p.fl&&(p.c.k==='arr'||p.c.k==='dep')?p.c.k:'oth'}   // nur Flieger, die zu einem Flug der Tafel passen
+let NEU=null;   // neue Ansicht: {treu: nur sichere Zuordnungen zeigen, name: Kürzel und Flugnummer}; hier ohne Wirkung
+function kindOf(p){return p.fl&&(p.c.k==='arr'||p.c.k==='dep')&&(!NEU||NEU.treu(p))?p.c.k:'oth'}   // nur Flieger, die zu einem Flug der Tafel passen
 const COL={arr:'var(--arr)',dep:'var(--dep)',oth:'var(--oth)'};
 // Flache Comic-Karte: Natural-Earth-Daten (geo.json), azimutal um den Flughafen projiziert (km), frei zoom- und verschiebbar
 const PLANE='M0 -6C1 -6 1.4 -5 1.4 -4L1.4 -1.2L6 1.6L6 3L1.4 1.8L1.1 4.4L2.6 5.6L2.6 6.4L0 5.8L-2.6 6.4L-2.6 5.6L-1.1 4.4L-1.4 1.8L-6 3L-6 1.6L-1.4 -1.2L-1.4 -4C-1.4 -5 -1 -6 0 -6Z';
@@ -1967,7 +1968,7 @@ function renderScope0(){
   {
    const byPlace=new Map();
    for(const {p,k,x,y,out} of items){
-    if(!p.fl||p.ghost||p.ground||k==='oth')continue;
+    if(NEU||!p.fl||p.ghost||p.ground||k==='oth')continue;
     const ll=placeLL(p.fl.place);if(!ll)continue;
     const key=k+'|'+p.fl.place;let c=byPlace.get(key);
     if(!c){c={k,name:p.fl.place,br:bearing(apt.lat,apt.lon,ll[0],ll[1]),pl:[]};byPlace.set(key,c)}
@@ -2024,7 +2025,7 @@ function renderScope0(){
          :`<path d="${PLANE}" fill="${c}" stroke="#fff" stroke-width="1.1" stroke-linejoin="round" paint-order="stroke" transform="rotate(${rot.toFixed(0)}) scale(${k==='oth'?1.3:2.4})"/><path d="${PLANE}" fill="none" stroke="${k==='oth'?'var(--geotxt)':'var(--mapink)'}" stroke-width=".45" stroke-linejoin="round" transform="rotate(${rot.toFixed(0)}) scale(${k==='oth'?1.3:2.4})"/>`;
    h+=`</g>`;
    if(k!=='oth'||sel){
-    const l1=pLabel(p)+(sure(p)?' ✓':'');   // ✓ = Zuordnung bestätigt, nicht geschlossen
+    const l1=NEU?NEU.name(p):pLabel(p)+(sure(p)?' ✓':'');   // ✓ = Zuordnung bestätigt, nicht geschlossen
     const anc=x>VW*.6?'end':'start';
     labels.push({sel,p,s:()=>`<g class="pt" data-hex="${esc(p.hex)}" style="cursor:pointer"${p.ghost?' opacity=".55"':''}>${label(x,y,anc,l1,sel)}</g>`});
    }

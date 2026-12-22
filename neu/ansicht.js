@@ -13,6 +13,11 @@ const NPL='M0 -10C1.4 -10 2 -8.4 2 -6.8L2 -2L10 2.8L10 5.2L2 2.9L1.6 7.4L4.4 9.4
 const NFARBE={arr:'var(--arr)',dep:'var(--dep)',still:'var(--mute)',hell:'currentColor'};
 const nIc=(k,w=22,style='',f=k)=>`<svg class="nic" aria-hidden="true" width="${w}" height="${w}" viewBox="-11 -11 22 22"${style?` style="${style}"`:''}><path d="${NPL}" transform="rotate(${k==='dep'?0:180}) scale(.92)" fill="${NFARBE[f]}"/></svg>`;
 const NRAD='<svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path stroke-linejoin="round" d="M10.3 2.8h3.4l.5 2.6 1.7.7 2.2-1.5 2.4 2.4-1.5 2.2.7 1.7 2.6.5v3.4l-2.6.5-.7 1.7 1.5 2.2-2.4 2.4-2.2-1.5-1.7.7-.5 2.6h-3.4l-.5-2.6-1.7-.7-2.2 1.5-2.4-2.4 1.5-2.2-.7-1.7-2.6-.5v-3.4l2.6-.5.7-1.7L3.5 7l2.4-2.4 2.2 1.5 1.7-.7z" transform="translate(1.2 1.2) scale(.9)"/></svg>';
+// Nur sichere Zuordnungen zeigen, lieber keinen Flieger als einen falschen. Kurz vor Innsbruck reicht die Schätzung:
+// Wer mit passender Airline und Zeit ins Inntal fliegt, will auch hierher.
+const nTreu=p=>!!p&&(sure(p)||p.d<70&&!p.ground);
+const nP=f=>f&&f.p&&f.p.fl===f&&nTreu(f.p)?f.p:null;
+NEU={treu:nTreu,name:p=>p.fl?`${nCode(p.fl.place)||nOrt(p.fl.place)} ${p.fl.flights[0]}`:pName(p)};
 const nAus=f=>/annul|gestrichen|cancel/i.test(f.info||'');
 const nMin=m=>m<1?'jetzt':m<59.5?`${Math.round(m)} min`:`${Math.floor(Math.round(m)/60)}:${String(Math.round(m)%60).padStart(2,'0')} h`;
 const nBis=t=>Math.max(0,Math.ceil((t-Date.now())/60000));            // volle Minuten bis zu einem Zeitpunkt
@@ -45,8 +50,8 @@ const nGel=a=>{const L=LANDED[akey(a)];return L&&Math.abs(L.at-fTime(a))<3*3600e
 // {zeit, t: Text, wo: Ort, lauf: ist unterwegs (farbig), da: gelandet, m: Minuten, p: Flugzeug}
 function nAnk(a){
  if(!a)return null;
- const land=/gelandet\s*(\d{1,2}:\d{2})?/i.exec(a.info||''),p=a.p&&!a.p.ghost?a.p:null,luft=p&&!p.ground,now=Date.now();
- const mit=(o,zeit)=>({zeit,t:(o.da?'gelandet ':'landet ')+hmMs(zeit),wo:'',lauf:false,p:a.p||null,m:o.da?null:Math.max(0,(zeit-now)/60000),...o});
+ const land=/gelandet\s*(\d{1,2}:\d{2})?/i.exec(a.info||''),P=nP(a),p=P&&!P.ghost?P:null,luft=p&&!p.ground,now=Date.now();
+ const mit=(o,zeit)=>({zeit,t:(o.da?'gelandet ':'landet ')+hmMs(zeit),wo:'',lauf:false,p:P,m:o.da?null:Math.max(0,(zeit-now)/60000),...o});
  if(luft&&p.d>5){const e=arrEta(p);return mit({wo:nWo(p),lauf:true},e==null?fTime(a):now+Math.max(0,e)*60000)}
  if(land||nGel(a))return mit({da:true},land&&land[1]?tOf(land[1]):nGel(a)?nGel(a).at:fTime(a));
  if(luft)return mit({t:'landet gerade',lauf:true,m:0},now);
@@ -54,7 +59,7 @@ function nAnk(a){
  const T=fTime(a),s=partStart(a),spaet=T<now-60000;
  if(p)return mit({wo:nWo(p),lauf:p.gs>3,...(spaet?{t:'noch nicht da',m:null}:{})},T);
  if(s&&s.t<now)return mit({wo:'in '+nOrt(a.place)+' gestartet',lauf:true,...(spaet?{t:'landet gleich',m:0}:{})},T);
- if(a.p)return mit({wo:nWo(a.p),...(spaet?{t:'noch nicht da',m:null}:{})},T);
+ if(P)return mit({wo:nWo(P),...(spaet?{t:'noch nicht da',m:null}:{})},T);
  return mit(spaet?{t:'noch nicht da',m:null}:{},T);
 }
 const nFrei=f=>/gestar ?tet|abgeflogen/i.test(f.info||'');
@@ -84,10 +89,9 @@ function nBlock(o){
 <span class="u">${o.sym||''}<span>${o.rechts||(o.uhr||o.oben?auch:'')}</span><span>${uhr?'in '+nMin(m):(o.vor||'')+hmMs(o.t)}</span></span>${nVoll(`data-auf="${esc(o.id)}"`,`${o.wort} ${f.flights[0]} ${o.f.place} um ${hmMs(o.t)}, mehr Infos`)}</div>`;
 }
 const nVollP=c=>(Math.max(0,Math.min(1,(Date.now()-c.open)/(c.close-c.open)))*100).toFixed(1)+'%';
-const nNah=(L,t,z)=>L.slice(1).filter(x=>Math.abs(t(x)-t(L[0]))<3*60000).slice(0,3).map(z);
 // Symbol „am Radar“: nur bei Fliegern, die gerade zu sehen sind. Nur dieses Symbol öffnet den Radar, alles andere klappt Infos auf.
 const NRING='<svg aria-hidden="true" viewBox="-18 -18 36 36"><circle r="16" fill="none" stroke="currentColor" stroke-width="2"/><path d="'+NPL+'" transform="rotate(DREH) scale(.98)" fill="currentColor"/></svg>';
-const nSicht=f=>!!(f&&f.p&&!f.p.ghost&&f.p.lat!=null);
+const nSicht=f=>{const p=nP(f);return !!p&&!p.ghost&&p.lat!=null};
 const nKlein=()=>N.form==='schmal'&&N.tab!=='ra';
 const nSym=(f,k='arr')=>{if(!nSicht(f))return '';const kl=nKlein(),id=fid(f),auf=kl&&N.mini===id;return `<button class="nrs ${f.p.ground&&!(f.p.gs>3)?'still':k}${auf?' offen':''}" ${kl?'data-mini':'data-flug'}="${esc(id)}"${kl?` aria-expanded="${auf}"`:''} aria-label="${esc(f.flights[0])} am Radar zeigen">${NRING.replace('DREH',k==='dep'?45:-45)}</button>`};
 const NGROSS='<svg aria-hidden="true" width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M2 8V2h6M14 2h6v6M20 14v6h-6M8 20H2v-6"/></svg>';
@@ -102,33 +106,22 @@ function nFl(w,eng,kurz){
 }
 const nGestern=()=>{const d=data&&data.board&&data.board.day;return !!d&&d<viennaDay()};   // Flugtafel noch vom Vortag
 // Größer wird nur, was gleich passiert: Check-in schließt in 30 Minuten (einstellbar) oder öffnet in 10. Es bleibt aber eine
-// Zeile mit demselben Aufbau, damit auch mehrere gleichzeitig Platz haben. Nur am großen Schirm stehen die nächsten
-// Ereignisse zusätzlich als Blöcke oben. Jeder Flieger kommt auf der Check-in-Seite genau einmal vor.
+// Zeile mit demselben Aufbau, damit auch mehrere gleichzeitig Platz haben. Am großen Schirm stehen zusätzlich die nächsten
+// drei Check-ins als Blöcke oben. Jeder Flieger kommt auf der Check-in-Seite genau einmal vor.
 const NBALD=10;
-function nOben(S){
- if(N.form!=='breit')return{z:null,o:null,l:null,x:null,bei:null,alle:new Set()};
- const z=S.off[0]||null,o=S.bald[0]||null,l=S.an[0]||null,x=l&&S.L.find(x=>x.a===l.a)||null,bei=x&&(x===z?'zu':x===o?'auf':null);
- return{z,o,l,x,bei,alle:new Set([z,o,x].filter(Boolean))};
-}
-
+const nOben=S=>N.form==='breit'?[...S.off,...S.bald].slice(0,3):[];
 function nKopf(){
  const B=data&&data.board,breit=N.form==='breit';
  if(!B)return `<div class="nb erst leer"><b>Check-in</b><p class="z">${loadErr?'Flugtafel nicht erreichbar':'Lade Flüge …'}</p></div>`;
- const S=nStand(),{L,off,bald,an}=S,O=nOben(S),H=[],uhr=()=>H.length||breit?'':nUhr();
- // Ein Flieger, ein Block, eine Farbe: die ankommende Maschine steht als Zeile im selben Block
- const mit=(h,x,k)=>{
-  const w=nAnk(x.a);if(!w||k==='auf'&&O.bei!=='auf')return h;const m=nBis(w.zeit),tal=/^(bei|über) /.test(w.wo);
-  return `<div class="nbw ${k}"${k==='zu'?` style="--voll:${nVollP(x.c)}"`:''}>${h}<div class="nfl">${nSym(x.a)||nIc('arr',26,'','hell')}<b class="t">${esc(tal?'Flieger '+w.wo:nFl(w,nEng(x.f,w)))}</b>${w.lauf&&w.m!=null&&m<60?`<b class="z">${nMin(m)}</b>`:''}${nVoll(`data-auf="${esc(fid(x.f))}"`,`${nFl(w)}, mehr Infos`)}</div></div>`;
- };
- const fuss=(x,k)=>{if(nNeu(x.f))return esc(nAbT(x.f).replace('Abflug','Abflug jetzt'));if(k==='zu')return 'seit '+hmMs(x.c.open);if(O.bei===k)return '';const w=nAnk(x.a);return w?(nSicht(x.a)?'':nIc('arr',18,'','hell'))+esc(nFl(w,nEng(x.f,w))):''},sym=(x,k)=>k==='zu'||O.bei===k?'':nSym(x.a);
- const zu=O.z&&(()=>{const x=O.z,{f,c}=x;return ()=>mit(nBlock({k:'zu',an:true,wort:'Check-in schließt',t:c.close,f,vor:'bis ',uhr:uhr(),erst:!H.length,auch:nNah(off,x=>x.c.close,x=>x.f.place),rechts:fuss(x,'zu'),voll:nVollP(c),id:fid(f)}),x,'zu')})();
- const auf=O.o&&(()=>{const x=O.o,{f,c}=x;return ()=>mit(nBlock({k:'auf',wort:'Check-in öffnet',t:c.open,f,vor:'ab ',uhr:uhr(),erst:!H.length,auch:nNah(bald,x=>x.c.open,x=>x.f.place),rechts:fuss(x,'auf'),sym:sym(x,'auf'),id:fid(f)}),x,'auf')})();
- const land=()=>{const {a,w}=O.l,x=O.x;return nBlock({k:'land',an:w.lauf,wort:'Flieger landet',t:w.zeit,f:a,nr:x&&x.f,uhr:uhr(),erst:!H.length,oben:x&&nAus(x.f)?'Abflug gestrichen':x?`Check-in ${nZu(x)?'zu':x.c.s==='todo'?'ab '+hmMs(x.c.open):'bis '+hmMs(x.c.close)}`:'',auch:nNah(an,x=>x.w.zeit,x=>x.a.place),rechts:/^(bei|über) /.test(w.wo)?esc(w.wo):'',sym:nSym(a),id:fid(x?x.f:a)})};
- if(zu)H.push(zu());else if(breit&&auf)H.push(auf());
- if(!off.length&&!bald.length){const alt=nGestern(),z=L.length?Math.max(...L.map(x=>x.c.close)):0;H.push(`<div class="nb erst leer"><span class="o"><b>Check-in</b><span>${uhr()}</span></span><p class="z">${alt?'Der Plan für heute kommt noch':L.length?'Heute ist alles zu':'Heute kein Check-in'}</p>${alt?'<span class="u"><span>Die Flugtafel ist noch von gestern</span></span>':z?`<span class="u"><span>seit ${hmMs(z)}</span></span>`:''}</div>`)}
- if(O.l&&!O.bei)H.push(land());
- if(auf&&(zu||!breit))H.push(auf());
- if(!breit&&(off.length||bald.length))H.push(`<div class="nruh"><h2 class="z">Check-in</h2><span>${uhr()}</span></div>`);   // gerade nichts Dringendes
+ const S=nStand(),{L,off,bald}=S,H=[],uhr=breit?'':nUhr();
+ for(const x of nOben(S)){                                         // Ein Flieger, ein Block, eine Farbe: die ankommende Maschine steht als Zeile im selben Block
+  const {f,c,a}=x,zu=c.s!=='todo',w=nAnk(a),m=w&&w.zeit?nBis(w.zeit):null;
+  H.push(`<div class="nbw ${zu?'zu':'auf'}"${zu?` style="--voll:${nVollP(c)}"`:''}>`+nBlock({k:zu?'zu':'auf',an:zu,wort:zu?'Check-in schließt':'Check-in öffnet',t:zu?c.close:c.open,f,vor:zu?'bis ':'ab ',uhr:'',auch:[],voll:zu?nVollP(c):null,id:fid(f),
+   rechts:nNeu(f)?esc(nAbT(f).replace('Abflug','Abflug jetzt')):zu?'seit '+hmMs(c.open):'bis '+hmMs(c.close)})+
+   (w?`<div class="nfl">${nSym(a)||nIc('arr',26,'','hell')}<b class="t">${esc(/^(bei|über) /.test(w.wo)?'Flieger '+w.wo:nFl(w,nEng(f,w)))}</b>${w.lauf&&w.m!=null&&m<60?`<b class="z">${nMin(m)}</b>`:''}${nVoll(`data-auf="${esc(fid(f))}"`,`${nFl(w)}, mehr Infos`)}</div>`:'')+'</div>');
+ }
+ if(!off.length&&!bald.length){const alt=nGestern(),z=L.length?Math.max(...L.map(x=>x.c.close)):0;H.push(`<div class="nb erst leer"><span class="o"><b>Check-in</b><span>${uhr}</span></span><p class="z">${alt?'Der Plan für heute kommt noch':L.length?'Heute ist alles zu':'Heute kein Check-in'}</p>${alt?'<span class="u"><span>Die Flugtafel ist noch von gestern</span></span>':z?`<span class="u"><span>seit ${hmMs(z)}</span></span>`:''}</div>`)}
+ else if(!breit)H.push(`<div class="nruh"><h2 class="z">Check-in</h2><span>${uhr}</span></div>`);
  return H.join('')+(breit?nInfo():'');
 }
 function nZeile(x,art){                                                // art: 'zu' schließt bald, 'auf' öffnet gleich, sonst normale Zeile
@@ -136,7 +129,7 @@ function nZeile(x,art){                                                // art: '
  const gm=t=>{const m=nBis(t);return m<1?'jetzt':`${m}<i>min</i>`};
  const r=art==='zu'?[gm(c.close),'bis '+hmMs(c.close)]:art==='auf'?[gm(c.open),'ab '+hmMs(c.open)]:aus?['gestrichen','']:nFrei(f)?['weg',hmMs(fTime(f))]:zu?['zu','seit '+hmMs(c.close)]:c.s==='todo'?['ab '+hmMs(c.open),'bis '+hmMs(c.close)]:m>59?['bis '+hmMs(c.close),'noch '+nMin(m)]:[nMin(m),'bis '+hmMs(c.close)];
  const abf=neu?(nNeu(f)?'Abflug jetzt '+hmMs(fTime(f)):'Abflug verspätet'):weit?nAbT(f):'',tal=w&&w.lauf&&/^(bei|über) /.test(w.wo);
- const h=`<div class="nz ${s}${N.auf===id?' auf':''}"${s==='offen'||art==='zu'?` style="--voll:${nVollP(c)}"`:''}>${nCodeHtml(f.place)}<span class="t"><span class="t1"><b>${esc(f.flights[0])}</b>${zu?(nFrei(f)&&f.p&&!f.p.ground?nSym(f,'dep'):''):nSym(a)}</span>${zu||!w?'':`<span class="w${w.lauf?'':' still'}">${tk(tal?`Flieger ${w.wo}, landet ${hmMs(w.zeit)}`:nFl(w,nEng(f,w)))}</span>`}${abf&&!zu?`<span class="ab${neu?' neu':''}">${tk(abf)}</span>`:''}</span><span class="r"><b class="z">${r[0]}</b>${esc(r[1])}</span>${nVoll(`data-auf="${esc(id)}"`,`${f.flights[0]} ${f.place}, ${r.filter(Boolean).join(' ').replace('<i>',' ').replace('</i>','')}, mehr Infos`,N.auf===id)}</div>`;
+ const h=`<div class="nz ${s}${N.auf===id?' auf':''}"${s==='offen'||art==='zu'?` style="--voll:${nVollP(c)}"`:''}>${nCodeHtml(f.place)}<span class="t"><span class="t1"><b>${esc(f.flights[0])}</b>${zu?(nFrei(f)&&nSicht(f)&&!f.p.ground?nSym(f,'dep'):''):nSym(a)}</span>${zu||!w?'':`<span class="w${w.lauf?'':' still'}">${tk(tal?`Flieger ${w.wo}, landet ${hmMs(w.zeit)}`:nFl(w,nEng(f,w)))}</span>`}${abf&&!zu?`<span class="ab${neu?' neu':''}">${tk(abf)}</span>`:''}</span><span class="r"><b class="z">${r[0]}</b>${esc(r[1])}</span>${nVoll(`data-auf="${esc(id)}"`,`${f.flights[0]} ${f.place}, ${r.filter(Boolean).join(' ').replace('<i>',' ').replace('</i>','')}, mehr Infos`,N.auf===id)}</div>`;
  return h+nMini(zu?f:a)+(N.auf===id?nDetail(f,a,c):'');
 }
 // Alles Weitere zu einem Flug, erst beim Antippen
@@ -168,23 +161,23 @@ function nLuecken(L){
 function nDetailBlock(x){const g=x.f||x.a;return `<div class="nkz"><b class="z">${esc(nKurz(g.place))}</b><span>${esc(g.flights[0])}</span></div>`+nDetail(x.f,x.a,x.c)}
 function nListe(){
  if(!data||!data.board)return '';
- const S=nStand(),{L,off,bald}=S,O=nOben(S),now=Date.now(),zeigen=x=>!O.alle.has(x),alt=L.filter(x=>nZu(x)&&zeigen(x)).sort((a,b)=>b.c.close-a.c.close);
+ const S=nStand(),{L,off,bald}=S,O=nOben(S),now=Date.now(),zeigen=x=>!O.includes(x),alt=L.filter(x=>nZu(x)&&zeigen(x)).sort((a,b)=>b.c.close-a.c.close);
  // Was oben in den Blöcken steht, kommt hier nur aufgeklappt noch einmal, sonst nicht
- const auf=[...O.alle].filter(x=>N.auf===fid(x.f)).map(nDetailBlock).join('')+(O.l&&!O.x&&N.auf===fid(O.l.a)?nDetailBlock({f:null,a:O.l.a}):'');
- if(N.liste==='reihe')return auf+nReihe(L,O);
+ const auf=O.filter(x=>N.auf===fid(x.f)).map(nDetailBlock).join('');
+ if(N.liste==='reihe')return auf+nReihe(L);
  const G=nLuecken(L).filter(g=>g[1]>now);const gr=(t,M,art,k='')=>M.length?`<h3 class="ngr">${t}${k?`<small>${k}</small>`:''}</h3>`+(art===null?'':M.map(x=>nZeile(x,art)).join('')):'',Z=off.filter(zeigen),P=bald.filter(zeigen),eilt=Z.filter(x=>nBis(x.c.close)<=N.gross),off2=Z.filter(x=>!eilt.includes(x)),gleich=P.filter(x=>nBis(x.c.open)<=NBALD),erkl='Balken voll = Check-in zu';
  let h=auf+gr('Schließt bald',eilt,'zu',erkl)+gr('Öffnet gleich',gleich,'auf')+gr('Jetzt offen',off2,'',eilt.length?'':erkl)+gr('Später',P.filter(x=>!gleich.includes(x)),null);
  for(const x of bald){const g=G.find(g=>g[1]===x.c.open&&g[0]>now);if(g){h+=`<p class="npa">${hmMs(g[0])} bis ${hmMs(g[1])} nichts offen</p>`;G.splice(G.indexOf(g),1)}if(zeigen(x)&&!gleich.includes(x))h+=nZeile(x)}
  return h+(alt.length?`<button class="nmehr" data-fr="ci">${N.fr.ci?'Frühere ausblenden':alt.length===1?'1 früheren anzeigen':alt.length+' frühere anzeigen'}</button>${N.fr.ci?alt.map(nZeile).join(''):''}`:'');
 }
 // Alles der Reihe nach: öffnet, landet, schließt, fliegt – ein Ereignis pro Zeile
-function nReihe(L,O){
+function nReihe(L){
  const now=Date.now(),E=[],paar=new Map(L.filter(x=>x.a).map(x=>[x.a,x]));
- for(const x of L){const {f,c}=x;if(nAus(f))continue;if(c.open>now&&x!==O.o)E.push([c.open,'auf','öffnet',x]);if(c.close>now&&!nFrei(f)&&x!==O.z)E.push([c.close,'zu','schließt',x]);if(!nFrei(f)&&fTime(f)>now)E.push([fTime(f),'dep','Abflug',x])}
- for(const a of data.board.arrivals||[]){const w=nAnk(a);if(!w.da&&!w.aus&&w.m!=null&&!(O.l&&O.l.a===a))E.push([w.zeit,w.lauf?'arr':'still','landet',paar.get(a)||{f:null,a}])}
+ for(const x of L){const {f,c}=x;if(nAus(f))continue;if(c.open>now)E.push([c.open,'auf','öffnet',x]);if(c.close>now&&!nFrei(f))E.push([c.close,'zu','schließt',x]);if(!nFrei(f)&&fTime(f)>now)E.push([fTime(f),'dep','Abflug',x])}
+ for(const a of data.board.arrivals||[]){const w=nAnk(a);if(!w.da&&!w.aus&&w.m!=null)E.push([w.zeit,w.lauf?'arr':'still','landet',paar.get(a)||{f:null,a}])}
  E.sort((a,b)=>a[0]-b[0]);let gez=false;
  // Immer die Abflugnummer: so ist es überall derselbe Name für denselben Flieger
- return E.length?E.map(([t,k,wort,x])=>{const g=x.f||x.a,id=fid(g),de=id===N.auf&&!gez&&!O.alle.has(x);if(de)gez=true;
+ return E.length?E.map(([t,k,wort,x])=>{const g=x.f||x.a,id=fid(g),de=id===N.auf&&!gez;if(de)gez=true;
   return `<div class="nev${de?' auf':''}${k==='zu'&&nBis(t)<=N.gross?' eilt':''}"><span class="z zt">${hmMs(t)}</span>${k==='auf'||k==='zu'?`<i class="ma ${k}"></i>`:wort==='landet'&&nSym(x.a)||nIc(k==='dep'?'dep':'arr',20,'',k)}<span class="tx"><b class="z">${esc(nKurz(g.place))}</b> ${wort}<small>${esc(g.flights[0])}</small></span><span class="r">${nMin(nBis(t))}</span>${nVoll(`data-auf="${esc(id)}"`,`${hmMs(t)} ${g.place} ${wort}, mehr Infos`,de)}</div>${wort==='landet'?nMini(x.a):''}${de?nDetail(x.f,x.a,x.c):''}`}).join(''):'<p class="nkeine">Heute kommt nichts mehr.</p>';
 }
 
@@ -206,7 +199,8 @@ function nFluege(kind){
 // ---------- Radar: das Inntal von der Seite (links Westen, rechts Osten) ----------
 function nTal(){
  const el=$('#nTal');const W=Math.round(el.clientWidth-(N.form==='schmal'?0:N.form==='breit'?40:56));if(W<200)return;
- const eng=W<600,H=N.beide?232:N.form==='breit'?Math.max(250,Math.min(420,$('#nRad').clientHeight/N.z-20)):250,fl=H-34,half=W/2-(eng?10:24),sp=64,ex=eng?.75:1,big=eng?1.9:2.2;
+ const imTal=planes.some(p=>kindOf(p)!=='oth'&&!p.ghost&&!p.ground&&p.alt!=null&&nImTal(...livePos(p),nM(p.alt)));
+ const eng=W<600,H=N.beide?(imTal?232:112):N.form==='breit'?Math.max(250,Math.min(420,$('#nRad').clientHeight/N.z-20)):250,fl=H-34,half=W/2-(eng?10:24),sp=64,ex=eng?.75:1,big=eng?1.9:2.2;
  const X=k=>W/2+Math.sign(k)*Math.min(half+30,(Math.abs(k)/sp)**ex*half),Y=m=>Math.max(26,fl-(Math.max(560,m)-560)/(4200-560)*(fl-36));
  let s=`<line x1="0" x2="${W}" y1="${fl}" y2="${fl}" stroke="var(--ink)" stroke-width="2"/>`;
  for(const n of W<350?['Imst','Telfs','Schwaz']:eng?['Imst','Telfs','Zirl','Hall','Schwaz','Kufstein']:['Landeck','Imst','Telfs','Zirl','Hall','Schwaz','Rattenberg','Kufstein']){
@@ -236,13 +230,13 @@ function nTal(){
   const c=[[d,26],[-d,-20],[d,-20],[-d,26]].map(([sd,dy])=>{const x=q.x+24*sd,y=q.y+dy;return{x,y,an:sd>0?'start':'end',r:[sd>0?x:x-w,y-22,sd>0?x+w:x,y+22]}}).find(c=>c.r[0]>4&&c.r[2]<W-4&&c.r[1]>2&&c.r[3]<fl-1&&!BX.some(b=>!(c.r[2]<b[0]||c.r[0]>b[2]||c.r[3]<b[1]||c.r[1]>b[3])));
   if(c){BX.push(c.r);out+=`<text class="z" x="${c.x.toFixed(1)}" y="${c.y.toFixed(1)}" text-anchor="${c.an}" font-size="${eng?26:30}" font-weight="700" fill="var(--ink)" stroke="var(--bg)" stroke-width="4" paint-order="stroke">${esc(t)}</text><text x="${c.x.toFixed(1)}" y="${(c.y+18).toFixed(1)}" text-anchor="${c.an}" font-size="16" fill="var(--ink)" stroke="var(--bg)" stroke-width="4" paint-order="stroke">${esc(n)}</text>`}
  }
- if(!P.length)s+=`<text x="${W/2}" y="${fl/2+16}" text-anchor="middle" font-size="17" fill="var(--mute)">Gerade kein Flieger im Inntal</text>`;
+ if(!P.length)s+=`<text x="${W/2}" y="${N.beide?fl-24:fl/2+16}" text-anchor="middle" font-size="17" fill="var(--mute)">Gerade kein Flieger im Inntal</text>`;
  nSet('nTal',`<svg role="img" aria-label="Inntal von der Seite, links Westen, rechts Osten${P.map(q=>'. '+esc(q.p.fl.flights[0])+' '+esc(nBei(...livePos(q.p)))).join('')}" viewBox="0 0 ${W} ${H}">${s}${out}</svg>`);
 }
 function nRadarListe(){
  const b=data&&data.board;if(!b)return '';
  const now=Date.now(),A=(b.arrivals||[]).map(a=>({f:a,w:nAnk(a)})).filter(x=>!x.w.aus&&(!x.w.da||now-x.w.zeit<10*60000)&&x.w.zeit>now-90*60000).sort((x,y)=>(y.w.da?1:0)-(x.w.da?1:0)||x.w.zeit-y.w.zeit);
- const D=(b.departures||[]).filter(f=>f.p&&!f.p.ghost&&!f.p.ground&&nFrei(f));
+ const D=(b.departures||[]).filter(f=>nSicht(f)&&!f.p.ground&&nFrei(f));
  const z=(k,f,g,u,r,still)=>{const id=fid(f),auf=N.auf===id;return `<div class="nrz${still?' still':''}"><span><span class="g z">${esc(g)}</span><span class="k">${esc(u)}</span></span>${nSym(f,k)||nIc(k,24,'',still?'still':k)}<span class="r z">${esc(r)}</span>${nVoll(`data-det="${esc(id)}"`,`${g}, ${u}, mehr Infos`,auf)}</div>${auf?nDetail(k==='dep'?f:null,k==='dep'?nPaar(f):f,k==='dep'?ciOf(f):null):''}`};
  const ra=A.map(({f,w})=>z('arr',f,w.da?'gelandet':w.wo&&w.wo!=='unterwegs'?w.wo:'aus '+nOrt(f.place),`${nCode(f.place)?nCode(f.place)+' ':''}${f.flights[0]}, ${w.t}`,w.da||w.m==null?'':w.m<60?nMin(w.m):hmMs(w.zeit),!w.lauf));
  const rd=D.map(f=>z('dep',f,nWo(f.p)==='unterwegs'?'nach '+nOrt(f.place):nWo(f.p),`${nCode(f.place)?nCode(f.place)+' ':''}${f.flights[0]}, gestartet ${hmMs(fTime(f))}`,'weg'));
@@ -381,7 +375,7 @@ function render(){
  nZeichne();renderRadarSide();updateStatus();ntCheck();nLandCheck();
 }
 function nZeige(id){                                   // Flug am Radar zeigen: im Tal in der Inntal-Ansicht, sonst auf der Karte mit ganzer Strecke
- const f=findFlight(id),p=f&&f.p;
+ const f=findFlight(id),p=nP(f);
  if(!p){if(N.form==='schmal'&&N.tab!=='fl'){N.tab='ra';render()}return}
  N.tab='ra';
  if(!N.beide&&!p.ground&&!p.ghost&&N.radar==='tal'&&nImTal(p.lat,p.lon,nM(p.alt))){render();$('#nRa').scrollTop=0;return}
