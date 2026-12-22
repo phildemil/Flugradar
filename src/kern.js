@@ -1,6 +1,6 @@
 // ================= Kern: Daten holen, Zeiten rechnen, flache Karte =================
 // Der Server liefert alles fertig: Flugtafel, Flieger mit Spur und die Zuordnung Flugzeug ↔ Flug. Hier wird nur gerechnet, was angezeigt wird.
-const FASSUNG='3.2 · 22.12.2026';                                       // bei jeder Änderung erhöhen
+const FASSUNG='3.2.1 · 22.12.2026';                                       // bei jeder Änderung erhöhen
 const SERVER='https://flugradar.phildemil.workers.dev';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -329,7 +329,7 @@ if(NT.on&&ntPerm()==='granted')ntReg();
 function warnen(){
  const b=$('#staleBoard'),B=data&&data.board,alt=B&&B.fetched?(Date.now()/1000-B.fetched)/60:null;let t='';
  if(LIVE.ok===false&&Date.now()-LIVE.at>120000)t='Der Server ist gerade nicht erreichbar. '+(B?'Die Flugtafel ist von '+hm(B.fetched)+' Uhr, Flieger sind nicht zugeordnet.':'Es wird weiter versucht.');
- else if(alt>20&&+hmMs(Date.now()).slice(0,2)>=5)t=`Die Flugtafel ist von ${hm(B.fetched)} Uhr. „gelandet“, „gestartet“ und Zeiten können veraltet sein.`;
+ else if(alt>20&&(h=>h>=5&&h<23)(+hmMs(Date.now()).slice(0,2)))t=`Die Flugtafel ist von ${hm(B.fetched)} Uhr. „gelandet“, „gestartet“ und Zeiten können veraltet sein.`;
  b.hidden=!t;if(b.textContent!==t)b.textContent=t;
 }
 
