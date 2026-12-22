@@ -528,7 +528,9 @@ function adbParse(j) {
   }
   return out;
 }
-async function adbLoad(env) { try { return JSON.parse((await env.SETTINGS.get('adb')) || '{}'); } catch (e) { return {}; } }
+// runwayTime ist vor dem Flug nur eine Vorhersage. Als Start oder Landung zählt nur, was zum Abrufzeitpunkt schon vorbei war.
+const adbEcht = (fl, at) => { for (const f of Object.values(fl || {})) { if (f.land && Date.parse(f.land) > at) f.land = null; if (f.dep && Date.parse(f.dep) > at) f.dep = null; } return fl; };
+async function adbLoad(env) { try { const s = JSON.parse((await env.SETTINGS.get('adb')) || '{}'); adbEcht(s.flights, s.ok || Date.now()); return s; } catch (e) { return {}; } }
 // Fehlt bei einem Flug ohne eigene Liste gerade eine Zeit, die es inzwischen geben müsste?
 function adbNeeds(flights, now) {
   return Object.values(flights || {}).filter(f => {
@@ -553,7 +555,7 @@ async function adbTick(env) {
     const left = parseInt(r.headers.get('x-ratelimit-api-units-remaining'), 10), rs = parseInt(r.headers.get('x-ratelimit-api-units-reset'), 10);
     if (isFinite(left)) s.left = left; if (isFinite(rs)) s.reset = now + rs * 1000;
     if (!r.ok && r.status !== 204) throw new Error('HTTP ' + r.status);
-    s.flights = { ...(s.flights || {}), ...(r.status === 204 ? {} : adbParse(await r.json())) }; s.err = null; s.ok = now;
+    s.flights = { ...(s.flights || {}), ...(r.status === 204 ? {} : adbEcht(adbParse(await r.json()), now)) }; s.err = null; s.ok = now;
   } catch (e) { s.err = e.name === 'TimeoutError' ? 'keine Antwort' : String(e.message || e).slice(0, 80); }
   for (const [k, f] of Object.entries(s.flights || {})) if (now - Date.parse(f.sd) > 36 * 3600e3) delete s.flights[k];
   await env.SETTINGS.put('adb', JSON.stringify(s));
