@@ -31,6 +31,13 @@ r("function livePos(p){\n", "function livePos(p){\n if(!p.ghost){const e=nEndPos
 # Umschalter über der Karte: Orte, Flugnummern und Randpfeile weichen ihm aus
 r('const RINGS=[[0,0,54,54],[VW-62,0,VW,168],[0,VH-38,210,VH]];', 'const RINGS=[[0,0,54,54],[VW-62,0,VW,168],[0,VH-38,210,VH]];{const q=nSperr();if(q)RINGS.push(q)}')
 r("x=cx+dx*t;y=cy+dy*t;\n   }", "x=cx+dx*t;y=cy+dy*t;const q=nSperr();if(q&&x>q[0]-14&&x<q[2]+14&&y>q[1]-14&&y<q[3]+14){if(q[2]-x<x-q[0]+60)x=q[2]+22;else y=q[3]+20}\n   }")
+# Stehen zwei Flieger am selben Fleck, rücken sie nebeneinander; der angeklickte ist hell, die anderen treten zurück
+r("  items.sort((a,b)=>(b.k==='oth')-(a.k==='oth'));", "  items.sort((a,b)=>(b.k==='oth')-(a.k==='oth'));{const Q=items.filter(q=>q.k!=='oth').sort((a,b)=>a.x-b.x);for(let n=0;n<4;n++)for(let i=0;i<Q.length;i++)for(let j=i+1;j<Q.length;j++){const a=Q[i],b=Q[j],dx=b.x-a.x,dy=b.y-a.y,l=Math.hypot(dx,dy);if(l>=25)continue;const w=(25-l)/2+.2,ux=l>2?dx/l:1,uy=l>2?dy/l:0;a.x-=ux*w;b.x+=ux*w;a.y-=uy*w;b.y+=uy*w}}")
+# Angeklickter Flug: Innsbruck, Strecke und Flieger ganz im Bild, frei von den Knöpfen
+r(" view.cx=(x0+x1)/2+(side?(L?-1:1)*side/2:26)*view.u;view.cy=(y0+y1)/2+(top?-1:1)*low/2*view.u;st.range=0;renderScope();", " const q=nSperr(),ob=q?q[3]+22:0;if(q&&!low)view.u=Math.min(20,Math.max(.03,(x1-x0)/Math.max(80,VW-150-side),(y1-y0)/Math.max(80,VH-ob-44)));view.cx=(x0+x1)/2+(side?(L?-1:1)*side/2:26)*view.u;view.cy=(y0+y1)/2+(top?-1:1)*low/2*view.u-(q&&!low?(ob-44)/2*view.u:0);st.range=0;renderScope();")
+# Flugzeuge auf der flachen Karte: kleiner, ohne weißen Rand
+h = h.replace('fill="${c}" stroke="#fff" stroke-width="1.1" stroke-linejoin="round" paint-order="stroke" transform="rotate(${rot.toFixed(0)}) scale(${k===\'oth\'?1.3:2.4})"/>', 'fill="${c}" stroke="var(--bg)" stroke-width="1" stroke-linejoin="round" paint-order="stroke" transform="rotate(${rot.toFixed(0)}) scale(${k===\'oth\'?1.2:1.9})"/>')
+i = h.index('<path d="${PLANE}" fill="none" stroke="${k===\'oth\'?'); j = h.index('/>', i) + 2; h = h[:i] + h[j:]
 # Feine Karte rund um Innsbruck
 r('''  h+=`<path d="${geoPath(KM.borders,false)}" fill="none" stroke="var(--geo)" stroke-width="1" stroke-dasharray="5 4" stroke-linecap="round"/>`;\n''', '''  h+=`<path d="${geoPath(KM.borders,false)}" fill="none" stroke="var(--geo)" stroke-width="1" stroke-dasharray="5 4" stroke-linecap="round"/>`;\n  h+=nNahKarte();\n''')
 start = "requestAnimationFrame(()=>{setRange(st.range||100);render()});load().then(()=>loadLive());\n}\n</script>"
