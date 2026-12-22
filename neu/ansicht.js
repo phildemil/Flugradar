@@ -90,8 +90,10 @@ function nAnk(a){
  if(!a)return null;
  const land=/gelandet\s*(\d{1,2}:\d{2})?/i.exec(a.info||''),P=nP(a),p=P&&!P.ghost?P:null,luft=p&&!p.ground,now=Date.now();
  const mit=(o,zeit)=>({zeit,t:(o.da?'gelandet ':'landet ')+hmMs(zeit),wo:'',lauf:false,p:P,m:o.da?null:Math.max(0,(zeit-now)/60000),...o});
- if(luft&&p.d>5){const e=nEta(p);return mit({wo:nWo(p),lauf:true},e==null?fTime(a):now+Math.max(0,e)*60000)}
- if(land||nGel(a))return mit({da:true},land&&land[1]?tOf(land[1]):nGel(a)?nGel(a).at:fTime(a));
+ const en=luft&&nEnd(p),gel=land&&land[1]?tOf(land[1]):nGel(a)?nGel(a).at:0;
+ if(en&&en.da)return mit({da:true},gel||en.at);                          // Signal kurz vor der Bahn weg: er ist unten, überall gleich angezeigt
+ if(luft&&p.d>5&&!(land&&posAge(p)>40)){const e=nEta(p);return mit({wo:nWo(p),lauf:true},e==null?fTime(a):now+Math.max(0,e)*60000)}
+ if(land||nGel(a))return mit({da:true},gel||fTime(a));
  if(luft)return mit({t:'landet gerade',lauf:true,m:0},now);
  if(nAus(a))return{zeit:fTime(a),t:'gestrichen',wo:'',lauf:false,aus:true,p:null,m:null};
  const T=fTime(a),s=partStart(a),spaet=T<now-60000;
@@ -334,6 +336,8 @@ function tPlan(){
  for(const q of L){
   let f=T.F.get(q.hex);
   if(!f){f={hex:q.hex,k:q.k,name:q.name,km:q.km,m:q.m,gs:q.gs||0,nei:0,ost:q.ost,an:now,roll:q.roll};if(q.k==='dep'&&!q.boden&&Math.abs(q.km)<9&&q.m<2200){f.km=0;f.m=581;f.boden=true}T.F.set(q.hex,f);tNeu(f)}
+  // Einmal gelandet bleibt gelandet. Nur eine Position von nach der Landung hebt ihn wieder hoch (Durchstarten)
+  if(f.land&&!q.boden&&!T.demo){if(!q.p||now-posAge(q.p)*1000<f.landT+15000){f.weg=0;continue}f.land=f.landT=f.zeit=0;f.g.classList.remove('da')}
   f.q=q;f.weg=0;
   if(q.zeit&&f.k==='arr'&&q.boden)f.zeit=q.zeit;
   const tr=q.p?(TRAIL.get(q.p.hex)||[]).filter(t=>t[3]!=null&&t[3]>0&&nImTal(t[0],t[1],nM(t[3]))).map(t=>[nKmO(t[1]),nM(t[3])]):f.tr||[];
