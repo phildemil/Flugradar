@@ -156,23 +156,22 @@ html,body.neu{overflow:hidden!important;margin:0}
 #neu.n-quer .nnav button{height:48px}
 /* Computer: links Check-in, rechts Radar, Tag und Flüge */
 .n-mittel{grid-template-rows:minmax(0,1fr)!important}.n-mittel .nnav,.n-breit .nnav,.n-mittel .nurS,.n-breit .nurS,.n-mittel #nRl,.n-breit #nRl{display:none!important}
-#neu.n-mittel .nz.auf{padding-left:12px}#nGr,.n-mittel #nSeiten,.n-breit #nSeiten{display:none}.n-mittel #nGr,.n-breit #nGr{grid-row:1/-1;display:flex;flex-direction:column;min-width:0;min-height:0}
-/* Vier Zonen mit Trennlinien zum Ziehen, die Bereiche darin sind verschiebbar */
-#zMitte{flex:1 1 0;display:flex;min-height:0}#zMitte.leer{display:none}
+#neu.n-mittel .nz.auf{padding-left:12px}#nGr,.n-mittel #nSeiten,.n-breit #nSeiten{display:none}
+/* Vier Zonen mit Trennlinien zum Ziehen, die Bereiche darin sind verschiebbar. Spalten, Zeilen und wie weit die untere Zone reicht, setzt aMass() */
+.n-mittel #nGr,.n-breit #nGr{grid-row:1/-1;display:grid;min-width:0;min-height:0}#zMitte{display:contents}#zKopf{grid-area:1/1/2/6;min-width:0}
 .zone{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}.zone.leer,.tr.leer{display:none}
-.zone[data-z=mitte]{flex:1 1 0}.zone[data-z=links]{flex:0 0 calc(500px*var(--z))}.zone[data-z=rechts]{flex:0 0 calc(460px*var(--z))}.n-mittel .zone[data-z=links],.n-mittel .zone[data-z=rechts]{flex-basis:410px}
-#zMitte.ohne .zone[data-z=links]:not(.leer),#zMitte.ohne .zone[data-z=links].leer~.zone[data-z=rechts]{flex:1 1 0!important}
-.zone[data-z=unten]{flex:0 0 auto;flex-direction:row;max-height:80vh}#zMitte.leer~.zone[data-z=unten]{flex:1 1 0!important;max-height:none}
+.zone[data-z=links]{grid-area:2/1/var(--le,3)/2}.tr[data-t=links]{grid-area:2/2/var(--le,3)/3}.zone[data-z=mitte]{grid-area:2/3/3/4}.tr[data-t=rechts]{grid-area:2/4/var(--re,3)/5}.zone[data-z=rechts]{grid-area:2/5/var(--re,3)/6}
+.tr[data-t=unten]{grid-area:3/var(--us,1)/4/var(--ue,6)}.zone[data-z=unten]{grid-area:4/var(--us,1)/5/var(--ue,6);position:relative;flex-direction:row}
+#neu .kante{position:absolute;top:0;bottom:0;width:14px;z-index:5;display:grid;place-items:center;cursor:ew-resize;touch-action:none}.kante[data-s=l]{left:0}.kante[data-s=r]{right:0}.kante i{width:4px;height:34px;border-radius:2px;background:var(--line);transition:background .15s,height .15s}#neu .kante:hover i,#neu .kante:focus-visible i{background:var(--ink);height:48px}
 .pan{position:relative;display:flex;flex-direction:column;flex:1 1 0;min-width:0;min-height:0;overflow:hidden}.pan>:not(.griff){flex:1 1 auto;min-height:0;min-width:0}
 .zone[data-z=unten] .pan+.pan{border-left:1px solid var(--line)}
-.n-mittel .zone{overflow-y:auto}.n-mittel .pan{flex:none}.n-mittel .pan:only-child{flex:1 0 auto}.n-mittel .pan.fest,.n-mittel .zone[data-z=unten] .pan{overflow-y:auto}.n-mittel .zone[data-z=unten]{overflow:hidden;max-height:46vh}.n-mittel .zone[data-z=unten] .pan{flex:1 1 0}
-.n-breit .zone[data-z=unten] .pan{max-height:none}
+.n-mittel .zone{overflow-y:auto}.n-mittel .pan{flex:none}.n-mittel .pan:only-child{flex:1 0 auto}.n-mittel .pan.fest,.n-mittel .zone[data-z=unten] .pan{overflow-y:auto}.n-mittel .zone[data-z=unten]{overflow:hidden}.n-mittel .zone[data-z=unten] .pan{flex:1 1 0}
 .tr{position:relative;flex:none;width:1px;background:var(--line);cursor:col-resize;z-index:6;touch-action:none;user-select:none}.tr.quer{width:auto;height:1px;cursor:row-resize}
 .tr::before{content:"";position:absolute;inset:0 -5px}.tr.quer::before{inset:-5px 0}.tr::after{content:"";position:absolute;inset:0 -1px;background:var(--ink);opacity:0;transition:opacity .15s}.tr.quer::after{inset:-1px 0}
 .tr:hover::after,.tr.an::after,.tr:focus-visible::after{opacity:1}#neu .tr:focus-visible{outline:0}
 #neu .griff{position:absolute;left:50%;top:0;z-index:5;width:72px;height:18px;margin-left:-36px;display:grid;place-items:center;cursor:grab;touch-action:none}.griff i{width:34px;height:4px;border-radius:2px;background:var(--line);transition:background .15s,width .15s}
 .pan:hover>.griff i{background:var(--mute)}#neu .griff:hover i,#neu .griff:focus-visible i{background:var(--ink);width:48px}
-.zieht,.zieht *{cursor:grabbing!important;user-select:none}.zieht .pan.weg{opacity:.35}.zieht .zone.leer,.zieht #zMitte.leer{display:flex}.zieht #zMitte .zone.leer{flex:0 0 160px}.zieht>.zone.leer{flex:0 0 96px}.zieht .zone.leer{background:var(--soft)}
+.zieht,.zieht *{cursor:grabbing!important;user-select:none}.zieht .pan.weg{opacity:.35}.zieht .zone.leer{display:flex}.zieht .zone.leer{background:var(--soft)}
 .nzug{position:fixed;left:0;top:0;z-index:90;padding:8px 14px;background:var(--ink);color:var(--bg);font:600 17px/1.2 Barlow,sans-serif;pointer-events:none}
 .nziel{position:fixed;z-index:80;pointer-events:none;box-shadow:0 0 0 3px var(--ink)}.nziel.flaeche{box-shadow:inset 0 0 0 3px var(--ink)}
 .n-mittel #nRad>.nko{padding-left:28px;padding-right:22px}.n-mittel #nRad h2{margin-right:auto!important}.n-mittel #nTal{padding:0 28px}

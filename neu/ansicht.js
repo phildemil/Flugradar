@@ -456,7 +456,7 @@ function nEinst(){
  ab('Erinnern',`<small>${esc(nt)}</small>`+fe('Bevor ein Check-in schließt','',nWahl('vorZu',ci,[[0,'Aus'],[5,'5 min'],[10,'10 min'],[15,'15 min'],[20,'20 min']]))+fe('Bevor ein Flieger landet','',nWahl('vorLand',la,[[0,'Aus'],[5,'5 min'],[10,'10 min'],[15,'15 min'],[20,'20 min']])))+
  ab('Radar',fe('Karte zeigt rundherum','',nWahl('umkreis',st.range,[[50,'50 km'],[100,'100 km'],[200,'200 km'],[1000,'Europa']]))+fe('Flieger auf der Karte','',nWahl('andere',st.others?1:0,[[0,'Nur Innsbruck'],[1,'Alle']]))+we('vor','Inntal-Vorführung','Eine Landung und ein Start im Zeitraffer'))+
  ab('Anzeige',fe('Farben','',nWahl('thema',N.thema,[['auto','Wie Gerät'],['hell','Hell'],['dunkel','Dunkel']]))+('wakeLock' in navigator?fe('Bildschirm','Bleibt an, solange Bandplan offen ist',nWahl('wach',N.wach?1:0,[[0,'Normal'],[1,'Immer an']])):'')+(N.form!=='schmal'&&document.fullscreenEnabled?fe('Fenster','',nWahl('voll',document.fullscreenElement?1:0,[[0,'Normal'],[1,'Vollbild']])):''))+
- (N.form!=='schmal'?ab('Anordnung am Computer',`<small>Bereiche am Griff oben in der Mitte ziehen, Größe an den Trennlinien.</small>`+fe('','',nWahl('anord',aArt(),[['standard','Standard'],['unter','Tafel unter Radar'],...(aArt()==='eigen'?[['eigen','Eigene']]:[])]))):'')+
+ (N.form!=='schmal'?ab('Anordnung am Computer',`<small>Bereiche am Griff oben in der Mitte ziehen, Größe an den Trennlinien.</small>`+fe('','',nWahl('anord',aArt(),[['standard','Standard'],['unter','Tafel unter Radar'],...(aArt()==='eigen'?[['eigen','Eigene']]:[])]))+(N.an&&N.an.z.unten.length&&N.an.z.mitte.length&&(N.an.z.links.length||N.an.z.rechts.length)?fe('Unterer Bereich','',nWahl('unten',N.an.u.l||!N.an.z.links.length?1:0,[[1,'Ganze Breite'],[0,'Neben der Liste']])):'')):'')+
  ab('Daten',we('quellen','Datenquellen','Woher Flieger und Flugtafel kommen, Zustand gerade')+`<a class="we" href="./"><span>Zur bisherigen Ansicht<small>Die normale App, unverändert</small></span><i aria-hidden="true"></i></a>`)+
  `<div class="cr">${cr?cr.innerHTML.replace(/ id="[^"]*"/g,'').replace(/<details[\s\S]*<\/details>/,''):''}<br>Wetter: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0)</div>`;
  bx.querySelector('.blatt').scrollTop=y;
@@ -466,6 +466,7 @@ function nEinAuf(auf){const b=$('#nEin');if(auf){nVor=document.activeElement;b.h
 async function nWaehle(k,v){
  if(k==='liste'){N.liste=v;store.set('neuListe',v)}
  else if(k==='anord'){if(v!=='eigen'){if(v==='standard')store.del('neuAnord_'+N.form);else aMerk({z:JSON.parse(JSON.stringify(ANORD[N.form][v])),w:{},h:{}});nBau()}}
+ else if(k==='unten'){const o=N.an;o.u.l=o.u.r=v==='1';aMerk(o);nBau()}
  else if(k==='gross'){N.gross=+v;store.set('neuGross',N.gross)}
  else if(k==='vorZu'){v=+v;if(v){NT_MIN=v;store.set('neuVor',v)}await ntToggle(!!v)}
  else if(k==='vorLand'){v=+v;if(v&&ntPerm()!=='granted'){if(ntPerm()==='unsupported')NT.err='Dieser Browser kann keine Benachrichtigungen';else if(await Notification.requestPermission()!=='granted')NT.err='Nicht erlaubt. In den Website-Einstellungen erlauben.'}if(v&&ntPerm()==='granted')ntReg();N.vorLand=ntPerm()==='granted'?v:0;store.set('neuVorLand',N.vorLand)}
@@ -499,7 +500,7 @@ const PAN={liste:['#nCiL','Check-ins'],radar:['#nRad','Radar'],tafel:['#nFl','Fl
 const ANORD={breit:{standard:{links:['liste'],mitte:['radar'],rechts:['tafel'],unten:['tag']},unter:{links:['liste'],mitte:['radar','tafel'],rechts:[],unten:['tag']}},
  mittel:{standard:{links:['liste'],mitte:['radar','tafel','tag'],rechts:[],unten:[]},unter:{links:['liste'],mitte:['radar','tafel'],rechts:[],unten:['tag']}}};
 const aZ=()=>{                                                        // gemerkte Anordnung, geprüft: jeder Bereich genau einmal
- const g=store.get('neuAnord_'+N.form,null),d=ANORD[N.form].standard,o={z:{},w:g&&g.w||{},h:g&&g.h||{}},da=new Set();
+ const g=store.get('neuAnord_'+N.form,null),d=ANORD[N.form].standard,o={z:{},w:g&&g.w||{},h:g&&g.h||{},u:{l:N.form==='breit',r:true,...(g&&g.u||{})}},da=new Set();
  for(const z of ZONEN)o.z[z]=(g&&g.z&&Array.isArray(g.z[z])?g.z[z]:g?[]:d[z]).filter(p=>PAN[p]&&!da.has(p)&&da.add(p));
  for(const z of ZONEN)for(const p of d[z])if(!da.has(p)){da.add(p);o.z[z].push(p)}
  return o;
@@ -520,26 +521,37 @@ function nBau(){
    if(z==='unten'){if(o.w[p]&&i<o.z[z].length-1)w.style.flex=`0 0 ${Math.round(o.w[p]*innerWidth)}px`}else if(o.h[p]&&i<o.z[z].length-(N.form==='breit'?1:0))w.style.flex=`0 0 ${Math.round(o.h[p]*innerHeight)}px`;
    e.append(w);
   });
+  if(z==='unten'&&o.z[z].length&&o.z.mitte.length)for(const [s,q]of[['l','links'],['r','rechts']])if(o.z[q].length){const k=document.createElement('button');k.className='kante';k.dataset.s=s;k.title='Breite ziehen: über die ganze Breite oder nur neben der Spalte';k.setAttribute('aria-label',k.title);k.innerHTML='<i></i>';e.append(k)}
   e.classList.toggle('leer',!o.z[z].length);
  }
  alt.forEach(x=>x.remove());
  {const l=z=>o.z[z].length,tr=(t,an)=>G.querySelector(`.tr[data-t=${t}]`).classList.toggle('leer',!an);tr('links',l('links')&&l('mitte'));tr('rechts',l('rechts')&&(l('mitte')||l('links')));tr('unten',l('unten')&&(l('links')||l('mitte')||l('rechts')))}
- $('#zMitte').classList.toggle('leer',!['links','mitte','rechts'].some(z=>o.z[z].length));$('#zMitte').classList.toggle('ohne',!o.z.mitte.length);
- const st2=(z,v,ein)=>{const e=G.querySelector(`.zone[data-z=${z}]`);e.style.flex=o.w[z]?`0 0 ${Math.round(o.w[z]*ein)}px`:''};
- st2('links',0,innerWidth);st2('rechts',0,innerWidth);st2('unten',0,innerHeight);
+ aMass();
  G.querySelectorAll('.tr').forEach(t=>{t.tabIndex=0;t.setAttribute('role','separator');t.title='Ziehen ändert die Größe, Doppelklick setzt zurück'});
  N.html={};
+}
+// Spalten und Zeilen setzen. zieht: beim Verschieben bekommen auch leere Zonen Platz
+function aMass(zieht){
+ const G=$('#nGr'),o=N.an,b=N.form==='breit',L=z=>o.z[z].length>0,px=(z,ein)=>o.w[z]?Math.round(o.w[z]*ein)+'px':null,l=L('links'),m=L('mitte'),r=L('rechts'),u=L('unten'),voll='minmax(0,1fr)',leer=zieht?'160px':'0px';
+ const lw=px('links',innerWidth)||(b?`${Math.round(500*N.z)}px`:'410px'),rw=px('rechts',innerWidth)||(b?`${Math.round(460*N.z)}px`:'410px');
+ G.style.gridTemplateColumns=[l?m?lw:voll:leer,'auto',m||!l&&!r?voll:leer,'auto',r?m||l?rw:voll:leer].join(' ');
+ G.style.gridTemplateRows=`auto ${l||m||r||zieht?voll:'0px'} auto ${u?l||m||r?px('unten',innerHeight)||`fit-content(${b?60:46}vh)`:voll:zieht?'96px':'0px'}`;
+ const cl=!l||!m||o.u.l,cr=!r||!m||o.u.r;for(const [k,v]of[['--le',cl?3:5],['--re',cr?3:5],['--us',cl?1:3],['--ue',cr?6:4]])G.style.setProperty(k,v);
 }
 // Trennlinien
 function trZiel(t){const z=t.dataset.t;return z?{e:$(`#nGr .zone[data-z=${z}]`),k:z,q:z==='unten',sinn:z==='links'?1:-1,feld:'w'}:{e:t.previousElementSibling,k:t.dataset.p,q:t.classList.contains('quer'),sinn:1,feld:t.classList.contains('quer')?'h':'w'}}
 function trSetz(t,px){
  const x=trZiel(t),ein=x.q?innerHeight:innerWidth,min=x.q?(x.k==='radar'?200:x.k==='tal'?130*N.z:110):240,max=x.q?innerHeight*.8:innerWidth*.6;px=Math.max(min,Math.min(max,px));
- if(x.k!=='tal')x.e.style.flex=`0 0 ${Math.round(px)}px`;if(x.feld==='h'&&x.k!=='tal')x.e.classList.add('fest');N.an[x.feld][x.k]=+(px/ein).toFixed(4);
+ if(x.feld==='w'&&t.dataset.t){}else if(x.k!=='tal')x.e.style.flex=`0 0 ${Math.round(px)}px`;if(x.feld==='h'&&x.k!=='tal')x.e.classList.add('fest');N.an[x.feld][x.k]=+(px/ein).toFixed(4);if(t.dataset.t)aMass();
  if(!N.trR)N.trR=requestAnimationFrame(()=>{N.trR=0;nZeichne()});
 }
 $('#nGr').addEventListener('pointerdown',e=>{
- const t=e.target.closest('.tr'),g=e.target.closest('.griff');
- if(t){
+ const t=e.target.closest('.tr'),g=e.target.closest('.griff'),k=e.target.closest('.kante');
+ if(k){
+  e.preventDefault();k.setPointerCapture(e.pointerId);const l=k.dataset.s==='l',S=$(`#nGr .zone[data-z=${l?'links':'rechts'}]`);
+  const mv=e=>{const r=S.getBoundingClientRect(),m=r.left+r.width/2,an=l?e.clientX<m:e.clientX>m;if(an!==N.an.u[l?'l':'r']){N.an.u[l?'l':'r']=an;aMass();nZeichne()}},up=()=>{k.removeEventListener('pointermove',mv);aMerk(N.an);nEinst()};
+  k.addEventListener('pointermove',mv);k.addEventListener('pointerup',up,{once:true});k.addEventListener('pointercancel',up,{once:true});
+ }else if(t){
   e.preventDefault();t.setPointerCapture(e.pointerId);t.classList.add('an');const x=trZiel(t),r=x.e.getBoundingClientRect(),s0=x.q?e.clientY:e.clientX,g0=x.q?r.height:r.width;
   const mv=e=>trSetz(t,g0+((x.q?e.clientY:e.clientX)-s0)*x.sinn),up=()=>{t.removeEventListener('pointermove',mv);t.classList.remove('an');aMerk(N.an);nZeichne()};
   t.addEventListener('pointermove',mv);t.addEventListener('pointerup',up,{once:true});t.addEventListener('pointercancel',up,{once:true});
@@ -547,7 +559,7 @@ $('#nGr').addEventListener('pointerdown',e=>{
   e.preventDefault();g.setPointerCapture(e.pointerId);const G=$('#nGr'),w=g.parentElement,p=w.dataset.p,s=document.createElement('div'),l=document.createElement('div');let ziel=null,weit=false;const x0=e.clientX,y0=e.clientY;
   s.className='nzug';s.textContent=PAN[p][1];l.className='nziel';
   const mv=e=>{
-   if(!weit){if(Math.hypot(e.clientX-x0,e.clientY-y0)<6)return;weit=true;G.classList.add('zieht');w.classList.add('weg');document.body.append(s,l)}
+   if(!weit){if(Math.hypot(e.clientX-x0,e.clientY-y0)<6)return;weit=true;G.classList.add('zieht');aMass(true);w.classList.add('weg');document.body.append(s,l)}
    s.style.transform=`translate(${e.clientX+14}px,${e.clientY+12}px)`;
    const Z=[...G.querySelectorAll('.zone')].map(z=>({z,r:z.getBoundingClientRect()})),d=r=>Math.max(r.left-e.clientX,0,e.clientX-r.right)+Math.max(r.top-e.clientY,0,e.clientY-r.bottom);
    const {z,r}=Z.sort((a,b)=>d(a.r)-d(b.r))[0],q=z.dataset.z==='unten',P=[...z.querySelectorAll('.pan')].filter(x=>x!==w),R=P.map(x=>x.getBoundingClientRect());
@@ -557,7 +569,7 @@ $('#nGr').addEventListener('pointerdown',e=>{
    l.classList.toggle('flaeche',!P.length);l.style.cssText=`left:${L[0]}px;top:${L[1]}px;width:${L[2]}px;height:${L[3]}px`;
   };
   const up=()=>{
-   g.removeEventListener('pointermove',mv);s.remove();l.remove();G.classList.remove('zieht');w.classList.remove('weg');if(!weit||!ziel)return;
+   g.removeEventListener('pointermove',mv);s.remove();l.remove();G.classList.remove('zieht');w.classList.remove('weg');if(weit)aMass();if(!weit||!ziel)return;
    const o=N.an;for(const z of ZONEN)o.z[z]=o.z[z].filter(x=>x!==p);o.z[ziel.z].splice(ziel.i,0,p);delete o.h[p];aMerk(o);nBau();render();nEinst();
   };
   g.addEventListener('pointermove',mv);g.addEventListener('pointerup',up,{once:true});g.addEventListener('pointercancel',()=>{ziel=null;up()},{once:true});
