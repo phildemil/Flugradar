@@ -1,0 +1,21 @@
+{
+  "name": "bandplan",
+  "private": true,
+  "description": "Check-in-Zeiten, Flugtafel und Radar für Innsbruck (privates Hobbyprojekt)",
+  "type": "module",
+  "scripts": {
+    "bauen": "python3 scripts/bauen.py site",
+    "stil": "node tests/pruefen.mjs",
+    "test": "node --test tests/server.test.mjs",
+    "samstag": "node tests/samstag.mjs",
+    "seite": "python3 scripts/bauen.py site && python3 tests/seite.py site bilder",
+    "alles": "npm run stil && npm test && npm run samstag -- 3 && npm run seite"
+  },
+  "devDependencies": {
+    "acorn": "^8.14.0",
+    "acorn-walk": "^8.3.4",
+    "eslint": "^9.17.0",
+    "globals": "^15.14.0",
+    "miniflare": "^5.20261217.1"
+  }
+}

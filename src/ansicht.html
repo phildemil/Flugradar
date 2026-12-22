@@ -1,0 +1,32 @@
+<div id="neu" class="n-schmal n-ci">
+ <div id="nSeiten">
+  <section id="nCi" aria-label="Check-in">
+   <div id="nKopf"></div>
+   <div id="nCiL"><div class="nko nurB"><h2 class="z">Weitere Check-ins</h2></div><p id="staleBoard" role="status" hidden></p><div class="nli" id="nListe"></div></div>
+  </section>
+  <section id="nRa" aria-label="Radar und Flüge">
+   <div id="nRad"><div class="nko"><h2 class="z">Radar</h2><div id="nLauf" class="nurG" hidden><span></span></div><div class="numsch" role="group" aria-label="Was der Radar zeigt"><button data-radar="auto" title="Das Inntal erscheint, sobald dort ein Flieger kommt">Auto</button><button class="nurHoch" data-radar="beide">Beide</button><button data-radar="tal">Inntal</button><button data-radar="karte">Karte</button></div></div>
+    <div id="nTal"></div><div class="tr quer trt" data-p="tal" tabindex="0" role="separator" title="Ziehen ändert die Größe"><i></i></div><div id="nMap"><div id="nKa"><div class="scope" id="scopeBox"><svg id="scope" aria-label="Karte, mit Mausrad oder zwei Fingern zoomen, ziehen zum Verschieben"></svg><div id="rinfo"></div>
+     <div class="mctl"><button id="zin" aria-label="Hineinzoomen">+</button><button id="zout" aria-label="Herauszoomen">−</button><button id="zhome" aria-label="Auf Innsbruck zentrieren"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="10" r="2" fill="currentColor"/><path d="M10 1v4M10 15v4M1 10h4M15 10h4" stroke="currentColor" stroke-width="2"/></svg></button></div></div></div><div id="nDrei"></div><div class="numsch nart" role="group" aria-label="Art der Karte"><button data-art="2d">2D</button><button data-art="3d">3D</button><button class="nurG" data-art="ringe">Ringe</button><button class="nurG" data-art="lotse">Lotse</button><button class="nurG" data-art="hoehe">Höhe</button></div></div><div id="nRl"></div></div>
+   <div id="nTa"></div>
+   <div id="nFl"><div class="nko nurS"><div class="numsch" role="group" aria-label="Ankünfte oder Abflüge"><button data-fl="arr">Ankünfte</button><button data-fl="dep">Abflüge</button></div></div>
+    <div class="nfs" id="nFa"></div><div class="nfs" id="nFd"></div></div>
+  </section>
+ </div>
+ <div id="nGr"></div>
+ <button id="nStift" aria-pressed="false" aria-label="Ansicht bearbeiten"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 20l1.2-4.8L16.4 4a2 2 0 0 1 2.8 0l.8.8a2 2 0 0 1 0 2.8L8.8 18.8z"/><path d="M14.5 6l3.5 3.5"/></svg><span role="tooltip"><b>Ansicht bearbeiten</b>Fenster verschieben, Größe ändern, ausblenden</span></button>
+ <div id="nZu" role="toolbar" aria-label="Ausgeblendete Fenster" hidden></div>
+ <nav class="nnav" aria-label="Bereiche"><button data-n="ci">Check-in</button><button data-n="ra">Radar</button><button data-n="fl">Flugtafel</button><button class="nrd" data-n="ein" aria-label="Einstellungen"></button></nav>
+</div>
+<div id="nQu" class="nfe" role="dialog" aria-modal="true" aria-label="Datenquellen" hidden><div class="blatt"><div class="ko"><h2 class="z">Datenquellen</h2><button class="zu" aria-label="Schließen"></button></div><div class="in"></div></div></div>
+<div id="nEin" class="nfe" role="dialog" aria-modal="true" aria-label="Einstellungen" hidden><div class="blatt"></div></div>
+<div id="settings" role="dialog" aria-modal="true" aria-labelledby="sTitle"><div class="sbox">
+ <h3 id="sTitle">Check-in-Zeiten pro Airline</h3>
+ <p>Minuten vor der planmäßigen Abflugzeit: wann die Gepäckannahme beginnt und wann die letzte Annahme ist. Gilt für alle Geräte, zum Ändern braucht es den Code.</p>
+ <table class="stab"><thead><tr><th>Airline (relevant)</th><th>Öffnet<br><small>min vorher</small></th><th>Schließt<br><small>min vorher</small></th><th></th></tr></thead><tbody id="sbody"></tbody></table>
+ <div class="sbw"><div class="sb2"><button class="btn" id="sReset">Auf Startwerte zurücksetzen</button><button class="btn" id="sCode" hidden>Code ändern</button></div>
+ <div class="sbtns"><button class="btn pri" id="sSave">Speichern</button><button class="btn" id="sClose">Schließen</button><span id="smsg" role="status"></span></div></div>
+</div></div>
+<div id="nCode" class="nfe mitte" role="dialog" aria-modal="true" aria-label="Code" hidden><form class="blatt" autocomplete="off"><div class="ko"><h2 class="z">Code eingeben</h2><button type="button" class="zu" aria-label="Schließen"></button></div>
+ <div class="in"><p class="er"></p><label class="c1"><span>Code</span><input type="password" name="code" minlength="4" maxlength="64" required autocomplete="current-password"></label><label class="c2" hidden><span>Neuer Code</span><input type="password" name="neu" minlength="4" maxlength="64" autocomplete="new-password"></label><p class="fm" role="alert"></p><button class="los">Weiter</button></div></form></div>
+<noscript>Bandplan braucht JavaScript.</noscript>

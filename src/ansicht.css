@@ -1,10 +1,9 @@
-/* Neue Ansicht (Testseite). Farbregel: Orange kommt, Blau geht. Farbig ist nur, was gerade läuft. */
+/* Ansicht. Farbregel: Orange kommt, Blau geht. Farbig ist nur, was gerade läuft. */
 :root,.scope,#neu .mm,#nDrei{--arr:#c93a08;--dep:#1b62db}#neu .mm,#nDrei{--ctry:#c3c7cd;--land:#fff;--sea:#dcedf8;--river:#b3d4ea;--geo:#b4b8bf;--mapink:#121418;--mapink2:#5b6167;--ink:#121418;--mute:#5b6167;--line:#d9dcde}
 :root{--blk:#1b62db;--blkd:#123c86;--fort:#dbe6fb;--ora:#c93a08;--zh:32px}
 @media (prefers-color-scheme:dark){:root,.scope,#neu .mm,#nDrei{--arr:#ff6b3d;--dep:#5e9cff}#neu .mm,#nDrei{--land:#212427;--sea:#101416;--river:#38586b;--geo:#55595e;--ctry:#4a4e53;--ink:#f5f5f2;--mute:#b4b5b3;--line:#33363a;--mapink:#f5f5f2;--mapink2:#c9cbca}:root{--bg:#141516;--panel:#141516;--ink:#f5f5f2;--mute:#b4b5b3;--line:#33363a;--soft:#212427;--fort:#17305c}
  .scope{--land:#212427;--sea:#101416;--river:#38586b;--geo:#55595e;--geotxt:#a4a6a5;--ctry:#4a4e53;--panel:#141516;--ink:#f5f5f2;--mute:#b4b5b3;--line:#33363a;--mapink:#f5f5f2;--mapink2:#c9cbca}}
 @media (prefers-color-scheme:light){:root{--bg:#fff;--mute:#5b6167;--soft:#eef0f1;--line:#d9dcde}}
-body>header,main.layout,#toMap{display:none!important}
 html,body.neu{overflow:hidden!important;margin:0}
 #neu{position:fixed;inset:0;overflow:hidden;display:grid;grid-template-rows:minmax(0,1fr) auto;background:var(--bg);color:var(--ink);font:16px/1.35 Barlow,system-ui,sans-serif}
 #neu button,.nfe button{font:inherit;color:inherit;background:none;border:0;border-radius:0;padding:0;text-align:left;cursor:pointer}
@@ -45,7 +44,7 @@ html,body.neu{overflow:hidden!important;margin:0}
 /* Infos und kleiner Radar unter Zeile oder Block */
 .nun{padding:0 20px}.nun .nde{border-bottom:0}.nun .nmi{border-bottom:1px solid var(--line)}
 .nmi{position:relative;padding:12px 0 14px;border-bottom:1px solid var(--line)}
-#neu .mm{position:static;width:100%!important;height:auto!important;margin:0;border:1px solid var(--line);border-radius:0;--panel:var(--bg)}#neu .mm svg{width:100%;height:auto}#neu .mmnote{display:none}
+#neu .mm{position:static;width:100%!important;height:auto!important;margin:0;border:1px solid var(--line);border-radius:0;--panel:var(--bg)}#neu .mm svg{display:block;width:100%;height:auto}
 #neu .gross{position:absolute;left:0;top:12px;display:grid;place-items:center;width:52px;height:52px;color:var(--ink);background:color-mix(in srgb,var(--bg) 88%,transparent);border:1px solid var(--line)}
 /* Der Flieger zum Block darüber */
 .nbw{display:flex;flex-direction:column}.nbw .nb{flex:1}
@@ -82,7 +81,7 @@ html,body.neu{overflow:hidden!important;margin:0}
 #neu .nkn{display:inline-flex;align-items:center;gap:9px;min-height:44px;margin-top:12px;padding:0 18px;border:1px solid var(--mute);font-weight:600;text-align:center}
 .nkn svg{width:26px;height:26px;color:var(--arr)}.nkn.dep svg{color:var(--dep)}
 #neu .nmehr{display:block;width:100%;min-height:48px;font-weight:600;border-bottom:1px solid var(--line)}
-#neu #staleBoard{margin:12px 20px 0;border-radius:0}
+#neu #staleBoard{margin:12px 20px 0;border-radius:0}#neu #staleBoard[hidden]{display:none}
 .nkeine{padding:16px 0;margin:0;color:var(--mute)}
 /* Ankünfte und Abflüge: eine Zeile pro Flug */
 .nfs{padding:0 20px 20px}
@@ -134,18 +133,20 @@ html,body.neu{overflow:hidden!important;margin:0}
 .nfe .blatt{width:100%;max-width:520px;height:100%;overflow-y:auto;background:var(--bg);padding-bottom:calc(env(safe-area-inset-bottom) + 20px)}
 .nfe .ko{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;padding:calc(env(safe-area-inset-top) + 12px) 12px 10px 20px;background:var(--bg);border-bottom:1px solid var(--line)}
 .nfe h2{margin:0;font-size:36px;line-height:1;color:var(--ink)}.nfe .ko .zu{display:grid;place-items:center;width:48px;height:48px}
-#nEin section{padding:18px 20px 6px;border-bottom:1px solid var(--line)}#nEin h3{margin:0 0 4px;font-size:17px;font-weight:700}
 #nEin .we{display:flex;width:100%;align-items:center;justify-content:space-between;gap:12px;min-height:60px;padding:8px 0;color:inherit;text-decoration:none}
 #nEin .we i{flex:none;width:11px;height:11px;margin-right:5px;border:solid var(--mute);border-width:2.5px 2.5px 0 0;transform:rotate(45deg)}
-#nEin small{display:block;font-size:15px;color:var(--mute);line-height:1.3}
-#nEin .fe{padding:10px 0 14px}#nEin .nwa.viel{flex-wrap:wrap}#nEin .fe>span{display:block;margin-bottom:8px}
-.nwa{display:flex;border:1px solid var(--mute);min-height:44px}#nEin .nwa button{flex:1 1 auto;padding:0 6px;text-align:center;font-weight:600;font-size:15.5px;white-space:nowrap}#nEin .nwa button+button{border-left:1px solid var(--line)}#nEin .nwa button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.nfe .fe{padding:10px 0 14px}.nfe .fe>span{display:block;margin-bottom:8px}
+.nwa{display:flex;border:1px solid var(--mute);min-height:44px}.nfe .nwa button{flex:1 1 auto;padding:0 6px;text-align:center;font-weight:600;font-size:15.5px;white-space:nowrap}.nfe .nwa button+button{border-left:1px solid var(--line)}.nfe .nwa button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 #nEin .cr{padding:16px 20px;font-size:14px;line-height:1.5;color:var(--mute)}#nEin .cr a{color:inherit}
-/* Fenster der App im gleichen Stil */
-#nQu #srcInfo{position:static!important;display:block!important;width:auto!important;max-width:none!important;max-height:none!important;padding:0 20px 20px!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:none!important;font-size:16px!important}
-#srcInfo .ms:nth-child(1),#srcInfo .ms:nth-child(2){display:none!important}#srcInfo .ms h3{font:700 17px/1.35 Barlow,sans-serif!important;letter-spacing:0!important;text-transform:none!important;color:var(--ink)!important}
-#nQu #srcInfo select,#nQu #srcInfo .sr,#nQu #srcInfo p,#nQu #srcInfo summary{font-size:16px!important}#nQu #srcInfo select{height:46px;border:1px solid var(--mute)!important;border-radius:0!important;background-color:var(--bg)!important}
-#nQu #srcInfo em i{background:var(--ink)!important}#nQu #srcInfo em i[style*="--warn"],#nQu #srcInfo em i[style*="--arr"]{background:none!important;box-shadow:inset 0 0 0 2px var(--ink)}#nQu #srcInfo em i[style*="--oth"]{background:var(--line)!important}
+/* Datenquellen, Impressum und Code */
+.nfe section{padding:18px 20px 6px;border-bottom:1px solid var(--line)}.nfe h3{margin:0 0 4px;font-size:17px;font-weight:700}.nfe small{display:block;font-size:15px;color:var(--mute);line-height:1.3}
+.zs{display:grid;grid-template-columns:140px minmax(0,1fr);gap:10px;padding:10px 0;border-top:1px solid var(--line)}.nfe h3+.zs{border-top:0}.zs em{display:flex;align-items:baseline;gap:9px;font-style:normal;color:var(--mute)}
+.zs em::before{content:"";flex:none;width:10px;height:10px;border-radius:50%;background:var(--ink)}.zs em.naja::before,.zs em.fehlt::before{background:none;box-shadow:inset 0 0 0 2px var(--ink)}.zs em.aus::before{background:var(--line)}
+#nEin .cr p{margin:0 0 12px}
+.nfe.mitte{justify-content:center;align-items:center;padding:16px;z-index:60}.nfe.mitte .blatt{height:auto;max-width:420px;padding-bottom:20px}.nfe.mitte .in{padding:14px 20px 0}.nfe.mitte p{margin:0 0 14px;color:var(--mute)}
+.nfe.mitte label{display:block;margin-bottom:14px}.nfe.mitte label[hidden]{display:none}.nfe.mitte label span{display:block;margin-bottom:6px;font-weight:600}.nfe.mitte input{box-sizing:border-box;width:100%;height:48px;padding:0 12px;border:1px solid var(--mute);border-radius:0;background:var(--bg);font-size:18px}
+.nfe.mitte .fm{color:var(--ink);font-weight:600}.nfe.mitte .fm:empty{display:none}.nfe .los{width:100%;min-height:48px!important;background:var(--ink)!important;color:var(--bg)!important;text-align:center!important;font-weight:600!important}
+#neu #rinfo.sl,#neu #rinfo.sr,#neu #rinfo.top{top:calc(52px*var(--z,1) + 12px);max-height:calc(100% - 52px*var(--z,1) - 22px)}#rinfo .weg{font-weight:600;margin-bottom:4px}#rinfo p{margin:0 0 6px}
 #settings{padding:0!important;align-items:stretch!important;justify-content:flex-end!important;background:rgba(0,0,0,.5)!important;overflow:hidden!important}
 #settings .sbox{box-sizing:border-box;width:100%;max-width:520px!important;min-height:0!important;display:flex;flex-direction:column;height:100%;overflow:hidden;border-radius:0!important;padding:calc(env(safe-area-inset-top) + 18px) 20px 0!important;background:var(--bg);box-shadow:none!important;font:16px/1.35 Barlow,sans-serif}
 #settings h3{font-size:36px!important;line-height:1!important;margin-bottom:10px!important}#settings .sbox p{font-size:15px}
@@ -155,8 +156,8 @@ html,body.neu{overflow:hidden!important;margin:0}
 #settings td:first-child{grid-column:1!important;grid-row:1}#settings tr[data-c] td:last-child{grid-column:1!important;grid-row:2}#settings td .btn{width:auto!important;height:28px;padding:0 0 0 30px!important;border:0!important;background:none!important;font-size:14px;font-weight:400;color:var(--mute);text-decoration:underline;text-underline-offset:3px}
 #settings .rel{font-size:17px;gap:10px}#settings .rel input{accent-color:var(--ink)!important}#settings td small{font-size:14px;margin:0;padding-left:30px}#settings tr:not([data-c]) td small{padding:0}
 #settings input[type=number]{width:76px!important;height:44px;border:1px solid var(--mute);border-radius:0;font-size:18px;color:var(--ink)}
-#settings .btn{border-radius:0!important;font-size:16px}#settings .sbw{flex:none;display:grid!important;grid-template-columns:1fr 1fr;gap:10px;margin:0;padding:12px 0 calc(env(safe-area-inset-bottom) + 14px)}#settings .sb2,#settings .sbtns{display:contents!important}#settings .sbw .btn{width:auto;height:46px}#settings #sReset{grid-column:1/-1;height:30px;border:0;background:none;font-weight:400;font-size:15px;color:var(--mute);text-decoration:underline;text-underline-offset:3px}#settings #sSave,#settings #sClose{order:0}#settings #sReset{order:2}#smsg{grid-column:1/-1;color:var(--ink)!important}#smsg:empty{display:none}
-@media(max-width:360px){#neu .nfz{grid-template-columns:68px minmax(0,1fr) auto}.nfz .s{grid-column:2;grid-row:2}.nfz .rs{grid-column:3;grid-row:1/3}.nfz>.z{grid-row:1/3}.nb.erst .n b{font-size:132px}.nb.erst .c b{font-size:56px}#neu .nz{grid-template-columns:62px minmax(0,1fr) auto;column-gap:7px}.nz>.z{font-size:37px}.nz .r{min-width:96px}.nz .r b{font-size:28px}#neu .nz.gr{grid-template-columns:78px minmax(0,1fr) auto}.nz.gr>.z{font-size:47px}.nz.gr .r b{font-size:50px}#neu .nrs{width:36px}#nEin .nwa button{font-size:14px;padding:0 3px}#neu .nb.erst.uhr .n b{font-size:88px}}
+#settings .btn{border-radius:0!important;font-size:16px}#settings .sbw{flex:none;display:grid!important;grid-template-columns:1fr 1fr;gap:10px;margin:0;padding:12px 0 calc(env(safe-area-inset-bottom) + 14px)}#settings .sbtns{display:contents}#settings .sbw .btn{width:auto;height:46px}#settings .sb2{order:2;grid-column:1/-1;display:flex;justify-content:center;gap:24px}#settings .sbw .sb2 .btn{height:30px;padding:0;border:0;background:none;font-weight:400;font-size:15px;color:var(--mute);text-decoration:underline;text-underline-offset:3px}#settings .sbw .btn[hidden]{display:none}#smsg{grid-column:1/-1;color:var(--ink)!important}#smsg:empty{display:none}
+@media(max-width:360px){#neu .nfz{grid-template-columns:68px minmax(0,1fr) auto}.nfz .s{grid-column:2;grid-row:2}.nfz .rs{grid-column:3;grid-row:1/3}.nfz>.z{grid-row:1/3}.nb.erst .n b{font-size:132px}.nb.erst .c b{font-size:56px}#neu .nz{grid-template-columns:62px minmax(0,1fr) auto;column-gap:7px}.nz>.z{font-size:37px}.nz .r{min-width:96px}.nz .r b{font-size:28px}#neu .nz.gr{grid-template-columns:78px minmax(0,1fr) auto}.nz.gr>.z{font-size:47px}.nz.gr .r b{font-size:50px}#neu .nrs{width:36px}.nfe .nwa button{font-size:14px;padding:0 3px}#neu .nb.erst.uhr .n b{font-size:88px}}
 @media(max-width:340px){.nfl>.z{font-size:36px}.nb.erst .n b{font-size:112px!important}#neu .nb.erst.uhr .n b{font-size:76px!important}.nb.erst .c b{font-size:50px!important}#neu .nz{grid-template-columns:54px minmax(0,1fr) auto}.nz>.z{font-size:32px}#neu .nz.gr{grid-template-columns:66px minmax(0,1fr) auto}.nz.gr>.z{font-size:40px}#neu .nnav{grid-template-columns:1fr .8fr 1.15fr 52px}#neu .nnav button{font-size:16px}#nEin .nwa{flex-wrap:wrap}}
 @media(max-height:720px){.n-schmal .nb.erst .n b{font-size:124px}.n-schmal .nb .n b,.n-schmal .nb.auf .n b{font-size:58px}.n-schmal .nb.erst.uhr .n b{font-size:96px}}
 #neu.n-quer .nnav button{height:48px}

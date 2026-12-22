@@ -3,7 +3,10 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { Miniflare } from 'miniflare';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 
 const SEITE = 'https://phildemil.github.io', START = Date.parse('2026-12-21T17:04:00+01:00'), versatz = START - Date.now();
 const jetzt = () => Math.floor((Date.now() + versatz) / 1000), warte = ms => new Promise(r => setTimeout(r, ms));
@@ -41,7 +44,7 @@ async function bis(f, sek = 20) { const t = Date.now(); for (;;) { const v = awa
 before(async () => {
   const uhr = `const ECHT = Date, VERSATZ = ${versatz}; globalThis.Date = class extends ECHT { constructor(...a) { if (a.length) super(...a); else super(ECHT.now() + VERSATZ); } static now() { return ECHT.now() + VERSATZ; } };\n`;
   const code = uhr + fs.readFileSync(new URL('../worker/worker.js', import.meta.url), 'utf8').replaceAll('storage.setAlarm(', 'storage.setAlarm(-VERSATZ + ').replace('TAKT = 15000, RUNDE = 180000', 'TAKT = 700, RUNDE = 1500').replace('now - (T.bAt || 0) <', 'now - (T.bAt || 0) < 0 *').replace('Date.now() + 300000; errors', 'Date.now() + 300; errors').replace('now / 1000 - ((T.b && T.b.fetched) || 0) > 360', 'now / 1000 - ((T.b && T.b.fetched) || 0) > 1');
-  mf = new Miniflare({ modules: true, script: code, compatibilityDate: '2025-12-01', kvNamespaces: ['SETTINGS'], durableObjects: { TRACK: { className: 'Tracker', useSQLite: true } }, bindings: { FLYITALY_KEY: 'test', GH_TOKEN: 'test' }, outboundService: internet });
+  mf = new Miniflare(convertV4MiniflareOptions({ modules: true, script: code, compatibilityDate: '2025-12-01', kvNamespaces: ['SETTINGS'], durableObjects: { TRACK: { className: 'Tracker', useSQLite: true } }, bindings: { FLYITALY_KEY: 'test', GH_TOKEN: 'test' }, outboundService: internet }));
   basis = await mf.getKVNamespace('SETTINGS'); await basis.put('board_url', 'https://tafel.test/plan');
   await hol('/state');   // weckt den Tracker
 });
@@ -51,6 +54,10 @@ test('Flugtafel kommt an, mit Flugnummer, Ort, Typ und Meldung', async () => {
   const j = await bis(async () => { const { j } = await hol('/state'); return j && j.board && j; });
   assert.equal(j.board.day, '2026-12-21'); assert.equal(j.board.arrivals.length, 4); assert.equal(j.board.departures.length, 4);
   assert.deepEqual({ ...j.board.arrivals[1], past: undefined }, { time: '17:20', status: 'ok', flights: ['U2 8699'], airline: 'Test Air', type: 'A320', place: 'London LGW', info: 'erwartet 17:12', past: undefined });
+});
+test('der Ersatzweg über GitHub liest dieselbe Tafel genauso', async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'bp-')); fs.writeFileSync(path.join(d, 't.html'), TAFEL); execFileSync('python3', [new URL('../scripts/tafel.py', import.meta.url).pathname, d, path.join(d, 't.html')]);
+  const a = JSON.parse(fs.readFileSync(path.join(d, 'state.json'))).board, { j } = await hol('/state'); for (const k of ['day', 'arrivals', 'departures']) assert.deepEqual(a[k], j.board[k], k);
 });
 test('Flugzeug und Flug werden zugeordnet, Umlauf und Zeiten der Partnerflughäfen stimmen', async () => {
   const j = await bis(async () => { const { j } = await hol('/state?tr=1'); return j && j.zu && j.zu.p['440a04'] && j.zu.p['400a01'] && j.pt['arr:OS 0107@18:10'] && j; });

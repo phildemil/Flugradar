@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Browser-Test der fertigen Website: alle Bereiche auf vier Bildschirmgrößen, mit gespeicherten Beispieltagen statt echter Daten.
+Aufruf: python3 tests/seite.py <gebauter Ordner> [Bilderordner]. Bricht mit Fehler ab bei Skriptfehlern, Abgeschnittenem oder verbotenen Abrufen."""
+import datetime as dt, json, pathlib, sys
+from playwright.sync_api import sync_playwright
+
+ORDNER, BILDER = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else None
+FAELLE = pathlib.Path(__file__).parent / 'faelle'
+HTML, GEO = (ORDNER / 'index.html').read_text(encoding='utf-8'), (ORDNER / 'geo.json').read_bytes()
+GROESSEN = {'Handy': (390, 844), 'Handy klein': (360, 700), 'Tablet': (820, 1100), 'Laptop': (1636, 925), 'Großer Schirm': (2632, 1299)}
+FEHLER = []
+RUHE = '*,*::before,*::after{animation:none!important;transition:none!important}'
+# Steht etwas seitlich über den Rand oder ist Text abgeschnitten? (Laufschriften und die Karte dürfen das)
+RAND = """()=>{const W=innerWidth,o=[],wo=e=>e.tagName.toLowerCase()+'.'+String(e.className.baseVal??e.className).split(' ').join('.')+' „'+(e.textContent||'').trim().slice(0,30)+'“';
+document.querySelectorAll('#neu *,.nfe:not([hidden]) *,#settings.on *').forEach(e=>{if(e instanceof SVGElement||!e.offsetParent||e.closest('.scope,.tk,#nLauf,#nDrei,.voll'))return;const r=e.getBoundingClientRect();if(!r.width||!r.height)return;
+if(r.right>W+1||r.left<-1)o.push('über den Rand: '+wo(e));if(!e.children.length&&e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).display!=='inline'&&getComputedStyle(e).overflow!=='visible')o.push('abgeschnitten: '+wo(e))});return [...new Set(o)].slice(0,5)}"""
+
+
+def oeffne(b, fall, groesse, server='gut', ls=None, extra=''):
+    F, vp = json.loads((FAELLE / f'{fall}.json').read_text()), GROESSEN[groesse]; T = F['t']
+    c = b.new_context(viewport=dict(width=vp[0], height=vp[1]), timezone_id='Asia/Tokyo', color_scheme='dark' if groesse in ('Handy', 'Laptop') else 'light', has_touch=vp[0] < 900, reduced_motion='reduce')   # Tokio: Zeiten müssen trotzdem Wiener Zeit sein
+    pg = c.new_page(); pg.fehler, pg.abrufe, pg.zustand = [], [], {'server': server}
+    pg.on('pageerror', lambda e: pg.fehler.append(str(e)[:300])); pg.on('console', lambda m: m.type == 'error' and 'Failed to load' not in m.text and 'ERR_FAILED' not in m.text and pg.fehler.append(m.text[:300]))
+    for k, v in (ls or {}).items(): c.add_init_script(f"localStorage.setItem('flugradar_{k}',{json.dumps(json.dumps(v))})")
+    if extra: c.add_init_script(extra)
+    pg.clock.install(time=dt.datetime.fromtimestamp(T, dt.timezone.utc))
+
+    def netz(route):
+        q = route.request; u = q.url; pg.abrufe.append(q.method + ' ' + u.split('?')[0])
+        js = lambda o, s=200: route.fulfill(status=s, content_type='application/json', headers={'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*'}, body=json.dumps(o))
+        if u.startswith('http://app/'):
+            n = u.split('?')[0][11:]
+            if n == '': return route.fulfill(status=200, content_type='text/html', body=HTML)
+            if n == 'geo.json': return route.fulfill(status=200, content_type='application/json', body=GEO)
+            if n == 'data/state.json': return js(dict(board={**F['board'], 'via': None}))
+            if n.startswith('fonts/'): return route.fulfill(status=200, content_type='font/woff2', body=(ORDNER / n).read_bytes())
+            return js({}) if n == 'fassung.json' else route.abort()
+        if 'open-meteo' in u: return js(dict(current=dict(temperature_2m=-2.3, weather_code=3, wind_speed_10m=11.5, wind_direction_10m=265, wind_gusts_10m=38), hourly=dict(time=[T - T % 3600 - 14 * 3600 + i * 3600 for i in range(48)], temperature_2m=[-4 + (i % 24) / 6 for i in range(48)], weather_code=[3] * 48)))
+        if 'api.adsb.lol' in u: return js(dict(now=T * 1000, ac=[dict(hex='abc123', flight='AUA1 ', lat=47.5, lon=11.9, alt_baro=9000, gs=250, track=230)]))
+        if pg.zustand['server'] == 'weg': return route.abort()
+        if '/state' in u: return js(dict(v=3, generated=T, source='FlyItalyADSB + adsb.lol', aircraft=[dict(hex='fremd1', cs='DLH9AB', reg='D-AIAB', type='A320', lat=47.6, lon=11.6, alt=34000, ground=False, gs=430, trk=170, vr=0, seen=3)], trk=[{k: v for k, v in x.items() if k != 'tr' or 'tr=1' in u} for x in F['trk']], zu=F['zu'], pt={}, board=F['board'], errors=[],
+                                         nets={'FlyItalyADSB': dict(n=23, alter=6, pause=0), 'adsb.lol': dict(n=19, alter=20, pause=0)}, stand=dict(verfolgt=T - 6, gesucht=9, fehler=None, tafel=dict(weg='direkt'), partner=dict(um=T - 60, fehler=[]))))
+        return js({})
+    pg.route('**/*', netz); pg.goto('http://app/'); pg.clock.pause_at(dt.datetime.fromtimestamp(T + 3, dt.timezone.utc)); pg.wait_for_timeout(150); lauf(pg, 3000); pg.add_style_tag(content=RUHE); lauf(pg, 2000)
+    return c, pg
+
+
+def lauf(pg, ms): pg.clock.run_for(ms); pg.wait_for_timeout(50)
+
+
+def pruefe(name, ok, was=''):
+    if not ok: FEHLER.append(f'{name}: {was}'); print('  FEHLER', name, was)
+
+
+def klick(pg, s, ms=900):
+    e = [x for x in pg.query_selector_all(s) if x.is_visible()]
+    if not e: return False
+    try: e[0].click(timeout=2500)
+    except Exception as x: pruefe('Antippen von ' + s, False, 'liegt unter etwas anderem: ' + next((z.strip()[:150] for z in str(x).split('\n') if 'intercepts' in z), str(x)[:100])); return False
+    lauf(pg, ms); return True
+
+
+def tippe_flieger(pg):   # auf den ersten Flieger der flachen Karte tippen
+    q = pg.evaluate("(()=>{const e=[...document.querySelectorAll('#scope .pt circle')].map(e=>e.getBoundingClientRect()).find(r=>{const t=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return t&&t.closest('.pt')});return e&&[e.x+e.width/2,e.y+e.height/2]})()")
+    if q: pg.mouse.click(*q); lauf(pg, 1500)
+    return bool(q)
+
+
+def blick(pg, name):
+    pruefe(name, not pg.fehler, pg.fehler[:2]); pg.fehler.clear(); r = pg.evaluate(RAND); pruefe(name, not r, r)
+    if BILDER: BILDER.mkdir(parents=True, exist_ok=True); pg.screenshot(path=str(BILDER / (name.replace(' ', '_') + '.png')))
+
+
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    for g, vp in GROESSEN.items():
+        for fall in ('wt_1704', 'sa_1220', 'wt_2056'):
+            n = f'{g} {fall}'; print(n); schmal = vp[0] < 900; c, pg = oeffne(b, fall, g, ls={'neuHandyAuto': True}); blick(pg, n + ' Check-in')
+            if fall == 'wt_1704':
+                t = pg.inner_text('#nCi' if schmal else '#nCiL'); pruefe(n, 'U2 8700' in t and '17:20' in t and 'bei Hall' in t, 'Check-in zeigt U2 8700 bis 17:20 nicht richtig: ' + t[:200].replace('\n', ' '))
+            if klick(pg, '[data-fr=ci]'):
+                h = pg.evaluate("[...document.querySelectorAll('.nz.zu')].map(e=>Math.round(e.getBoundingClientRect().height))"); pruefe(n, not h or max(h) - min(h) <= 2, f'frühere Zeilen verschieden hoch {h}'); blick(pg, n + ' frühere')
+            if klick(pg, '#nListe .nz .voll'): blick(pg, n + ' Details')
+            if schmal and klick(pg, '[data-mini]'): blick(pg, n + ' kleiner Radar')
+            if schmal: klick(pg, '.nnav [data-n=ra]', 2500); blick(pg, n + ' Radar')
+            for a in ('tal', 'karte'):
+                if klick(pg, f'#nRad [data-radar={a}]', 1500): blick(pg, n + ' ' + a)
+            for a in ('3d', 'ringe', 'lotse', 'hoehe', '2d'):
+                if klick(pg, f'.nart [data-art="{a}"]', 1200): blick(pg, n + ' Karte ' + a)
+            if tippe_flieger(pg): blick(pg, n + ' angetippt'); pruefe(n, pg.is_visible('#rinfo.on'), 'kein Infofenster nach dem Antippen'); klick(pg, '#rclose')
+            if klick(pg, '[data-flug]', 1500): blick(pg, n + ' gewählt'); klick(pg, '[data-fit=near]'); klick(pg, '#rclose')
+            if schmal:
+                for a in ('ra', 'fl'): klick(pg, f'.nnav [data-n={a}]')
+                blick(pg, n + ' Ankünfte'); klick(pg, '#nFl [data-fl=dep]'); blick(pg, n + ' Abflüge')
+            klick(pg, '.nnav [data-n=ein]') or klick(pg, '.nrd[data-n=ein]'); blick(pg, n + ' Einstellungen'); pruefe(n, 'Philipp Pfitscher' in pg.inner_text('#nEin') and 'ODbL' in pg.inner_text('#nEin'), 'Impressum oder Quellen fehlen')
+            klick(pg, '[data-e=quellen]'); blick(pg, n + ' Datenquellen'); pg.keyboard.press('Escape'); klick(pg, '.nnav [data-n=ein]') or klick(pg, '.nrd[data-n=ein]'); klick(pg, '[data-e=zeiten]'); blick(pg, n + ' Zeiten')
+            pg.keyboard.press('Escape')
+            if not schmal: klick(pg, '#nStift'); blick(pg, n + ' Fenster anpassen'); klick(pg, '[data-aus=tag]'); klick(pg, '[data-her=tag]'); klick(pg, '[data-fertig]'); blick(pg, n + ' danach')
+            fremd = {a for a in pg.abrufe if not any(x in a for x in ('http://app/', 'flugradar.phildemil.workers.dev', 'api.open-meteo.com'))}; pruefe(n, not fremd, f'unerwartete Abrufe {fremd}'); c.close()
+
+    print('Zuordnung ohne Signal'); c, pg = oeffne(b, 'wt_1704', 'Handy'); lauf(pg, 1000)
+    pg.evaluate("Date.now=(o=>()=>o()+200000)(Date.now)"); lauf(pg, 20000); blick(pg, 'Flieger ohne Signal'); c.close()
+
+    print('Ein Fenster ist kaputt'); c, pg = oeffne(b, 'wt_1704', 'Laptop', extra="const alt=SVGElement.prototype.getBoundingClientRect;Object.defineProperty(SVGTextContentElement.prototype,'getComputedTextLength',{value(){throw new Error('Test-Absturz')}})")
+    klick(pg, '#nRad [data-radar=tal]', 1500); t = pg.inner_text('#nFa'); pruefe('kaputtes Fenster', 'Ankünfte' in t and 'London' in t and '17:0' in pg.inner_text('#nKopf'), 'die anderen Fenster stehen'); pruefe('kaputtes Fenster', any(a.startswith('POST') and a.endswith('/fehler') for a in pg.abrufe), 'Fehler wurde nicht gemeldet'); c.close()
+
+    print('Server fällt aus'); c, pg = oeffne(b, 'wt_1704', 'Handy', server='weg'); lauf(pg, 5000); t = pg.inner_text('#nCi'); pruefe('Server weg', 'U2 8700' in t and 'nicht erreichbar' in t, t[:200])
+    pg.zustand['server'] = 'gut'; lauf(pg, 45000); t = pg.inner_text('#nCi'); pruefe('Server wieder da', 'nicht erreichbar' not in t and 'bei Hall' in t, t[:300]); pruefe('Server weg', not pg.fehler, pg.fehler[:2]); c.close()
+    b.close()
+print(f'{len(FEHLER)} Fehler'); sys.exit(1 if FEHLER else 0)

@@ -1,39 +1,50 @@
-# Check-in INN
+# Bandplan INN
 
-Arbeitsansicht für die Gepäckannahme am Flughafen Innsbruck: wann bei jedem Abflug die Annahme
-öffnet und schließt (Zeitleiste + Liste), dazu Ankünfte/Abflüge laut Flughafen und ein schlichtes Radar.
-
-Check-in-Zeiten pro Airline stehen in `rules.json` (Minuten vor planmäßigem Abflug). In der App
-lassen sie sich pro Gerät anpassen.
+Check-in-Zeiten, Flugtafel und Radar für den Flughafen Innsbruck, gemacht für die Gepäckannahme: Wann öffnet und schließt welcher
+Check-in, wo ist der Flieger dafür, wann landet er. Privates, nicht kommerzielles Hobbyprojekt.
 
 **App:** https://phildemil.github.io/Flugradar/
 
-## So funktioniert's
+## Aufbau
 
-Alles läuft auf GitHub, ohne eigenen Server und ohne weitere Konten:
+| Teil | Wo | Aufgabe |
+|---|---|---|
+| Website | `src/`, gebaut mit `scripts/bauen.py`, liegt auf GitHub Pages | zeigt an, rechnet nichts Wichtiges selbst |
+| Server | `worker/worker.js`, läuft bei Cloudflare | holt alle Daten, ordnet Flugzeug und Flug zu, merkt sich alles |
+| Ersatzweg | `scripts/tafel.py` in GitHub Actions | holt die Flugtafel, wenn der Server sie nicht bekommt |
 
-- `.github/workflows/update.yml` startet etwa alle 5 Minuten (GitHub kann Zeitpläne verzögern).
-- `scripts/update.py` holt die Daten und schreibt `data/state.json`.
-- Der Workflow veröffentlicht `index.html` und `data/state.json` auf GitHub Pages.
-- Die App lädt `data/state.json` jede Minute neu.
+Der Server besteht aus zwei Teilen in einer Datei. Den **Tracker** (Durable Object) gibt es genau einmal: Er arbeitet alle 15 Sekunden,
+auch wenn niemand die App offen hat. Der **Worker** beantwortet nur die Anfragen der App (`/state` alle 15 Sekunden, `/settings`).
+Alle Geräte bekommen dieselben fertigen Daten.
 
-Einstellung: Settings → Pages → Source muss auf **GitHub Actions** stehen.
+- `src/kern.js` Daten holen, Zeiten, flache Karte, Einstellungen
+- `src/ansicht.js` alles Sichtbare, `src/radar.js` 3D-Karte und weitere Radaransichten
+- `src/grund.css`, `src/ansicht.css`, `src/ansicht.html`, `src/seite.html` Aussehen und Gerüst
+- `rules.json` Check-in-Zeiten je Airline (Minuten vor dem planmäßigen Abflug)
+
+## Ändern und veröffentlichen
+
+```
+npm install          # einmalig, dazu: pip install beautifulsoup4 lxml playwright
+npm run alles        # Code prüfen, Server testen, drei Samstage simulieren, Website im Browser testen
+```
+
+Ein Push auf `main` läuft durch dieselben Prüfungen. Erst wenn alle bestehen, setzt GitHub den Zweig `live` auf diesen Stand und
+veröffentlicht ihn. Schlägt eine fehl, bleibt die bisherige Website stehen. Der Server wird getrennt davon bei Cloudflare eingespielt.
+
+Schlüssel stehen nur als Secrets bei Cloudflare: `FLYITALY_KEY`, `AERODATABOX_KEY`, `SCHIPHOL_ID`, `SCHIPHOL_SECRET`, `GH_TOKEN`
+(nur dieses Projekt, nur „Actions“). Das Projekt ist öffentlich, hier darf nie einer hinein. `npm run stil` sucht danach.
+
+**Code zum Ändern vergessen?** In Cloudflare KV (Speicher `SETTINGS`) einen Eintrag `code_zuruecksetzen` mit beliebigem Inhalt anlegen.
+Beim nächsten Versuch in der App lässt sich ein neuer festlegen.
 
 ## Datenquellen
 
-- Flugtafel: Startseite von [innsbruck-airport.com](https://www.innsbruck-airport.com/)
-- Positionen: [adsb.lol](https://adsb.lol) (ODbL), Ersatz [adsb.fi](https://adsb.fi)
-- Routen und Flughäfen: [VRS standing data](https://github.com/vradarserver/standing-data) (CC0), einmal täglich
-- Radar-Hintergrund (`geo.json`): [Natural Earth](https://www.naturalearthdata.com/) (gemeinfrei), erzeugt mit `scripts/build_geo.py`
+- Flugtafel: [Flughafen Innsbruck](https://www.innsbruck-airport.com/)
+- Flugzeugpositionen: [FlyItalyADSB](https://flyitalyadsb.com/) (CC BY-SA 4.0), [adsb.lol](https://adsb.lol) (ODbL 1.0)
+- Start- und Landezeiten an anderen Flughäfen: deren öffentliche Flugtafeln, sonst [AeroDataBox](https://aerodatabox.com/)
+- Wetter: [Open-Meteo](https://open-meteo.com/) (CC BY 4.0)
+- Karte (`geo.json`, `src/geo_nah.json`, erzeugt mit `scripts/build_geo*.py`): [Natural Earth](https://www.naturalearthdata.com/) (gemeinfrei)
+- Schrift Barlow in `fonts/`: SIL Open Font License 1.1
 
-## Wichtig: Zeitplan
-
-GitHub startet den 5-Minuten-Zeitplan nur zuverlässig, wenn die `cron:`-Zeile in
-`.github/workflows/update.yml` zuletzt von einem echten Benutzer geändert wurde (nicht von einer App/einem Bot).
-Diese Zeile deshalb nur selbst im GitHub-Editor ändern.
-
-## Lizenzen
-
-- Code: privat, ohne Lizenz.
-- Zusammengestellte Daten (`data/state.json`): ODbL 1.0 (wegen der adsb.lol-Daten).
-- Schriften in `fonts/`: SIL Open Font License 1.1.
+Der Code ist öffentlich einsehbar, aber ohne Lizenz zur Weiterverwendung.

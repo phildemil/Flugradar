@@ -3,7 +3,7 @@
 //   Tracker (gibt es genau einmal)   holt Flugtafel, Radar und die Zeiten der Partnerflughäfen, ordnet Flugzeug und Flug zu, merkt sich alles
 //   Worker (jede Anfrage)            liefert der App den fertigen Stand, fragt für die Karte zusätzlich die Flieger im Umkreis ab
 //
-// Adressen: GET /state, GET/POST /settings, POST /code, POST /fehler, GET /stand (Zustand und Protokolle zur Fehlersuche)
+// Adressen: GET /state, GET/POST /settings, POST /code, POST /fehler, GET /stand (Zustand und Protokolle zur Fehlersuche, ohne Schiphol-Daten)
 // Quellen: FlyItalyADSB (CC BY-SA 4.0), adsb.lol (ODbL 1.0), Flughafen Innsbruck, Listen der Partnerflughäfen, AeroDataBox.
 // Schlüssel stehen nur als Secrets bei Cloudflare, nie hier.
 
@@ -683,13 +683,9 @@ function tkPoint(tr, a, t) {   // Punkt anhängen, Geraden ausdünnen
 
 // ---- Speicher des Trackers. Alles, was sich laufend ändert, liegt hier: 100.000 Schreibvorgänge am Tag sind frei (in Cloudflare KV nur 1.000) ----
 class Lager {
-  constructor(speicher, kv) { this.s = speicher; this.kv = kv; this.m = {}; }
+  constructor(speicher) { this.s = speicher; this.m = {}; }
   get(k) { return this.m[k] || (this.m[k] = this.lade(k).catch(e => { delete this.m[k]; throw e; })); }   // alle bekommen dasselbe Objekt, auch wenn mehrere gleichzeitig fragen
-  async lade(k) {
-    let v = await this.s.get(k);
-    if (v === undefined) { try { v = JSON.parse((await this.kv.get(k)) || '{}'); } catch (e) { v = {}; } await this.s.put(k, v); }   // einmalig: Umzug aus Cloudflare KV
-    return v;
-  }
+  async lade(k) { return (await this.s.get(k)) || {}; }
   async put(k, v) { this.m[k] = Promise.resolve(v); await this.s.put(k, v); }
 }
 
@@ -698,7 +694,7 @@ class Lager {
 const TAKT = 15000, RUNDE = 180000;
 export class Tracker {
   constructor(state, env) {
-    this.s = state; this.env = env; this.L = new Lager(state.storage, env.SETTINGS); this.c = { csiAt: 0, n: 0, rundeAt: 0 };
+    this.s = state; this.env = env; this.L = new Lager(state.storage); this.c = { csiAt: 0, n: 0, rundeAt: 0 };
     state.blockConcurrencyWhile(async () => { this.T = (await state.storage.get('tr')) || { t: {}, at: 0 }; });
   }
   async fetch(req) {
@@ -710,7 +706,7 @@ export class Tracker {
     const snap = await this.L.get('snap');
     if (u.pathname === '/stand') {
       const obs = await this.L.get('obs');
-      return json({ jetzt: wien(now), stand: this.stand(snap), zuordnung: (T.z && T.z.log) || [], sicht: await this.L.get('sicht'), starts: { bound: obs.bound || {}, deps: obs.deps || {}, log: obs.log || [] }, rufzeichen: await this.L.get('cslog'), fehler: await this.L.get('fehler') });
+      return json({ jetzt: wien(now), stand: this.stand(snap), zuordnung: (T.z && T.z.log) || [], sicht: await this.L.get('sicht'), starts: { bound: obs.bound || {}, deps: Object.fromEntries(Object.entries(obs.deps || {}).filter(([, v]) => v.ap !== 'AMS')), log: obs.log || [] }, rufzeichen: await this.L.get('cslog'), fehler: await this.L.get('fehler') });
     }
     const full = u.searchParams.get('tr') === '1', trk = Object.values(T.t).filter(x => s - x.a.at < 1500).map(x => ({ ...x.a, kn: x.kn, ...(full ? { tr: x.p } : {}) }));
     return json({ at: T.at, trk, zu: zuAus(T.z, now, T.b), pt: partnerZeiten(T.b, snap, now), b: T.b || null, stand: this.stand(snap) });

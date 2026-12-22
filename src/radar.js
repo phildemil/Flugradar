@@ -23,7 +23,7 @@ function dDaten(){                                                      // Flieg
   Object.assign(f,{p,k,m:m==null?null:m,tr,tr0:tr,name:nKurz(p.fl.place)+' '+p.fl.flights[0],kz:nKurz(p.fl.place),nr:p.fl.flights[0],ort:nOrt(p.fl.place),land:e&&e.da?e.at:0,ph:k==='dep'?nPhase(p.fl):null,zeit:k==='arr'?(w?w.zeit:fTime(p.fl)):fTime(p.fl),am:p.ground});
  }
  for(const a of data&&data.board&&data.board.arrivals||[]){              // Signal schon weg, aber eben gelandet
-  const w=nAnk(a),h=a.zu&&a.zu.hex||(LANDED[akey(a)]||{}).hex;if(!w.da||!h||now-w.zeit>180000||now<w.zeit||da.has(h))continue;da.add(h);const alt=DR.F.get(h)||{hex:h},b=PISTE[0],c=PISTE[1],p=alt.p&&alt.p.fl===a?alt.p:{hex:h,fl:a,trk:260,gs:0,vr:0,alt:1907};
+  const w=nAnk(a),h=a.zu&&a.zu.hex;if(!w.da||!h||now-w.zeit>180000||now<w.zeit||da.has(h))continue;da.add(h);const alt=DR.F.get(h)||{hex:h},b=PISTE[0],c=PISTE[1],p=alt.p&&alt.p.fl===a?alt.p:{hex:h,fl:a,trk:260,gs:0,vr:0,alt:1907};
   DR.F.set(h,Object.assign(alt,{p,k:'arr',m:0,tr:[],tr0:[],name:nKurz(a.place)+' '+a.flights[0],kz:nKurz(a.place),nr:a.flights[0],ort:nOrt(a.place),zeit:w.zeit,land:w.zeit,am:false,fest:[c[0]+(b[0]-c[0])*.7,c[1]+(b[1]-c[1])*.7]}));
  }
  for(const h of DR.F.keys())if(!da.has(h))DR.F.delete(h);
@@ -227,7 +227,7 @@ function dHoch(g,t){
   if(dRaus(f))continue;const col=C[f.k];let P,z;
   if(f.k==='arr'){P=f.tr.map(p=>[X(f.m+(now-p[3])/60000),Y(p[2])]).filter(p=>p[0]>li);z=[X(Math.min(max,f.m)),Y(f.h)];dPunkte(g,Array.from({length:40},(_,j)=>{const m=Math.min(max,f.m)*(1-j/39);return[X(m),Y(dHoehe(f,m))]}),col,t)}
   else{const st=f.tr.length?f.tr[0][3]:now;P=f.tr.map(p=>[re+Math.min(45,(p[3]-st)/60000)*dk,Y(p[2])]);z=[re+Math.min(45,(now-st)/60000)*dk,Y(f.h)]}
-  dSpur(g,[...P,z],col);const v=P.length?P[P.length-1]:[z[0]-9,z[1]],w=f.k==='arr'?(f.m<24?Math.PI/2+.28:Math.PI/2):f.h>9500?Math.PI/2:Math.PI/2-.5;L.push({f,x:z[0],y:z[1],w});
+  dSpur(g,[...P,z],col);const w=f.k==='arr'?(f.m<24?Math.PI/2+.28:Math.PI/2):f.h>9500?Math.PI/2:Math.PI/2-.5;L.push({f,x:z[0],y:z[1],w});
  }
  g.fillStyle=C.ink;g.fillRect(li,yb,W-li-20*s,2*s);for(let m=max>30?10:5;m<=max;m+=max>30?10:5){g.fillRect(X(m)-s,yb,2*s,7*s);dT(g,m===max||m+(max>30?10:5)>max?m+' min':m,X(m),yb+26*s,15,{an:'center'})}
  if(dep)dT(g,'seit dem Start',W-24*s,yb+26*s,15,{an:'right',c:C.mute});dInn(g,re,yb+13*s);for(const q of L)dFlieger(g,q.x,q.y,q.w,C[q.f.k],2.4);DR.hit=L;dSchild(g,L,[[re-24*s,yb-2,re+24*s,yb+28*s],[0,0,li,H],[0,yb,W,H]],{drei:f=>dM(f.h)});

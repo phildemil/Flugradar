@@ -1,0 +1,96 @@
+/* Grundlage: Schriften, Farben, Karte, Fenster „Zeiten pro Airline“ */
+/* Schriften liegen im Repo (SIL Open Font License) – keine Verbindung zu Google */
+@font-face{font-family:"Barlow";font-weight:400;font-style:normal;font-display:swap;src:url(fonts/barlow-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow";font-weight:500;font-style:normal;font-display:swap;src:url(fonts/barlow-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow";font-weight:600;font-style:normal;font-display:swap;src:url(fonts/barlow-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow";font-weight:700;font-style:normal;font-display:swap;src:url(fonts/barlow-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-weight:600;font-style:normal;font-display:swap;src:url(fonts/barlow-condensed-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-weight:700;font-style:normal;font-display:swap;src:url(fonts/barlow-condensed-latin-700-normal.woff2) format("woff2")}
+:root{--land:#f8f1dc;--sea:#a9dbf1;--river:#5aaedb;--mapink:#2b2a28;--mapink2:#55514a;--bg:#f3f3f0;--panel:#fff;--ink:#121418;--mute:#686e77;--line:#e4e4df;--soft:#eceee9;--arr:#ff4a1c;--dep:#1d6fff;--open:#12924f;--openbg:#d9f2e3;--warn:#c77700;--hl:#fff3ee;--oth:#9aa0a8;--zebra:#f6f7f3;--pick:#fff0b8}
+@media (prefers-color-scheme:dark){:root{--land:#2a3036;--sea:#1d4763;--river:#3f8cbd;--mapink:#d9dde2;--mapink2:#b4bac2;--bg:#0e1013;--panel:#15181d;--ink:#eef0f3;--mute:#8d949e;--line:#262a31;--soft:#1d2127;--open:#3ec27a;--openbg:#173326;--warn:#f0a53a;--hl:#2a1a14;--oth:#5c636d;--zebra:#1a1d22;--pick:#3a3214}}
+*{box-sizing:border-box;min-width:0}
+:root{color-scheme:light dark}
+*{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--mute) 45%,transparent) transparent}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--mute) 45%,transparent);border-radius:8px;border:2px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-thumb:hover{background-color:var(--mute)}
+::-webkit-scrollbar-corner{background:transparent}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.4 Barlow,system-ui,sans-serif;display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--dep);outline-offset:2px}
+.tk{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%}
+.tk>span{display:inline-block;white-space:nowrap}
+.tk.run{text-overflow:clip;margin-left:-6px;padding-left:6px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 6px,#000 calc(100% - 14px),transparent);mask-image:linear-gradient(90deg,transparent,#000 6px,#000 calc(100% - 14px),transparent)}
+.tk.run>span{animation:tick var(--dur,8s) linear infinite}
+.tk .tsep{font-style:normal;padding:0 .6em;opacity:.6}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:9px;height:38px;padding:0 12px;font-weight:600;cursor:pointer}
+h2{font:700 15px Barlow,sans-serif;color:var(--mute);margin:22px 0 8px;display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+h2:first-child{margin-top:4px}
+.mmlive{animation:mmpulse 1.6s ease-in-out infinite}@keyframes mmpulse{50%{opacity:.35}}@media (prefers-reduced-motion:reduce){.mmlive{animation:none}}
+#staleBoard{margin:0 14px 8px;padding:8px 12px;border-radius:10px;background:color-mix(in srgb,#e0a526 16%,var(--panel));color:var(--ink);font:600 13px/1.35 Barlow,sans-serif;border:1px solid color-mix(in srgb,#e0a526 45%,transparent)}
+.mm{--ctry:#c3c7cd;--land:#ffffff;--sea:#dcedf8;--river:#b3d4ea;--geo:#b4b8bf;--geotxt:#7d838c;--mapink:#1c1d20;--mapink2:#3d3a35;--panel:#ffffff;--ink:#121418;--mute:#5f656d;--line:#dcdcd6;--arr:#ff4a1c;--dep:#1d6fff;--oth:#8a9099}
+@media (prefers-color-scheme:dark){.mm{--ctry:#3d4757;--land:#1b212b;--sea:#12161d;--river:#2a3442;--geo:#3d4757;--geotxt:#8b94a3;--mapink:#f0f2f5;--mapink2:#c9ced6;--panel:#1b212b;--ink:#f0f2f5;--mute:#8b94a3;--line:#303846}}
+.mm text{font-family:Barlow,sans-serif}
+@keyframes tick{0%,12%{transform:translateX(0)}100%{transform:translateX(-50%)}}
+.scope{--ctry:#c3c7cd;--land:#ffffff;--sea:#dcedf8;--river:#b3d4ea;--geo:#b4b8bf;--geotxt:#7d838c;--mapink:#1c1d20;--mapink2:#3d3a35;--panel:#ffffff;--ink:#121418;--mute:#5f656d;--line:#dcdcd6;--arr:#ff4a1c;--dep:#1d6fff;--oth:#8a9099;
+  position:relative;margin:0 14px;flex:none;height:min(58vh,520px);border:1.5px solid var(--line);border-radius:14px;overflow:hidden;touch-action:none;cursor:grab;background:var(--land)}
+.scope.drag{cursor:grabbing}
+.scope svg{position:absolute;inset:0;width:100%;height:100%;display:block;user-select:none;-webkit-user-select:none}
+.mctl{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:6px;z-index:2}
+.mctl button{width:40px;height:40px;border-radius:10px;border:2px solid var(--mapink);background:var(--panel);color:var(--ink);font:700 22px/1 Barlow,sans-serif;cursor:pointer;display:grid;place-items:center;padding:0}
+.mctl button svg{position:static;width:20px;height:20px}
+@media(max-width:900px){.scope{height:62vh}}
+.scope text{font-family:Barlow,sans-serif}
+.scope .mapt{font-family:Barlow,sans-serif;font-weight:500}
+.scope .lab{font-family:"Barlow Condensed",Barlow,sans-serif}
+/* Infofenster schwebt unten in der Karte – die Seite wird dadurch nicht höher */
+#rinfo{position:absolute;left:10px;right:58px;bottom:10px;z-index:3;max-height:58%;overflow:auto;font-size:14px;background:var(--panel);color:var(--ink);border:2px solid var(--mapink);border-radius:12px;padding:10px 12px;display:none;box-shadow:0 6px 18px rgba(0,0,0,.25);cursor:default;touch-action:auto}
+#rinfo.on{display:block}
+#rinfo.top{top:10px;bottom:auto}
+#rinfo.sl,#rinfo.sr{top:10px;bottom:auto;width:min(290px,46%);max-height:calc(100% - 20px)}
+#rinfo.sl{left:10px;right:auto}#rinfo.sr{left:auto;right:58px}
+#rinfo h3{margin:0 0 4px;font:700 20px "Barlow Condensed",sans-serif;display:flex;justify-content:space-between}
+#rinfo h3 button{border:0;background:none;color:var(--mute);font-size:20px;cursor:pointer;line-height:1}
+#rinfo dl{display:grid;grid-template-columns:auto 1fr;gap:1px 10px;margin:0}
+#rinfo dt{color:var(--mute)}#rinfo dd{margin:0;font-variant-numeric:tabular-nums}
+#rinfo a{color:var(--dep)}
+#rinfo .rbs{display:flex;gap:8px;margin:8px 0 2px}#rinfo .rbs button{flex:1 1 auto;min-height:36px;padding:0 8px;white-space:nowrap;border:1px solid var(--line);border-radius:8px;background:var(--soft);color:var(--ink);font-family:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
+#rinfo .mi1{display:none}#rinfo.mini dl,#rinfo.mini .rfoot{display:none}#rinfo.mini .mi1{display:block}#rinfo.mini .rbs{margin:6px 0 0}
+#rinfo .rfoot{margin-top:4px;font-size:12.5px;color:var(--mute)}
+@media (prefers-color-scheme:dark){.scope{--ctry:#3d4757;--land:#1b212b;--sea:#12161d;--river:#2a3442;--geo:#3d4757;--geotxt:#8b94a3;--mapink:#f0f2f5;--mapink2:#c9ced6;--panel:#1b212b;--ink:#f0f2f5;--mute:#8b94a3;--line:#303846}}
+#settings{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-start;justify-content:center;z-index:50;overflow:auto;padding:5vh 12px}
+#settings.on{display:flex}
+.sbox{background:var(--panel);color:var(--ink);border-radius:14px;max-width:720px;width:100%;padding:18px 18px 14px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+.sbox h3{margin:0 0 4px;font:700 24px "Barlow Condensed",sans-serif}
+.sbox p{margin:0 0 12px;color:var(--mute);font-size:14px}
+.stab{width:100%;border-collapse:collapse;font-size:14px}
+.stab th{text-align:left;color:var(--mute);font-weight:600;padding:6px 6px;border-bottom:1px solid var(--line)}
+.stab td{padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+.stab input{width:72px;height:40px;border:1px solid var(--line);border-radius:8px;padding:0 8px;background:var(--bg);font-size:16px;text-align:right}
+.stab small{display:block;color:var(--mute);font-size:12px;margin-top:2px}
+.btn.pri{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+#smsg{font-size:13px;color:var(--open)}
+.stab tr.off td{opacity:.55}.stab tr.off td:first-child{opacity:1}
+.rel{display:flex;align-items:center;gap:6px;cursor:pointer;min-width:0}.rel .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rel input{width:20px!important;height:20px!important;accent-color:var(--open)}
+.btn.sm{height:34px;font-size:13px;padding:0 10px}
+.lnk{border:0;background:none;color:var(--dep);font-weight:600;cursor:pointer;padding:4px 6px 4px 0}
+@media(max-width:600px){
+ #settings{padding:0;align-items:stretch;overflow-y:auto;overflow-x:hidden}
+ .sbox{border-radius:0;box-sizing:border-box;min-height:100%;align-self:flex-start;max-width:none;padding:calc(env(safe-area-inset-top) + 14px) 14px 0;box-shadow:none}
+ .sbox h3{font-size:22px}
+ .stab,.stab tbody{display:block;width:100%}.stab thead{display:none}
+ .stab tr[data-c]{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 10px;padding:12px 0;border-bottom:1px solid var(--line)}
+ .stab tr[data-c] td{display:block;padding:0;border:0;max-width:none!important;min-width:0}
+ .stab tr[data-c] td:first-child{grid-column:1/-1}
+ .stab td:nth-child(2)::before,.stab td:nth-child(3)::before{display:block;font-size:12px;color:var(--mute);margin-bottom:3px;font-weight:600}
+ .stab td:nth-child(2)::before{content:"Öffnet (min vorher)"}.stab td:nth-child(3)::before{content:"Schließt (min vorher)"}
+ .stab tr[data-c] td input[type=number]{width:100%;box-sizing:border-box}
+ .stab tr[data-c] td:last-child{grid-column:1/-1}.stab tr[data-c] td:last-child:empty{display:none}
+ .stab tr[data-c] td:last-child .btn{width:100%}
+ .stab tr:not([data-c]),.stab tr:not([data-c]) td{display:block;padding:10px 0;border:0}
+ .rel .nm{white-space:normal}
+}
