@@ -50,19 +50,36 @@ function dSpur(g,P,col,b=2){                                          // nach hi
 }
 function dDeck(c,a){const m=/^#(..)(..)(..)$/.exec(c);return m?`rgba(${parseInt(m[1],16)},${parseInt(m[2],16)},${parseInt(m[3],16)},${a})`:c}
 function dPunkte(g,P,col,t,vor=1){if(P.length<2)return;g.save();g.setLineDash([.1,8*DR.s]);g.lineDashOffset=-vor*t*.012*DR.s%(8.1*DR.s);g.lineCap='round';g.lineWidth=1.7*DR.s;g.strokeStyle=dDeck(col,.55);dLinie(g,P);g.stroke();g.restore()}
-// Beschriftung ohne Überlappung; bleibt möglichst auf ihrer Seite
+// Beschriftung ohne Überlappung. Sie soll ruhig stehen: Ein Name bleibt auf seinem Platz, solange dort frei ist, wechselt nur, wenn ein besserer
+// Platz länger frei bleibt oder der alte wirklich verdeckt ist, und gleitet dann hinüber. Der eigene Flieger zählt nie als Hindernis.
+const dSanft=tau=>RUHIG.matches?1:1-Math.exp(-(DR.dt||0)/tau),dPix=v=>Math.round(v*(DR.dpr||1))/(DR.dpr||1);
 function dSchild(g,L,BX,opt={}){
- const s=DR.s;if(DR.sperr)BX.push(DR.sperr);for(const q of L)BX.push([q.x-13*s,q.y-13*s,q.x+13*s,q.y+13*s]);
+ const s=DR.s,t=performance.now(),W=opt.W||DR.W;if(DR.sperr)BX.push(DR.sperr);
+ const FB=L.map(q=>[q.x-13*s,q.y-13*s,q.x+13*s,q.y+13*s]),stoss=(a,b,z)=>!(a[2]+z<b[0]||a[0]-z>b[2]||a[3]+z<b[1]||a[1]-z>b[3]);
  // Viele Flieger: nur die vier wichtigsten (als Nächstes am Landen, gerade gestartet) mit zweiter Zeile, die anderen nur mit Nummer; die Maus zeigt alles
- const wi=f=>f.hex===DR.hov?-9:f.land||f.am?50:f.k==='arr'?f.m??90:20+Math.min(60,f.m||0),R=[...L].sort((x,y)=>wi(x.f)-wi(y.f)),viel=L.length>5;
+ for(const q of L){const f=q.f,w=f.hex===DR.hov?-9:f.land||f.am?50:f.k==='arr'?f.m??90:20+Math.min(60,f.m||0);if(f.wi==null||Math.abs(w-f.wi)>1.5)f.wi=w}
+ const R=[...L].sort((x,y)=>x.f.wi-y.f.wi||(x.f.hex<y.f.hex?-1:1)),viel=DR.viel=L.length>(DR.viel?4:5);
  for(const q of R){
-  const kurz=(viel&&R.indexOf(q)>3||q.f.am&&q.f.k==='arr')&&q.f.hex!==DR.hov,f=q.f,b=f.name,a=kurz?'':dWort(f)+(opt.drei&&opt.drei(f)?', ':''),c=!kurz&&opt.drei?opt.drei(f):'',F1=`600 ${14.5*s}px Barlow,sans-serif`,F2=`400 ${13*s}px Barlow,sans-serif`;g.font=F1;let w=g.measureText(b).width;g.font=F2;const wa=g.measureText(a).width,wz=wa+g.measureText(c).width;w=Math.max(w,wz);
-  const h=(kurz?19:36)*s,K=[[17,kurz?5:-3,1],[-17,kurz?5:-3,-1],[17,22,1],[-17,22,-1],[0,-34,0],[0,32,0],[42,-40,1],[-42,-40,-1],[42,46,1],[-42,46,-1],[64,8,1],[-64,8,-1],[84,60,1],[-84,60,-1],[130,20,1],[-130,20,-1]].map(([x,y,d],i)=>{const X=q.x+x*s,Y=q.y+y*s,l=d>0?X:d<0?X-w:X-w/2;return{i,X,Y,d,l,r:[l-4*s,Y-14*s,l+w+4*s,Y-14*s+h]}});
-  const frei=k=>k.r[0]>6&&k.r[2]<(opt.W||DR.W)-6&&k.r[1]>(opt.oben||4)&&k.r[3]<DR.H-4&&!BX.some(b=>!(k.r[2]<b[0]||k.r[0]>b[2]||k.r[3]<b[1]||k.r[1]>b[3]));
-  const sei=Math.sign(L.reduce((a,o)=>o!==q&&Math.hypot(o.x-q.x,o.y-q.y)<60*s?a+q.x-o.x:a,0)),ko=k=>k.i+(sei&&k.d!==sei?7:0),fr=K.filter(frei).sort((a,b)=>ko(a)-ko(b)),k=f.sk!=null&&frei(K[f.sk])&&ko(K[f.sk])<ko(fr[0])+4?K[f.sk]:fr[0];if(!k){f.sk=null;continue}f.sk=k.i;BX.push(k.r);
-  if(k.i>5){g.strokeStyle=dDeck(DR.C.mute,.45);g.lineWidth=s;dLinie(g,[[q.x+k.d*11*s,q.y+Math.sign(k.Y-q.y)*5*s],[k.X-k.d*4*s,k.Y+(k.Y<q.y?6:-3)*s]]);g.stroke()}
-  const y2=k.Y+17*s,x2=k.d>0?k.l:k.d<0?k.l+w-wz:q.x-wz/2;dT(g,b,k.d<0?k.l+w:k.d>0?k.l:q.x,k.Y,kurz?13:14.5,{w:kurz?500:600,c:kurz?DR.C.mute:DR.C.ink,an:k.d>0?'left':k.d<0?'right':'center',hb:3});if(a)dT(g,a,x2,y2,13,{hb:3,c:f.k==='arr'&&!f.land?DR.C.ink:DR.C.mute});if(c)dT(g,c,x2+wa,y2,13,{hb:3,c:DR.C.mute});
+  const f=q.f,eig=L.indexOf(q),kurz=(viel&&R.indexOf(q)>3||f.am&&f.k==='arr')&&f.hex!==DR.hov,a=dWort(f)+(opt.drei&&opt.drei(f)?', ':''),c=opt.drei?opt.drei(f):'';
+  g.font=`${kurz?500:600} ${(kurz?13:14.5)*s}px Barlow,sans-serif`;const wb=g.measureText(f.name).width;g.font=`400 ${13*s}px Barlow,sans-serif`;const wa=g.measureText(a).width,wz=wa+g.measureText(c).width,wn=kurz?wb:Math.max(wb,wz);
+  if(!f.sw||wn>f.sw||wn<f.sw-14*s)f.sw=wn+3*s;const w=f.sw;                              // Breite zittert nicht mit jeder Sekunde mit
+  const h=(kurz?19:36)*s,K=[[17,kurz?5:-3,1],[-17,kurz?5:-3,-1],[17,22,1],[-17,22,-1],[0,-34,0],[0,32,0],[42,-40,1],[-42,-40,-1],[42,46,1],[-42,46,-1],[64,8,1],[-64,8,-1],[84,60,1],[-84,60,-1],[130,20,1],[-130,20,-1]].map(([x,y,d],i)=>{const X=q.x+x*s,Y=q.y+y*s,l=d>0?X:d<0?X-w:X-w/2;return{i,x:x*s,y:y*s,d,r:[l-4*s,Y-14*s,l+w+4*s,Y-14*s+h]}});
+  const frei=(k,z)=>k.r[0]-z>4&&k.r[2]+z<W-4&&k.r[1]-z>(opt.oben||3)&&k.r[3]+z<DR.H-3&&!BX.some(b=>stoss(k.r,b,z))&&!FB.some((b,i)=>i!==eig&&stoss(k.r,b,z));
+  const su=L.reduce((m,o)=>o!==q&&Math.hypot(o.x-q.x,o.y-q.y)<60*s?m+q.x-o.x:m,0);if(!su||Math.abs(su)>12*s)f.sei=Math.sign(su);
+  const ko=k=>k.i+(f.sei&&k.d!==f.sei?7:0),best=K.filter(k=>frei(k,2*s)).sort((x,y)=>ko(x)-ko(y))[0];let k=f.sk==null?null:K[f.sk];
+  if(!k){k=best||null;f.neu=true}
+  else if(!frei(k,-3*s)){f.zu=f.zu||t;if(t-f.zu>350||DR.zieh){k=best||null;f.zu=0}}                 // verdeckt: kurz abwarten, dann ausweichen
+  else{f.zu=0;if(best&&ko(best)+4<=ko(k)){f.bes=f.bes||t;if(t-f.bes>2500){k=best;f.bes=0}}else f.bes=0}   // besserer Platz: erst, wenn er frei bleibt
+  f.sk=k?k.i:null;if(k){BX.push(k.r);f.zx0=k.x;f.zy0=k.y;f.za=k.d>0?0:k.d<0?1:.5;f.zl=k.i>5?1:0}else if(f.ax==null)continue;
+  if(f.neu&&!(f.sa>.1)||f.ax==null){f.ax=f.zx0;f.ay=f.zy0;f.al=f.za;f.sl=f.zl;f.s2=kurz?0:1;f.sa=f.sa||0}f.neu=false;
+  const e=dSanft(.16);f.ax+=(f.zx0-f.ax)*e;f.ay+=(f.zy0-f.ay)*e;f.al+=(f.za-f.al)*e;f.sl+=(f.zl-f.sl)*e;f.s2+=((kurz?0:1)-f.s2)*e;f.sa+=((k?1:0)-f.sa)*dSanft(.2);if(f.sa<.03)continue;
+  const x=q.x+f.ax,y=q.y+f.ay,v=g.globalAlpha,o=g.textAlign;
+  if(f.sl>.03){const d=f.al<.5?1:-1;g.globalAlpha=v*f.sa*f.sl;g.strokeStyle=dDeck(DR.C.mute,.45);g.lineWidth=s;dLinie(g,[[q.x+d*11*s,q.y+Math.sign(f.ay)*5*s],[x-d*4*s,y+(f.ay<0?6:-3)*s]]);g.stroke()}
+  g.globalAlpha=v*f.sa;const Y=dPix(y);dT(g,f.name,dPix(x-wb*f.al),Y,kurz?13:14.5,{w:kurz?500:600,c:kurz?DR.C.mute:DR.C.ink,hb:3});
+  if(f.s2>.03){g.globalAlpha=v*f.sa*f.s2;const x2=dPix(x-wz*f.al);dT(g,a,x2,Y+17*s,13,{hb:3,c:f.k==='arr'&&!f.land?DR.C.ink:DR.C.mute});if(c)dT(g,c,x2+wa,Y+17*s,13,{hb:3,c:DR.C.mute})}
+  g.globalAlpha=v;g.textAlign=o;
  }
+ BX.push(...FB);                                                       // Orte und Kilometer weichen den Fliegern aus
 }
 function dInn(g,x,y){const s=DR.s;g.fillStyle=DR.C.ink;g.fillRect(x-17*s,y-9.5*s,34*s,19*s);dT(g,'INN',x,y+4.7*s,13,{w:700,c:DR.C.bg,an:'center',halo:0})}
 const dOrte=()=>{const m=new Map();for(const f of DR.F.values()){const l=placeLL(f.p.fl.place);if(l)m.set(f.ort,l)}for(const [n,a,b]of[['München',48.14,11.58],['Zürich',47.38,8.54],['Stuttgart',48.78,9.18],['Frankfurt',50.11,8.68],['Paris',48.86,2.35],['Prag',50.08,14.43],['Mailand',45.46,9.19]])if(!m.has(n))m.set(n,[a,b]);return[...m].map(([n,l])=>{const[x,y]=km(l[0],l[1]);return[n,x,-y]})};
@@ -89,7 +106,14 @@ function dModell(g,x,y,dx,dy,col,gr){
 }
 // Orte und Kilometer erst nach den Fliegern schreiben, und nur wo Platz ist: nichts liegt übereinander
 function dNamen(g,L,BX){
- if(DR.sperr)BX.push(DR.sperr);for(const n of L){g.font=`400 ${n.sz*DR.s}px Barlow,sans-serif`;const w=g.measureText(n.t).width,x0=n.an==='center'?n.x-w/2:n.x,b=[x0-5*DR.s,n.y-n.sz*DR.s,x0+w+5*DR.s,n.y+5*DR.s];if(b[0]<2||b[2]>(n.W||DR.W)-2||b[1]<2||b[3]>DR.H-2||BX.some(q=>!(b[2]<q[0]||b[0]>q[2]||b[3]<q[1]||b[1]>q[3])))continue;BX.push(b);dT(g,n.t,n.x,n.y,n.sz,{c:DR.C.mute,an:n.an||'left',hc:n.hc})}
+ if(DR.sperr)BX.push(DR.sperr);const s=DR.s,t=performance.now(),M=DR.nz||(DR.nz=new Map());
+ for(const n of L){
+  g.font=`400 ${n.sz*s}px Barlow,sans-serif`;const w=g.measureText(n.t).width,x0=n.an==='center'?n.x-w/2:n.x,b=[x0-5*s,n.y-n.sz*s,x0+w+5*s,n.y+5*s],k=N.bild+n.t;
+  const will=!(b[0]<2||b[2]>(n.W||DR.W)-2||b[1]<2||b[3]>DR.H-2||BX.some(q=>!(b[2]<q[0]||b[0]>q[2]||b[3]<q[1]||b[1]>q[3])));let m=M.get(k);
+  if(!m||t-m.t>1500)M.set(k,m={an:will,a:will?1:0,seit:0});m.t=t;
+  if(will===m.an)m.seit=0;else{m.seit=m.seit||t;if(t-m.seit>(m.an?150:900)){m.an=will;m.seit=0}}        // weg geht schnell, wieder da erst, wenn der Platz frei bleibt
+  m.a+=((m.an?1:0)-m.a)*dSanft(.15);if(will&&m.an)BX.push(b);if(m.a<.03)continue;const v=g.globalAlpha;g.globalAlpha=v*m.a;dT(g,n.t,n.x,n.y,n.sz,{c:DR.C.mute,an:n.an||'left',hc:n.hc});g.globalAlpha=v;
+ }
 }
 function dBasis3(g){
  const {W,H,C}=DR,K=dKamera(),v=g.createLinearGradient(0,0,0,H);v.addColorStop(0,C.bg);v.addColorStop(.5,C.sea);v.addColorStop(1,C.sea);g.fillStyle=v;g.fillRect(0,0,W,H);
@@ -109,9 +133,10 @@ function dBasis3(g){
  const st=DR.dist>240?[100,200,400,600,800]:DR.dist>110?[50,100,200,300,400]:DR.dist>45?[25,50,100,150]:[5,10,20,40];
  for(const r of st){const q=dNahSchnitt(Array.from({length:121},(_,i)=>[r*Math.sin(i*3*R),r*Math.cos(i*3*R)]),K,false);if(q.length<2)continue;dLinie(g,q.map(p=>K.pr(p[0],p[1])));g.stroke()}
  g.restore();
- DR.namen=[];
- const BX=K.pr(0,0)[2]>K.nah?[[K.pr(0,0)[0]-30*DR.s,K.pr(0,0)[1]-10*DR.s,K.pr(0,0)[0]+30*DR.s,K.pr(0,0)[1]+40*DR.s]]:[],nahe=DR.dist<200&&KM?KM.cities.filter(c=>Math.hypot(c.x-DR.mx,-c.y-DR.my)<DR.dist*1.5&&Math.hypot(c.x,c.y)>4).map(c=>[c.n,c.x,-c.y]):[];
- for(const [n,x,y]of dOrte().concat(nahe)){const p=K.pr(x,y);if(p[2]<=K.nah||p[0]<0||p[0]>W||p[1]<20)continue;const kb=[p[0]-6*DR.s,p[1]-12*DR.s,p[0]+(14+n.length*8)*DR.s,p[1]+9*DR.s];if(BX.some(b=>!(kb[2]<b[0]||kb[0]>b[2]||kb[3]<b[1]||kb[1]>b[3])))continue;BX.push(kb);g.fillStyle=C.mute;g.beginPath();g.arc(p[0],p[1],2*DR.s,0,7);g.fill();DR.namen.push({t:n,x:p[0]+8*DR.s,y:p[1]+4.5*DR.s,sz:13,hc:C.land})}
+ DR.namen=[];DR.oda=DR.oda||new Set();
+ const BX=K.pr(0,0)[2]>K.nah?[[K.pr(0,0)[0]-30*DR.s,K.pr(0,0)[1]-10*DR.s,K.pr(0,0)[0]+30*DR.s,K.pr(0,0)[1]+40*DR.s]]:[],nahe=DR.dist<200&&KM?KM.cities.filter(c=>Math.hypot(c.x-DR.mx,-c.y-DR.my)<DR.dist*1.5&&Math.hypot(c.x,c.y)>4).map(c=>[c.n,c.x,-c.y]).sort((a,b)=>(DR.oda.has(b[0])?1:0)-(DR.oda.has(a[0])?1:0)):[],oda=new Set();   // wer schon steht, bleibt stehen
+ for(const [n,x,y]of dOrte().concat(nahe)){const p=K.pr(x,y);if(p[2]<=K.nah||p[0]<0||p[0]>W||p[1]<20)continue;const e=(DR.oda.has(n)?-3:3)*DR.s,kb=[p[0]-6*DR.s-e,p[1]-12*DR.s-e,p[0]+(14+n.length*8)*DR.s+e,p[1]+9*DR.s+e];if(BX.some(b=>!(kb[2]<b[0]||kb[0]>b[2]||kb[3]<b[1]||kb[1]>b[3])))continue;BX.push(kb);oda.add(n);g.fillStyle=C.mute;g.beginPath();g.arc(p[0],p[1],2*DR.s,0,7);g.fill();DR.namen.push({t:n,x:p[0]+8*DR.s,y:p[1]+4.5*DR.s,sz:13,hc:C.land})}
+ DR.oda=oda;
  for(const r of st){const a=(DR.az+34)*R,p=K.pr(r*Math.sin(a),r*Math.cos(a));if(p[2]>K.nah&&p[1]>40)DR.namen.push({t:r+' km',x:p[0],y:p[1]-4*DR.s,sz:12,an:'center',hc:C.land})}
 }
 function d3D(g,t){
@@ -135,7 +160,9 @@ function d3D(g,t){
  const da=inn[2]>K.nah;if(da)for(const i of[0]){const u=(t/5200+i)%1;g.strokeStyle=dDeck(C.ink,.28*(1-u));g.lineWidth=s;g.beginPath();g.ellipse(inn[0],inn[1],(26+90*u)*s,(26+90*u)*s*Math.sin(DR.ti*R),0,0,7);g.stroke()}
  if(da)dInn(g,inn[0],inn[1]+21*s);
  // Stehen zwei am selben Fleck, rücken sie nebeneinander. Wer noch am Startflughafen ist, bleibt blass
- for(let n=0;n<4;n++)for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const a=L[i],b=L[j],l=Math.abs(b.x-a.x),m=20*s;if(Math.abs(b.y-a.y)>12*s||l>=m)continue;const w=(m-l)/2+.1,v=b.x>=a.x?1:-1;a.x-=v*w;b.x+=v*w}
+ for(const q of L)q.x0=q.x;const SE=DR.seite||(DR.seite=new Map());
+ for(let n=0;n<4;n++)for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const a=L[i],b=L[j],l=Math.abs(b.x-a.x),h=Math.abs(b.y-a.y)/(16*s),m=20*s*(1-h*h);if(h>=1||l>=m)continue;const k=a.f.hex+b.f.hex;if(!n&&(l>5*s||!SE.has(k)))SE.set(k,b.x>=a.x?1:-1);const v=SE.get(k),w=(m-(b.x-a.x)*v)/2;if(w>0){a.x-=v*w;b.x+=v*w}}
+ for(const q of L){const v=q.x-q.x0;q.f.nx=q.f.nx==null?v:q.f.nx+(v-q.f.nx)*dSanft(.3);q.x=q.x0+q.f.nx}
  for(const q of L)dModell(g,q.x,q.y,q.dx,q.dy,q.f.am&&q.f.k==='arr'?dDeck(C.arr,.6):C[q.f.k],q.f.am?1.9:2.3);
  const BX=da?[[inn[0]-24*s,inn[1]+4*s,inn[0]+24*s,inn[1]+36*s]]:[];DR.hit=L;dSchild(g,L.filter(q=>q.x>0&&q.x<DR.W&&q.y>0&&q.y<DR.H),BX,{drei:f=>f.am||f.land?dUnter(f):dM(f.h)});dNamen(g,DR.namen||[],BX);
 }
@@ -217,7 +244,7 @@ function dBild(t){
  const c=el.querySelector('canvas'),W=el.clientWidth,H=el.clientHeight,dpr=Math.min(2,devicePixelRatio||1);if(DR.W!==W||DR.H!==H||DR.dpr!==dpr){DR.W=W;DR.H=H;DR.dpr=dpr;c.width=W*dpr;c.height=H*dpr;DR.bk=''}
  DR.s=(N.form==='breit'?N.z:1)*(W<520?.86:1);if(t-DR.plan>1000||!DR.C){DR.plan=t;dFarben();dDaten()}for(const f of DR.F.values())dStand(f);
  {const q=$('.nart').getBoundingClientRect(),e=el.getBoundingClientRect();DR.sperr=[q.left-e.left-4,q.top-e.top-4,q.right-e.left+4,q.bottom-e.top+4]}
- const g=c.getContext('2d'),dt=Math.min(.2,Math.max(0,(t-DR.last)/1000)),ein=DR.last?1-Math.exp(-dt/.8):1;DR.last=t;g.setTransform(dpr,0,0,dpr,0,0);
+ const g=c.getContext('2d'),dt=Math.min(.2,Math.max(0,(t-DR.last)/1000)),ein=DR.last?1-Math.exp(-dt/.8):1;DR.last=t;DR.dt=dt;g.setTransform(dpr,0,0,dpr,0,0);
  if(art==='3d'){
   {const z=1/(1+Math.max(0,DR.F.size-4)*.12);DR.hk=DR.hk?DR.hk+(z-DR.hk)*ein:z}   // viele Flieger: flacher gezeichnet, dann bleibt es übersichtlich
   const r=dRichtung();if(!DR.hand||!DR.pass)DR.pass=dPassend();DR.max3=Math.max(1,DR.pass/7);const wd=DR.pass/DR.zo;DR.dist+=(wd-DR.dist)*(DR.hand?1:ein);
