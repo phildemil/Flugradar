@@ -419,7 +419,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='2.28 · 22.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='2.29 · 22.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -605,8 +605,11 @@ async function amsLoad(){
 function learnLandings(){
  const b=data&&data.board;if(!b)return;
  const now=Date.now();let ch=false;PRE={};
- for(const [k,v] of Object.entries(LANDED))if(now-v.at>14*3600e3){delete LANDED[k];ch=true}
+ // Gemerkte Landungen gelten nur für den Tag der Tafel: derselbe Flug fliegt morgen mit derselben Nummer und Uhrzeit, aber mit einem anderen Flugzeug
+ const zeit=new Map((b.arrivals||[]).map(a=>[akey(a),fTime(a)]));
+ for(const [k,v] of Object.entries(LANDED))if(now-v.at>14*3600e3||(v.day?v.day!==b.day:zeit.has(k)&&Math.abs(v.at-zeit.get(k))>3*3600e3)){delete LANDED[k];ch=true}
  for(const [k,v] of Object.entries(DLAND))if(now-v.at>14*3600e3){delete DLAND[k];store.set('dland',DLAND)}
+ for(const f of b.departures||[]){const L=DLAND[fid({...f,kind:'dep'})];if(L&&L.at<fTime(f)-20*60000){delete DLAND[fid({...f,kind:'dep'})];store.set('dland',DLAND)}}
  const hexes=new Set(Object.values(LANDED).map(v=>v.hex));
  for(const p of planes){
   if(p.ghost||p.far&&!(p.d<12&&p.fl))continue;
@@ -624,12 +627,12 @@ function learnLandings(){
   const k=akey(a);
   // Landezeit: am Boden jetzt, im Endanflug letzte Position plus Restweg (das Signal reißt oft kurz vor der Bahn ab)
   const at=p.ground?now:data.generated*1000-((p.seen||0)-p.d/(Math.max(p.gs||0,90)*1.852/3600))*1000,o=LANDED[k];
-  if(!o||o.hex!==p.hex){LANDED[k]={hex:p.hex,reg:p.reg||'',at,...(p.ground?{}:{est:1})};hexes.add(p.hex);ch=true}
+  if(!o||o.hex!==p.hex){LANDED[k]={day:b.day,hex:p.hex,reg:p.reg||'',at,...(p.ground?{}:{est:1})};hexes.add(p.hex);ch=true}
   else if(o.est&&!p.ground&&Math.abs(o.at-at)>8000){o.at=at;ch=true}
   else if(o.est&&p.ground){delete o.est;if(o.at>now)o.at=now;ch=true}
  }
  // Seite war beim Anflug nicht offen: der Worker kennt die letzte Position kurz vor der Bahn
- for(const f of b.arrivals||[]){const k=akey(f),o=!LANDED[k]&&obsFor(f),t=o&&TRKL.get(o.hex);if(t){LANDED[k]={hex:o.hex,reg:t.reg||'',at:t.at};hexes.add(o.hex);ch=true}}
+ for(const f of b.arrivals||[]){const k=akey(f),o=!LANDED[k]&&obsFor(f),t=o&&TRKL.get(o.hex);if(t){LANDED[k]={day:b.day,hex:o.hex,reg:t.reg||'',at:t.at};hexes.add(o.hex);ch=true}}
  // YAFT-Landungen zuordnen (nur eindeutig)
  if((YF.arr.length||YF.org.length)&&b.arrivals){
   const yT=e=>(e.actual||e.scheduled)*1000,pre=e=>String(e.cs||'').slice(0,3);
@@ -646,12 +649,12 @@ function learnLandings(){
    if(c.length!==1)continue;
    const k=akey(c[0]),rg=String(e.reg||'').normalize('NFD').replace(/[^A-Za-z0-9-]/g,'').toUpperCase();
    if(e._o){PRE[k]={hex:hx,reg:rg};continue}
-   if(!LANDED[k]){LANDED[k]={hex:hx,reg:rg,at:now,y:1};hexes.add(hx);ch=true}
+   if(!LANDED[k]){LANDED[k]={day:b.day,hex:hx,reg:rg,at:now,y:1};hexes.add(hx);ch=true}
   }
  }
  // YAFT (Flugnummer → Flugzeug, vom Worker): gelandet = bekannt, in der Luft = schon vor der Landung bekannt
  for(const f of b.arrivals||[]){const e=yflFor(f,'arr');if(!e)continue;const k=akey(f);
-  if(e.touchdown){if(!LANDED[k]){LANDED[k]={hex:e.hex,reg:e.reg,at:e.touchdown*1000,y:1};hexes.add(e.hex);ch=true}}
+  if(e.touchdown){if(!LANDED[k]){LANDED[k]={day:b.day,hex:e.hex,reg:e.reg,at:e.touchdown*1000,y:1};hexes.add(e.hex);ch=true}}
   else if(!LANDED[k])PRE[k]={hex:e.hex,reg:e.reg}}
  // Beim Start am Abflughafen beobachtet: damit ist auch der Umlauf-Abflug mit demselben Flugzeug bekannt
  for(const f of b.arrivals||[]){const k=akey(f),o=!LANDED[k]&&!PRE[k]&&obsFor(f);if(o)PRE[k]={hex:o.hex,reg:o.reg||''}}
@@ -884,8 +887,8 @@ function matchBoard(){
    }
    // Ankunft schon gelandet: ein Flugzeug weit weg von INN (auch am Boden, z. B. in Graz) ist längst woanders
    if(k==='arr'&&p.d>15&&(LANDED[akey(f)]||/gelandet/i.test(f.info||'')))return false;
-   // Abflug ist laut Tafel schon gestartet: ein Flugzeug weit weg am Boden ist längst irgendwo gelandet und fliegt einen anderen Flug
-   if(k==='dep'&&p.d>15&&p.ground&&/(gestartet|abgeflogen)/i.test(f.info||''))return false;
+   // Ein Abflug beginnt in Innsbruck: ein Flugzeug, das weit weg am Boden steht, ist entweder schon angekommen oder noch auf einem anderen Flug
+   if(k==='dep'&&p.d>15&&p.ground)return false;
    if(p.ground)return true;
    // Richtung muss stimmen: ein Abflug nach Bristol fliegt nicht Richtung Kroatien, ein Anflug aus London kommt nicht
    // von Süden. Geprüft wird die Lage des Fliegers von INN aus gegenüber der Richtung zum Ziel- bzw. Startort.
@@ -1171,7 +1174,7 @@ function arrEta(p){
 const etaTxt=p=>{const e=arrEta(p);if(e==null)return null;const be=(fTime(p.fl)-Date.now())/60000;
  return (Math.abs(e-be)>3?'laut Radar ':'')+(e<1.5?'Landung':`~${Math.round(e)} min`)};
 // Flieger am Boden eines anderen Flughafens: was er dort gerade macht
-const groundTxt=p=>{const o=p.fl?p.fl.place:'';return (p.gs>45?'startet':p.gs>3?'rollt':'steht')+(o?' in '+o:' am Boden, '+nf(p.d)+' km')};
+const groundTxt=p=>{const l=p.fl&&placeLL(p.fl.place),o=l&&dist(l[0],l[1],p.lat,p.lon)<30?p.fl.place:'';return (p.gs>45?'startet':p.gs>3?'rollt':'steht')+(o?' in '+o:' am Boden, '+nf(p.d)+' km')};
 function liveText(p,k){
  if(p.ground){
   if(p.d<6)return k==='dep'?(p.gs>5?'rollt':'am Boden'):(p.gs>40?'landet':'am Boden');
