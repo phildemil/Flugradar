@@ -45,6 +45,8 @@ start = "requestAnimationFrame(()=>{setRange(st.range||100);render()});load().th
 r(start, 'const GNAH=' + teil('geo_nah.json') + ';\n' + teil('radar.js') + teil('ansicht.js') + "requestAnimationFrame(()=>render());load().then(()=>loadLive());\n}\n</script>")
 i = h.index('<button id="toMap"></button>')
 h = h[:i] + '<style>\n' + teil('ansicht.css') + '</style>\n' + teil('ansicht.html') + h[i:]
+# Flache Karte: zwei Finger wie bei Fotos, was unter den Fingern liegt, bleibt dort
+r("   if(last)zoomAt(last.d/d,VW/2,VH/2); // Zoomen um die Kartenmitte\n", "   if(last){view.cx-=(mx-last.mx)*view.u;view.cy-=(my-last.my)*view.u;zoomAt(last.d/d,mx,my)}\n")
 r('<title>', '<meta name="robots" content="noindex">\n<title>Neu · ')
 pathlib.Path(ziel).write_text(h, encoding='utf-8')
 print('neu.html', len(h))

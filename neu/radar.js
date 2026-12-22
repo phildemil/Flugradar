@@ -92,7 +92,8 @@ function dKamera(){
  const az=DR.az*R,ti=DR.ti*R,ds=DR.dist,f=DR.H*1.12,cx=DR.W/2,cy=DR.H*(.86-.16*Math.sin(ti)*1.0)-DR.H*.06,ca=Math.cos(az),sa=Math.sin(az),ct=Math.cos(ti),st=Math.sin(ti),hf=ds/30000*(DR.hk||1),nah=ds*.16;
  const cam=(x,y,z)=>{x-=DR.mx;y-=DR.my;const v=x*sa+y*ca+ds*ct,q=z*hf-ds*st;return[x*ca-y*sa,v*st+q*ct,v*ct-q*st]};
  const boden=(X,Y)=>{const k=(cy-Y)/f,v=Math.min(5*ds,ds*st*(ct+k*st)/Math.max(.02,st-k*ct)),c0=(X-cx)/f*(v*ct+ds*st*st),q=v-ds*ct;return[c0*ca+q*sa,q*ca-c0*sa]};   // Punkt am Boden unter dem Zeiger, von der Mitte aus
- return{cam,nah,hf,boden,pr:(x,y,z=0)=>{const c=cam(x,y,z),d=Math.max(c[2],nah);return[cx+c[0]/d*f,cy-c[1]/d*f,c[2]]}};
+ const weit=2.2,rand=cy-f*st*(weit-ct)/(st*st+weit*ct);                         // oberhalb davon ist der Boden so fern, dass kleine Bewegungen riesig würden
+ return{cam,nah,hf,boden,rand,pr:(x,y,z=0)=>{const c=cam(x,y,z),d=Math.max(c[2],nah);return[cx+c[0]/d*f,cy-c[1]/d*f,c[2]]}};
 }
 const dPaare=l=>{const o=[];for(let i=0;i<l.a.length;i+=2)o.push([l.a[i],-l.a[i+1]]);return o};
 function dNahSchnitt(P,K,zu){                                           // Teile hinter der Kamera abschneiden
@@ -262,17 +263,30 @@ function dZeigen(){                                                     // vom Z
  const l=DART[N.bild]+[...DR.F.values()].map(f=>`. ${f.name} ${dWort(f)}`).join('');el.firstChild.setAttribute('aria-label',l);el.dataset.art=N.bild;
  if(!DR.raf)DR.raf=requestAnimationFrame(dBild);
 }
-// Bedienung: 3D drehen mit der linken Taste, verschieben mit der mittleren (oder Umschalt und links, am Handy mit zwei Fingern); Zeitringe und Lotsenschirm verschieben mit beiden
+// Bedienung mit der Maus: 3D drehen mit der linken Taste, verschieben mit der mittleren (oder Umschalt und links); Zeitringe und Lotsenschirm verschieben mit beiden.
+// Mit den Fingern wie bei Fotos: einer schiebt, zwei vergrößern und drehen, und was unter den Fingern liegt, bleibt unter den Fingern.
 {const el=$('#nDrei'),Z=new Map();let weit=0,ab=0,mi=null,schieb=false;
  const ort=e=>{const r=el.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]},flach=()=>N.bild==='ringe'||N.bild==='lotse',grenz=(v,g)=>Math.max(-g,Math.min(g,v));
  const rueck=(a,b)=>{                                                    // der Punkt unter dem Zeiger bleibt unter dem Zeiger
   if(flach()){DR.vx=grenz(DR.vx+b[0]-a[0],DR.W*3);DR.vy=grenz(DR.vy+b[1]-a[1],DR.H*3);return}
-  const K=dKamera(),p=K.boden(...a),q=K.boden(...b);DR.hand=true;DR.mx=grenz(DR.mx+p[0]-q[0],1400);DR.my=grenz(DR.my+p[1]-q[1],1400)};
- const naeher=(f,p)=>{if(N.bild==='3d'){DR.hand=true;DR.zo=Math.max(.3,Math.min(DR.max3||8,DR.zo*f))}else if(flach()){const v=Math.max(.4,Math.min(12,DR.vz*f)),M=dMitte(DR.W,DR.H),k=v/DR.vz;DR.vx+=(p[0]-M.cx)*(1-k);DR.vy+=(p[1]-M.cy)*(1-k);DR.vz=v}};
- el.addEventListener('pointerdown',e=>{if(e.target.closest('.nzen')||e.button>1)return;Z.set(e.pointerId,ort(e));weit=0;mi=null;schieb=e.button===1||e.shiftKey||flach();if(N.bild==='3d'||flach()){el.setPointerCapture(e.pointerId);DR.zieh=true}if(schieb&&N.bild!=='hoehe')el.style.cursor='grabbing';if(Z.size===2){const[a,b]=[...Z.values()];ab=Math.hypot(a[0]-b[0],a[1]-b[1]);mi=[(a[0]+b[0])/2,(a[1]+b[1])/2]}});
- el.addEventListener('pointermove',e=>{const v=Z.get(e.pointerId),p=ort(e);if(!v){const hi=DR.hit.map(q=>[Math.hypot(q.x-p[0],q.y-p[1]),q.f.hex]).sort((a,b)=>a[0]-b[0])[0];DR.hov=hi&&hi[0]<24*DR.s?hi[1]:'';el.style.cursor=DR.hov?'pointer':N.bild==='hoehe'?'':'grab';return}const dx=p[0]-v[0],dy=p[1]-v[1];weit+=Math.abs(dx)+Math.abs(dy);if(N.bild==='hoehe')return;Z.set(e.pointerId,p);if(weit<5)return;
-  if(Z.size===2){const[a,b]=[...Z.values()],n=Math.hypot(a[0]-b[0],a[1]-b[1]),m=[(a[0]+b[0])/2,(a[1]+b[1])/2];if(mi)rueck(mi,m);if(ab)naeher(n/ab,m);ab=n;mi=m}else if(schieb)rueck(v,p);else if(N.bild==='3d'){DR.hand=true;DR.az-=dx*.25;DR.ti=Math.max(14,Math.min(82,DR.ti+dy*.2))}});
- const los=e=>{if(!Z.delete(e.pointerId))return;mi=null;ab=0;DR.zieh=Z.size>0;el.style.cursor='';if(e.type==='pointerup'&&weit<5&&e.button!==1){const p=ort(e),q=DR.hit.map(q=>[Math.hypot(q.x-p[0],q.y-p[1]),q]).sort((a,b)=>a[0]-b[0])[0];if(q&&q[0]<28*DR.s)nKarte(q[1].f.p)}};
+  greif();const K=dKamera(),o=Math.max(0,K.rand-Math.min(a[1],b[1])),p=K.boden(a[0],a[1]+o),q=K.boden(b[0],b[1]+o);mitte(p,q)};
+ const mitte=(p,q)=>{DR.mx=grenz(DR.mx+p[0]-q[0],2200);DR.my=grenz(DR.my+p[1]-q[1],2200)};
+ const greif=()=>{if(!DR.hand){DR.hand=true;if(DR.pass)DR.zo=DR.pass/DR.dist}};                        // von der jetzigen Ansicht aus weiter, ohne Ruck
+ const zwei=(a,b,f,dw)=>{                                                // zwei Finger: Mitte a wandert nach b, Abstand mal f, gedreht um dw Grad
+  greif();const K=dKamera(),o=Math.max(0,K.rand-Math.min(a[1],b[1])),p=K.boden(a[0],a[1]+o);
+  DR.zo=Math.max(.3,Math.min(DR.max3||8,DR.zo*f));DR.dist=DR.pass/DR.zo;DR.az=(DR.az-dw+540)%360-180;mitte(p,dKamera().boden(b[0],b[1]+o))};
+ let wk=0,dreh=0,spur=[],schw=0,mehr=false;const wi=(a,b)=>Math.atan2(b[1]-a[1],b[0]-a[0])/R,schwung=()=>{                 // nach dem Loslassen kurz weitergleiten
+  const l=spur[spur.length-1],a=spur.find(q=>l&&l[2]-q[2]<90);spur=[];if(!l||!a||l[2]-a[2]<15||performance.now()-l[2]>60||RUHIG.matches)return;
+  let x=(l[0]-a[0])/(l[2]-a[2]),y=(l[1]-a[1])/(l[2]-a[2]);const v=Math.hypot(x,y);if(v<.25)return;const g=Math.min(1,2/v);x*=g;y*=g;let t=performance.now();const nr=++schw;
+  const z=()=>{if(nr!==schw||N.bild!=='3d')return;const n=performance.now(),d=Math.min(50,n-t);t=n;rueck([l[0],l[1]],[l[0]+x*d,l[1]+y*d]);const e=Math.exp(-d/220);x*=e;y*=e;if(Math.hypot(x,y)>.02)requestAnimationFrame(z)};requestAnimationFrame(z)};
+ const naeher=(f,p)=>{if(N.bild==='3d'){greif();DR.zo=Math.max(.3,Math.min(DR.max3||8,DR.zo*f))}else if(flach()){const v=Math.max(.4,Math.min(12,DR.vz*f)),M=dMitte(DR.W,DR.H),k=v/DR.vz;DR.vx+=(p[0]-M.cx)*(1-k);DR.vy+=(p[1]-M.cy)*(1-k);DR.vz=v}};
+ el.addEventListener('pointerdown',e=>{if(e.target.closest('.nzen')||e.button>1)return;schw++;Z.set(e.pointerId,ort(e));if(Z.size===1){weit=0;mehr=false}else mehr=true;spur=[];mi=null;schieb=e.button===1||e.shiftKey||flach()||e.pointerType==='touch';if(N.bild==='3d'||flach()){el.setPointerCapture(e.pointerId);DR.zieh=true}if(schieb&&N.bild!=='hoehe')el.style.cursor='grabbing';if(Z.size===2){const[a,b]=[...Z.values()];ab=Math.hypot(a[0]-b[0],a[1]-b[1]);mi=[(a[0]+b[0])/2,(a[1]+b[1])/2];wk=wi(a,b);dreh=0}});
+ el.addEventListener('pointermove',e=>{const v=Z.get(e.pointerId),p=ort(e);if(!v){const hi=DR.hit.map(q=>[Math.hypot(q.x-p[0],q.y-p[1]),q.f.hex]).sort((a,b)=>a[0]-b[0])[0];DR.hov=hi&&hi[0]<24*DR.s?hi[1]:'';el.style.cursor=DR.hov?'pointer':N.bild==='hoehe'?'':'grab';return}const dx=p[0]-v[0],dy=p[1]-v[1];weit+=Math.abs(dx)+Math.abs(dy);if(N.bild==='hoehe')return;Z.set(e.pointerId,p);if(weit<(e.pointerType==='touch'&&!mehr?9:5))return;
+  if(Z.size===2&&N.bild==='3d'){const[a,b]=[...Z.values()],n=Math.hypot(a[0]-b[0],a[1]-b[1]),m=[(a[0]+b[0])/2,(a[1]+b[1])/2],w=wi(a,b);let d=(w-wk+540)%360-180;wk=w;if(n<40)d=0;   // Finger dicht beisammen: Winkel ist nur Zittern
+   if(Math.abs(dreh)<6){dreh+=d;d=Math.abs(dreh)<6?0:dreh-Math.sign(dreh)*6}                 // erst ab 6° dreht sich etwas, damit die Karte beim Vergrößern gerade bleibt
+   if(mi&&ab)zwei(mi,m,n/ab,d);ab=n;mi=m}
+  else if(Z.size===2){const[a,b]=[...Z.values()],n=Math.hypot(a[0]-b[0],a[1]-b[1]),m=[(a[0]+b[0])/2,(a[1]+b[1])/2];if(mi)rueck(mi,m);if(ab)naeher(n/ab,m);ab=n;mi=m}else if(schieb){rueck(v,p);if(e.pointerType==='touch'&&N.bild==='3d'){spur.push([p[0],p[1],performance.now()]);if(spur.length>12)spur.shift()}}else if(N.bild==='3d'){DR.hand=true;DR.az-=dx*.25;DR.ti=Math.max(14,Math.min(82,DR.ti+dy*.2))}});
+ const los=e=>{if(!Z.delete(e.pointerId))return;mi=null;ab=0;DR.zieh=Z.size>0;el.style.cursor='';if(Z.size)spur=[];else if(e.type==='pointerup'&&e.pointerType==='touch'&&N.bild==='3d'&&!mehr)schwung();if(e.type==='pointerup'&&!mehr&&weit<(e.pointerType==='touch'?9:5)&&e.button!==1){const p=ort(e),q=DR.hit.map(q=>[Math.hypot(q.x-p[0],q.y-p[1]),q]).sort((a,b)=>a[0]-b[0])[0];if(q&&q[0]<28*DR.s)nKarte(q[1].f.p)}};
  el.addEventListener('pointerleave',()=>{DR.hov=''});el.addEventListener('pointerup',los);el.addEventListener('pointercancel',los);
  $('#nMap').addEventListener('mousedown',e=>{if(e.button===1)e.preventDefault()});   // mittlere Taste: kein Rollmodus des Browsers
  el.addEventListener('wheel',e=>{if(N.bild==='hoehe')return;e.preventDefault();naeher(Math.exp(-e.deltaY*.0012),ort(e))},{passive:false});
