@@ -1,9 +1,18 @@
-<div id="neu">
+<div id="neu" class="n-schmal n-ci">
  <div id="nSeiten">
-  <section id="nCi" aria-label="Check-in"><div id="nKopf"></div><div id="nWarn"></div><div class="nli" id="nListe"></div>
-   <div class="nfuss"><button data-n="zeiten">Check-in-Zeiten</button><button data-n="quellen">Datenquellen</button><a href="./">Zur bisherigen Ansicht</a><small id="nFuss"></small></div></section>
-  <section id="nRa" aria-label="Radar"><div class="nko"><h2 class="z">Radar</h2><div class="numsch" role="group" aria-label="Ansicht"><button data-n="tal" aria-pressed="true">Inntal</button><button data-n="karte" aria-pressed="false">Karte</button></div></div>
-   <div id="nTal"></div><div id="nKa"></div><div id="nRl"></div><div id="nTa" class="nta"></div></section>
+  <section id="nCi" aria-label="Check-in">
+   <div id="nKopf"></div>
+   <div id="nCiL"><div class="nko nurB"><h2 class="z">Check-in</h2></div><div id="nWarn"></div><div class="nli" id="nListe"></div></div>
+  </section>
+  <section id="nRa" aria-label="Radar und Flüge">
+   <div id="nRad"><div class="nko"><h2 class="z">Radar</h2><div class="numsch" role="group" aria-label="Radar-Ansicht"><button data-radar="tal">Inntal</button><button data-radar="karte">Karte</button></div><button class="nrd nurM" data-n="ein" aria-label="Einstellungen"></button></div>
+    <div id="nTal"></div><div id="nKa"></div><div id="nRl"></div></div>
+   <div id="nTa"></div>
+   <div id="nFl"><div class="nko nurS"><div class="numsch" role="group" aria-label="Ankünfte oder Abflüge"><button data-fl="arr">Ankünfte</button><button data-fl="dep">Abflüge</button></div></div>
+    <div class="nfs" id="nFa"></div><div class="nfs" id="nFd"></div></div>
+  </section>
  </div>
- <nav class="nnav" aria-label="Bereiche"><button data-n="ci" aria-current="page">Check-in</button><button data-n="ra">Radar</button></nav>
+ <nav class="nnav" aria-label="Bereiche"><button data-n="ci">Check-in</button><button data-n="ra">Radar</button><button data-n="fl">Flüge</button><button class="nrd" data-n="ein" aria-label="Einstellungen"></button></nav>
 </div>
+<div id="nQu" class="nfe" role="dialog" aria-modal="true" aria-label="Datenquellen" hidden><div class="blatt"><div class="ko"><h2 class="z">Datenquellen</h2><button class="zu" aria-label="Schließen"></button></div></div></div>
+<div id="nEin" class="nfe" role="dialog" aria-modal="true" aria-label="Einstellungen" hidden><div class="blatt"></div></div>

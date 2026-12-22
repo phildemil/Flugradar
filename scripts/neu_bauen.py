@@ -16,6 +16,8 @@ r("const S=tr.map(p=>[p[0],p[1],p[2]*1000])", "const S=tr.map(p=>[p[0],p[1],p[2]
 r("  tr.push([a.lat,a.lon,t]);", "  tr.push([a.lat,a.lon,t,a.ground?0:a.alt]);")
 r("fetch('index.html?v='+Date.now()", "fetch('neu.html?v='+Date.now()")
 r("function render(){\n", "function renderAlt(){\n")
+# Erinnerung vor dem Schließen: Minuten einstellbar
+r("const NT_MIN=10;", "let NT_MIN=store.get('neuVor',10);")
 start = "requestAnimationFrame(()=>{setRange(st.range||100);render()});load().then(()=>loadLive());\n}\n</script>"
 r(start, teil('ansicht.js') + "requestAnimationFrame(()=>render());load().then(()=>loadLive());\n}\n</script>")
 i = h.index('<button id="toMap"></button>')
