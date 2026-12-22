@@ -1,7 +1,7 @@
 // ================= Neue Ansicht (Testseite) =================
 // Benutzt dieselben Daten und dieselbe Zuordnung wie die App, zeigt sie nur anders.
 // Farbregel: Orange kommt, Blau geht. Farbig ist nur, was gerade läuft – alles andere bleibt grau.
-const N={tab:'ci',radar:store.get('neuRadar','tal'),fl:store.get('neuFl','arr'),liste:store.get('neuListe','ci'),thema:store.get('neuThema','auto'),wach:store.get('neuWach',false),vorLand:store.get('neuVorLand',0),gross:store.get('neuGross',30),
+const N={tab:'ci',talAus:store.get('neuTalAus',false),radar:store.get('neuRadar','tal'),fl:store.get('neuFl','arr'),liste:store.get('neuListe','ci'),thema:store.get('neuThema','auto'),wach:store.get('neuWach',false),vorLand:store.get('neuVorLand',0),gross:store.get('neuGross',30),
  auf:null,mini:null,fr:{ci:false,arr:false,dep:false},html:{},mapInit:false,form:'schmal',wetter:null};
 st.rsrc='own';MM_NAH=true;
 const NCODE={amsterdam:'AMS',wien:'VIE','london lgw':'LGW','london gatwick':'LGW','london ltn':'LTN','london luton':'LTN','london stn':'STN','london stansted':'STN','london lcy':'LCY','london city':'LCY','london lhr':'LHR','london heathrow':'LHR',eindhoven:'EIN',rotterdam:'RTM',manchester:'MAN',bristol:'BRS',birmingham:'BHX',edinburgh:'EDI',newcastle:'NCL',leeds:'LBA',liverpool:'LPL',glasgow:'GLA',belfast:'BFS',hamburg:'HAM','düsseldorf':'DUS',frankfurt:'FRA',berlin:'BER','münchen':'MUC','köln':'CGN',hannover:'HAJ','brüssel':'BRU',antwerpen:'ANR',dublin:'DUB',kopenhagen:'CPH',billund:'BLL',helsinki:'HEL',stockholm:'ARN','göteborg':'GOT',oslo:'OSL',warschau:'WAW','tel aviv':'TLV','zürich':'ZRH',genf:'GVA',palma:'PMI',mallorca:'PMI',paris:'CDG'};
@@ -305,7 +305,7 @@ function tPlan(){
  tSchrift();
 }
 function tSchrift(){                                                    // Schrift dorthin, wo Platz ist; bleibt möglichst auf ihrer Seite
- const BX=[[T.W/2-26,T.fl-2,T.W/2+26,T.fl+26]];if(N.form==='breit')BX.push([0,0,130,44],...(N.beide?[]:[[T.W-215,0,T.W,48]]));
+ const BX=[[T.W/2-26,T.fl-2,T.W/2+26,T.fl+26]];if(N.form==='breit')BX.push([0,0,130,44],[T.W-430,0,T.W,48]);
  if(T.demo)BX.push(N.form==='breit'?[T.W-190,0,T.W,24]:[0,0,190,20]);
  const P=[...T.F.values()].filter(f=>!f.weg);for(const f of P)f.zx=tX(f.km),f.zy=Math.min(tY(f.m),T.fl-11*T.big);
  for(const f of P)BX.push([f.zx-26*T.big,f.zy-13*T.big,f.zx+26*T.big,f.zy+9*T.big]);
@@ -517,7 +517,14 @@ function fWeg(n,p){                                                     // Fenst
  n.k.forEach((c,i)=>{c=fWeg(c,p);if(c){k.push(c);g.push(n.g[i])}});return k.length>1?{d:n.d,k,g}:k[0]||null;
 }
 const fNeben=(n,p,s,a=1,b=1)=>({d:s==='l'||s==='r'?'r':'c',k:s==='l'||s==='t'?[p,n]:[n,p],g:s==='l'||s==='t'?[a,b]:[b,a]});
-const fEin=(n,z,p,s)=>typeof n==='string'?(n===z?fNeben(n,p,s):n):{d:n.d,k:n.k.map(c=>fEin(c,z,p,s)),g:n.g};
+const fRect=(n,O)=>typeof n==='string'?O[n]:n.k.map(c=>fRect(c,O)).reduce((a,b)=>{const x=Math.min(a[0],b[0]),y=Math.min(a[1],b[1]);return[x,y,Math.max(a[0]+a[2],b[0]+b[2])-x,Math.max(a[1]+a[3],b[1]+b[3])-y]});
+// Fenster p neben z setzen. Es behält möglichst seine Größe; in derselben Reihe geben alle anderen gleichmäßig Platz her. O = Lage ohne p
+function fEin(n,z,p,s,ich,O){
+ const q=s==='l'||s==='r',gr=T=>Math.max(Math.min(fMin(p,q?0:1),T*.5),Math.min(T*.6,q?ich.width:ich.height));
+ if(typeof n==='string'){if(n!==z)return n;const T=O[z][q?2:3],a=gr(T);return fNeben(n,p,s,a,T-a)}
+ const i=n.k.indexOf(z);if(i<0||(n.d==='r')!==q)return{d:n.d,k:n.k.map(c=>fEin(c,z,p,s,ich,O)),g:n.g};
+ const S=n.k.map(c=>fRect(c,O)[q?2:3]),L=S.reduce((a,b)=>a+b,0),a=gr(L),k=n.k.slice(),g=S.map(v=>v*(L-a)/L),x=s==='l'||s==='t'?i:i+1;k.splice(x,0,p);g.splice(x,0,a);return{d:n.d,k,g};
+}
 const fTausch=(n,a,b)=>typeof n==='string'?(n===a?b:n===b?a:n):{d:n.d,k:n.k.map(c=>fTausch(c,a,b)),g:n.g};
 function fPruef(n,da=new Set()){                                        // Gemerktes prüfen: jedes Fenster genau einmal
  if(typeof n==='string')return fAlle().includes(n)&&!da.has(n)&&da.add(n)?n:null;
@@ -541,6 +548,13 @@ function fLad(){
 // Kleinste sinnvolle Größe [Breite, Höhe] je Fenster, für eine Gruppe zusammengerechnet
 const FMIN={kopf:[400,120],liste:[350,150],radar:[320,200],ank:[250,110],abf:[250,110],tag:[430,170]};
 const fMin=(n,x)=>typeof n==='string'?Math.round(FMIN[n][x]*(N.form==='breit'&&n!=='kopf'?N.z:1)):n.k.map(c=>fMin(c,x)).reduce((a,b)=>(n.d==='r')===(x===0)?a+b+1:Math.max(a,b));
+// Rechnet aus, wo jedes Fenster bei einer Anordnung läge (für die Vorschau)
+function fLage(n,x,y,w,h,o={}){
+ if(typeof n==='string'){o[n]=[x,y,w,h];return o}
+ const r=n.d==='r',L=r?w:h,M=n.k.map(c=>fMin(c,r?0:1)),s=n.g.reduce((a,b)=>a+b,0);let S=n.g.map(g=>g/s*L);
+ if(M.reduce((a,b)=>a+b,0)<=L)for(let q=0;q<4;q++){const fest=S.map((v,i)=>v<=M[i]),f=M.reduce((a,b,i)=>a+(fest[i]?b:0),0),g=n.g.reduce((a,b,i)=>a+(fest[i]?0:b),0);S=S.map((v,i)=>fest[i]?M[i]:n.g[i]/g*(L-f))}
+ let p=r?x:y;n.k.forEach((c,i)=>{r?fLage(c,p,y,S[i],h,o):fLage(c,x,p,w,S[i],o);p+=S[i]});return o;
+}
 const fMerk=()=>{N.art='eigen';store.set('neuFenster_'+N.form,{b:N.bau,art:'eigen'})};
 const FGRIFF='<svg width="22" height="10" viewBox="0 0 22 10" aria-hidden="true"><g fill="currentColor"><circle cx="3" cy="2" r="1.6"/><circle cx="11" cy="2" r="1.6"/><circle cx="19" cy="2" r="1.6"/><circle cx="3" cy="8" r="1.6"/><circle cx="11" cy="8" r="1.6"/><circle cx="19" cy="8" r="1.6"/></g></svg>';
 function nBau(){
@@ -558,9 +572,9 @@ function nBau(){
    e.className='fen';e.dataset.p=n;e.setAttribute('aria-label',FEN[n][1]);e.innerHTML=`<button class="griff" title="${FEN[n][1]} verschieben" aria-label="${FEN[n][1]} verschieben">${FGRIFF}</button>`;e.append(E[n]);
    if(n==='liste'&&N.form!=='breit')E.liste.prepend(E.kopf);
   }else{
-   e.className='tei '+n.d;n.k.forEach((c,i)=>{
+   e.className='tei '+n.d;const su=n.g.reduce((a,b)=>a+b,0);n.k.forEach((c,i)=>{
     if(i){const t=document.createElement('div');t.className=n.d==='c'?'tr quer':'tr';t.innerHTML='<i></i>';t._n=n;t._i=i-1;t.tabIndex=0;t.setAttribute('role','separator');t.setAttribute('aria-orientation',n.d==='c'?'horizontal':'vertical');t.title='Ziehen ändert die Größe';e.append(t)}
-    e.append(bau(c,n.g[i]));
+    e.append(bau(c,(n.g[i]/su*100).toFixed(3)));
    });
   }
   return e;
@@ -572,45 +586,50 @@ const fSpaeter=()=>{if(!N.trR)N.trR=requestAnimationFrame(()=>{N.trR=0;nZeichne(
 function fKante(t){
  if(t.dataset.p==='tal'){const h0=$('#nTal').offsetHeight*(N.form==='breit'?N.z:1);return d=>{N.talH=Math.max(120,h0+d)/innerHeight;store.set('neuTal_'+N.form,N.talH)}}
  // Wird ein Nachbar zu klein, gibt der übernächste Platz her
- const n=t._n,i=t._i,q=n.d==='c',E=[...t.parentElement.children].filter(e=>!e.classList.contains('tr')),S=E.map(e=>{const r=e.getBoundingClientRect();return q?r.height:r.width}),ges=S.reduce((a,b)=>a+b,0),sg=n.g.reduce((a,b)=>a+b,0),min=n.k.map((c,x)=>Math.min(S[x],fMin(c,q?1:0)));
+ const n=t._n,i=t._i,q=n.d==='c',E=[...t.parentElement.children].filter(e=>!e.classList.contains('tr')),S=E.map(e=>{const r=e.getBoundingClientRect();return q?r.height:r.width}),ges=S.reduce((a,b)=>a+b,0),min=n.k.map((c,x)=>Math.min(S[x],fMin(c,q?1:0)));
  return d=>{
   const s=S.slice(),plus=d>0?i:i+1,nehm=d>0?E.map((_,x)=>x).slice(i+1):E.map((_,x)=>x).slice(0,i+1).reverse();let r=Math.abs(d);
   for(const x of nehm){const z=Math.min(r,Math.max(0,s[x]-min[x]));s[x]-=z;s[plus]+=z;r-=z;if(r<=0)break}
-  s.forEach((v,x)=>{n.g[x]=+(v/ges*sg).toFixed(5);E[x].style.flex=`${n.g[x]} 1 0px`});
+  s.forEach((v,x)=>{n.g[x]=+(v/ges*100).toFixed(3);E[x].style.flex=`${n.g[x]} 1 0px`});
  };
 }
 $('#nGr').addEventListener('pointerdown',e=>{
- const t=e.target.closest('.tr'),g=e.target.closest('.griff');
+ const t=e.target.closest('.tr'),g=e.target.closest('.griff')||!e.target.closest('button,a,input')&&e.target.closest('.nko,.fk,.nruh,.kopf');if(e.button)return;
  if(t){
   e.preventDefault();t.setPointerCapture(e.pointerId);t.classList.add('an');const q=t.classList.contains('quer'),s0=q?e.clientY:e.clientX,zieh=fKante(t),tal=t.dataset.p==='tal';
   const mv=e=>{zieh((q?e.clientY:e.clientX)-s0);fSpaeter()},up=()=>{t.removeEventListener('pointermove',mv);t.classList.remove('an');if(!tal)fMerk();nZeichne();nEinst()};
   t.addEventListener('pointermove',mv);t.addEventListener('pointerup',up,{once:true});t.addEventListener('pointercancel',up,{once:true});
  }else if(g){
-  e.preventDefault();g.setPointerCapture(e.pointerId);const G=$('#nGr'),w=g.parentElement,p=w.dataset.p,s=document.createElement('div'),l=document.createElement('div');let ziel=null,weit=false;const x0=e.clientX,y0=e.clientY;
-  s.className='nzug';l.className='nziel';
+  const G=$('#nGr'),w=g.closest('.fen'),p=w.dataset.p,x0=e.clientX,y0=e.clientY,id=e.pointerId,R=G.getBoundingClientRect(),alt=N.bau;let neu=null,weit=false,s,v,schl='';
+  // gemessen wird an der Anordnung vor dem Ziehen, damit unter dem Zeiger nichts springt
+  const L=[...G.querySelectorAll('.fen')].map(f=>({p:f.dataset.p,q:f.getBoundingClientRect()})),ich=L.find(f=>f.p===p).q;
+  const zeig=b=>{const o=fLage(b,R.left,R.top,R.width,R.height);for(const f of L){const [x,y,w,h]=o[f.p];f.e.style.cssText=`left:${x+3}px;top:${y+3}px;width:${w-6}px;height:${h-6}px`}};
   const mv=e=>{
-   if(!weit){if(Math.hypot(e.clientX-x0,e.clientY-y0)<6)return;weit=true;G.classList.add('zieht');w.classList.add('weg');document.body.append(s,l)}
-   const X=e.clientX,Y=e.clientY,R=G.getBoundingClientRect(),rand=[['l',X-R.left],['r',R.right-X],['t',Y-R.top],['b',R.bottom-Y]].sort((a,b)=>a[1]-b[1])[0];let r,text='Hierher ziehen';ziel=null;
-   if(rand[1]<16){                                                      // ganz am Rand: über die volle Breite oder Höhe
-    const c=rand[0],b=R.width/4,h=R.height/4;ziel={s:c};r=c==='l'?[R.left,R.top,b,R.height]:c==='r'?[R.right-b,R.top,b,R.height]:c==='t'?[R.left,R.top,R.width,h]:[R.left,R.bottom-h,R.width,h];text='Über die ganze '+(c==='l'||c==='r'?'Höhe':'Breite');
+   if(e.pointerId!==id)return;
+   if(!weit){
+    if(Math.hypot(e.clientX-x0,e.clientY-y0)<6)return;weit=true;document.body.classList.add('nzieht');s=document.createElement('div');s.className='nzug';v=document.createElement('div');v.className='nvor';
+    for(const f of L){f.e=document.createElement('div');f.e.textContent=FEN[f.p][1];if(f.p===p)f.e.className='zug';v.append(f.e)}zeig(alt);document.body.append(v,s);
+   }
+   e.preventDefault();const X=e.clientX,Y=e.clientY,rand=[['l',X-R.left],['r',R.right-X],['t',Y-R.top],['b',R.bottom-Y]].sort((a,b)=>a[1]-b[1])[0],ohne=fWeg(alt,p),nr=c=>c==='l'||c==='r';let text='',k='';neu=null;
+   if(rand[1]<18){                                                      // ganz am Rand: über die volle Breite oder Höhe
+    const c=rand[0],T=nr(c)?R.width:R.height,a=Math.max(fMin(p,nr(c)?0:1),Math.min(T*.4,nr(c)?ich.width:ich.height));k='rand'+c;neu=()=>fNeben(ohne,p,c,a,T-a);text=nr(c)?'über die ganze Höhe':'über die ganze Breite';
    }else{
-    const f=[...G.querySelectorAll('.fen')].find(f=>{const r=f.getBoundingClientRect();return X>=r.left&&X<=r.right&&Y>=r.top&&Y<=r.bottom});
-    if(f&&f!==w){
-     const q=f.getBoundingClientRect(),K=[['l',(X-q.left)/q.width],['r',(q.right-X)/q.width],['t',(Y-q.top)/q.height],['b',(q.bottom-Y)/q.height]].sort((a,b)=>a[1]-b[1])[0],c=K[1]>.32?'x':K[0],n=FEN[f.dataset.p][1];ziel={f:f.dataset.p,s:c};
-     r=c==='x'?[q.left,q.top,q.width,q.height]:c==='l'?[q.left,q.top,q.width/2,q.height]:c==='r'?[q.left+q.width/2,q.top,q.width/2,q.height]:c==='t'?[q.left,q.top,q.width,q.height/2]:[q.left,q.top+q.height/2,q.width,q.height/2];
-     text=c==='x'?'Tauschen mit '+n:{l:'Links neben ',r:'Rechts neben ',t:'Über ',b:'Unter '}[c]+n;
+    const f=L.find(({q})=>X>=q.left&&X<=q.right&&Y>=q.top&&Y<=q.bottom);
+    if(f&&f.p!==p){
+     const q=f.q,K=[['l',(X-q.left)/q.width],['r',(q.right-X)/q.width],['t',(Y-q.top)/q.height],['b',(q.bottom-Y)/q.height]].sort((a,b)=>a[1]-b[1])[0],c=K[1]>.34?'x':K[0],n=FEN[f.p][1];k=c+f.p;
+     if(c==='x'){neu=()=>fTausch(alt,p,f.p);text='tauscht mit '+n}
+     else{neu=()=>fEin(ohne,f.p,p,c,ich,fLage(ohne,0,0,R.width,R.height));text={l:'links neben ',r:'rechts neben ',t:'über ',b:'unter '}[c]+n}
     }
    }
-   s.textContent=FEN[p][1]+(ziel?': '+text:'');const sb=s.offsetWidth;s.style.transform=`translate(${Math.min(X+14,innerWidth-sb-8)}px,${Math.min(Y+14,innerHeight-50)}px)`;
-   l.hidden=!ziel;if(ziel)l.style.cssText=`left:${r[0]}px;top:${r[1]}px;width:${r[2]}px;height:${r[3]}px`;
+   if(k!==schl){schl=k;neu=neu&&fGlatt(neu());mv.neu=neu;zeig(neu||alt)}
+   s.textContent=FEN[p][1]+(text?' '+text:'');const sb=s.offsetWidth;s.style.transform=`translate(${Math.min(X+16,innerWidth-sb-8)}px,${Math.min(Y+18,innerHeight-50)}px)`;
   };
-  const up=()=>{
-   g.removeEventListener('pointermove',mv);s.remove();l.remove();G.classList.remove('zieht');w.classList.remove('weg');if(!weit||!ziel)return;
-   if(ziel.s==='x')N.bau=fTausch(N.bau,p,ziel.f);
-   else{const o=fWeg(N.bau,p);if(!o)return;N.bau=fGlatt(ziel.f?fEin(o,ziel.f,p,ziel.s):fNeben(o,p,ziel.s,.25,.75))}
-   fMerk();nBau();render();nEinst();
-  };
-  g.addEventListener('pointermove',mv);g.addEventListener('pointerup',up,{once:true});g.addEventListener('pointercancel',()=>{ziel=null;up()},{once:true});
+  const ende=e=>{
+   if(e&&e.pointerId!==id)return;removeEventListener('pointermove',mv);removeEventListener('pointerup',ende);removeEventListener('pointercancel',weg);removeEventListener('keydown',esc_);if(!weit)return;
+   s.remove();v.remove();document.body.classList.remove('nzieht');{const k=e=>{e.stopPropagation();e.preventDefault()};addEventListener('click',k,true);setTimeout(()=>removeEventListener('click',k,true),60)}   // das Loslassen ist kein Klick
+   if(mv.neu){N.bau=mv.neu;fMerk();nBau();render();nEinst()}
+  },weg=e=>{mv.neu=null;ende(e)},esc_=e=>{if(e.key==='Escape'){mv.neu=null;ende()}};
+  addEventListener('pointermove',mv);addEventListener('pointerup',ende);addEventListener('pointercancel',weg);addEventListener('keydown',esc_);
  }
 });
 $('#nGr').addEventListener('dblclick',e=>{const t=e.target.closest('.tr[data-p=tal]');if(t){N.talH=0;store.del('neuTal_'+N.form);nZeichne()}});
@@ -620,20 +639,21 @@ function nForm(){
  N.z=f==='breit'?Math.max(1,Math.min(2.4,w/2100,h/1120)):1;$('#neu').style.setProperty('--z',N.z.toFixed(3));
  if(f!==N.form){N.form=f;N.html={};N.talH=store.get('neuTal_'+f,0);nBau()}else if(f!=='schmal'&&N.art!=='eigen'&&N.bauFuer!==w+'x'+h)nBau();
  if(f!=='schmal'){
-  N.radH=$('#nRad').parentElement.clientHeight/N.z;N.beide=N.radH>=(N.beide?430:450)+(f==='breit'?0:66);   // Platz für Inntal und Karte gleichzeitig?
+  N.radH=$('#nRad').parentElement.clientHeight/N.z;N.hoch=N.radH>=(N.hoch?430:450)+(f==='breit'?0:66);N.beide=N.hoch&&!N.talAus;   // Platz für Inntal und Karte gleichzeitig?
   if(f==='breit'){const K=$('#nKopf'),b=K.parentElement.clientWidth,H=K.parentElement.clientHeight,m=Math.max(1,K.childElementCount),[zo,sp]=[4,3,2,1].filter(s=>s<=m).map(s=>[Math.min(b/(s*410),H/(Math.ceil(m/s)*272)),s]).sort((a,b)=>b[0]-a[0])[0]||[1,1];K.style.gridTemplateColumns=`repeat(${sp},minmax(0,1fr))`;K.style.zoom=Math.max(.4,zo).toFixed(3)}   // die großen Blöcke wachsen mit ihrem Fenster
- }else N.beide=false
- $('#neu').className=[f,N.tab,N.radar==='karte'?'karte':'',N.fl==='dep'?'fdep':'farr',f==='schmal'?'':N.beide?'beide':'eins',quer?'quer':''].filter(Boolean).map(k=>'n-'+k).join(' ');
+ }else N.beide=N.hoch=false
+ $('#neu').className=[f,N.tab,DART[N.radar]?'drei':N.radar==='karte'||N.hoch?'karte':'',N.fl==='dep'?'fdep':'farr',f==='schmal'?'':N.beide?'beide':'eins',quer?'quer':''].filter(Boolean).map(k=>'n-'+k).join(' ');
 }
 function nZeichne(){
  nForm();const F=N.form,gr=F!=='schmal';
  document.querySelectorAll('.nnav button').forEach(b=>b.dataset.n===N.tab?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
- document.querySelectorAll('[data-radar]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.radar===N.radar)));
+ document.querySelectorAll('[data-radar]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.radar==='tal'&&N.hoch?!N.talAus:b.dataset.radar===(N.hoch&&N.radar==='tal'?'karte':N.radar))));
  document.querySelectorAll('[data-fl]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.fl===N.fl)));
  if(gr||N.tab==='ci'){nSet('nKopf',nKopf());nSet('nListe',nListe())}
  if(gr||N.tab==='ra'){
-  const karte=N.beide||N.radar==='karte';
-  if(N.beide||!karte){if(data)nTal();if(!gr)nSet('nRl',nRadarListe())}
+  const drei=!!DART[N.radar],karte=!drei&&(N.hoch||N.radar==='karte');
+  if(drei)dZeigen();
+  if(N.beide||!karte&&!drei){if(data)nTal();if(!gr)nSet('nRl',nRadarListe())}
   if(karte){if(!N.mapInit&&$('#scopeBox').clientWidth){N.mapInit=true;VW_init=true;setRange(st.range||100)}renderScope()}
  }
  if(gr)nSet('nTa',nTag());
@@ -651,7 +671,7 @@ function nZeige(id){                                   // Flug am Radar zeigen: 
  if(!N.beide&&!p.ground&&!p.ghost&&N.radar==='tal'&&nImTal(p.lat,p.lon,nM(p.alt))){render();$('#nRa').scrollTop=0;return}
  nKarte(p);
 }
-function nKarte(p){N.tab='ra';if(!N.beide)N.radar='karte';st.sel=p.hex;st.selF=p.fl?fid(p.fl):null;MINI=N.form==='schmal'?p.hex:null;render();$('#nRa').scrollTop=0;requestAnimationFrame(()=>{fitTrack(p)})}
+function nKarte(p){N.tab='ra';if(!N.beide||DART[N.radar])N.radar='karte';st.sel=p.hex;st.selF=p.fl?fid(p.fl):null;MINI=N.form==='schmal'?p.hex:null;render();$('#nRa').scrollTop=0;requestAnimationFrame(()=>{fitTrack(p)})}
 function nAufklappen(id){
  N.auf=N.auf===id?null:id;
  if(N.auf&&N.form!=='schmal'){const x=nStand().L.find(x=>fid(x.f)===id);if(x&&nZu(x))N.fr.ci=true}
@@ -669,6 +689,7 @@ $('#neu').addEventListener('click',e=>{
  if(x=t('[data-det]')){const f=findFlight(x.dataset.det);return f&&f.kind==='dep'&&N.form!=='schmal'&&deps().includes(f)?nAufklappen(x.dataset.det):(N.auf=N.auf===x.dataset.det?null:x.dataset.det,render())}
  if(x=t('[data-auf]'))return nAufklappen(x.dataset.auf);
  if(x=t('[data-fr]')){N.fr[x.dataset.fr]=!N.fr[x.dataset.fr];return render()}
+ if(x=t('[data-radar=tal]'))if(N.hoch){N.talAus=!N.talAus;store.set('neuTalAus',N.talAus);return render()}   // genug Platz: Inntal zusätzlich ein- oder ausblenden
  if(x=t('[data-radar]')){N.radar=x.dataset.radar;store.set('neuRadar',N.radar);if(N.radar==='tal'){st.sel=null;st.selF=null}return render()}
  if(x=t('[data-fl]')){N.fl=x.dataset.fl;store.set('neuFl',N.fl);N.auf=N.mini=null;return render()}
  if(x=t('[data-n]')){if(x.dataset.n==='ein')return nEinAuf(true);if(N.tab!==x.dataset.n)N.auf=N.mini=null;N.tab=x.dataset.n;render()}

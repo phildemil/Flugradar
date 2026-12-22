@@ -1,0 +1,190 @@
+// ---------- Großes Radar: weitere Ansichten auf einer Zeichenfläche (3D, Zeitringe, Lotsenschirm, Höhe) ----------
+// Alle zeigen dieselben Flieger wie die Karte. dBild() zeichnet, die Landkarte darunter wird zwischengespeichert.
+const DART={'3d':'Blick von schräg oben','ringe':'Zeitringe: Minuten bis zur Landung','lotse':'Lotsenschirm','hoehe':'Höhe und Zeit'};
+const DR={W:0,H:0,s:1,az:-46,ti:33,zo:1,dist:330,hand:false,F:new Map(),raf:0,last:0,plan:0,base:null,bk:'',hit:[],C:null};
+const DPL=new Path2D('M0 -6C1 -6 1.4 -5 1.4 -4L1.4 -1.2L6 1.6L6 3L1.4 1.8L1.1 4.4L2.6 5.6L2.6 6.4L0 5.8L-2.6 6.4L-2.6 5.6L-1.1 4.4L-1.4 1.8L-6 3L-6 1.6L-1.4 -1.2L-1.4 -4C-1.4 -5 -1 -6 0 -6Z');
+const dM=h=>String(Math.round(h/10)*10).replace(/\B(?=(\d{3})+$)/g,'\u202f')+' m';
+function dFarben(){const c=getComputedStyle($('#nDrei')),v=n=>c.getPropertyValue(n).trim();DR.C={arr:v('--arr'),dep:v('--dep'),bg:v('--bg'),ink:v('--ink'),mute:v('--mute'),line:v('--line'),land:v('--land'),sea:v('--sea'),ctry:v('--ctry')||v('--geo'),soft:v('--soft')}}
+function dDaten(){                                                      // Flieger mit Spur in km (Ost, Nord), Höhe in Metern
+ const now=Date.now(),da=new Set();
+ for(const p of planes){
+  const k=kindOf(p);if(k==='oth'||p.ghost||p.ground&&(p.d<15||k==='dep'))continue;
+  const w=k==='arr'?nAnk(p.fl):null,m=k==='arr'?(p.ground?w&&w.m:nEta(p)):Math.max(0,(now-fTime(p.fl))/60000);let f=DR.F.get(p.hex);da.add(p.hex);
+  const tr=(TRAIL.get(p.hex)||[]).map(t=>{const[a,b]=km(t[0],t[1]);return[a,-b,t[3]==null?(p.alt||0)*.3048:t[3]*.3048,t[2]]});
+  if(k==='dep'){const c=tr[0];if(!c||Math.hypot(c[0],c[1])>2)tr.unshift([0,0,581,c?c[3]-Math.min(8,Math.hypot(c[0],c[1])/6)*60000:now-60000])}
+  if(!f)DR.F.set(p.hex,f={hex:p.hex});
+  Object.assign(f,{p,k,m:m==null?null:m,tr,name:nKurz(p.fl.place)+' '+p.fl.flights[0],kz:nKurz(p.fl.place),nr:p.fl.flights[0],ort:nOrt(p.fl.place),zeit:k==='arr'?(w?w.zeit:fTime(p.fl)):fTime(p.fl),am:p.ground});
+ }
+ for(const h of DR.F.keys())if(!da.has(h))DR.F.delete(h);
+}
+function dStand(f){                                                     // Ort jetzt, fortgeschrieben mit Kurs, Tempo und Steigrate
+ const [la,lo]=livePos(f.p),[x,s]=km(la,lo),dt=Math.min(25,Math.max(0,Date.now()/1000-(data.generated-(f.p.seen||0))));f.x=x;f.y=-s;f.h=f.am?0:Math.max(600,((f.p.alt||0)+(f.p.vr||0)/60*dt)*.3048);
+ f.zx=Math.sin((f.p.trk||0)*R);f.zy=Math.cos((f.p.trk||0)*R);
+}
+const dHoehe=(f,m)=>{const T=Math.min(24,f.m||0);return m>=T?f.h:581+(f.h-581)*(m/Math.max(T,.1))**.95};   // erwartete Höhe m Minuten vor der Landung: gleich hoch bis etwa 24 Minuten davor, dann Sinkflug
+const dWort=f=>f.k==='dep'?'Weg':f.am?(f.p.gs>3?'rollt':'steht'):f.m==null?nBei(...livePos(f.p)):nMin(f.m);
+const dUnter=f=>f.am?'noch in '+f.ort:(f.k==='dep'?'gestartet ':'landet ')+hmMs(f.zeit);
+// Zeichenhelfer
+const dT=(g,s,x,y,sz,o={})=>{const C=DR.C;g.font=`${o.w||400} ${sz*DR.s}px ${o.z?'"Barlow Condensed"':'Barlow'},sans-serif`;g.textAlign=o.an||'left';g.lineJoin='round';if(o.halo!==0){g.lineWidth=4.5*DR.s;g.strokeStyle=o.hc||C.bg;g.strokeText(s,x,y)}g.fillStyle=o.c||C.ink;g.fillText(s,x,y);return g.measureText(s).width};
+function dFlieger(g,x,y,w,col,s=3.3){g.save();g.translate(x,y);g.rotate(w);g.scale(s*DR.s,s*DR.s);g.fillStyle=col;g.strokeStyle=DR.C.bg;g.lineWidth=.55;g.fill(DPL);g.stroke(DPL);g.restore()}
+function dLinie(g,P){g.beginPath();P.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]))}
+function dSpur(g,P,col,b=4.5){                                          // nach hinten ausblendend
+ if(P.length<2)return;const a=P[0],z=P[P.length-1],v=g.createLinearGradient(a[0],a[1],z[0]+.1,z[1]+.1);v.addColorStop(0,dDeck(col,.08));v.addColorStop(.6,dDeck(col,.6));v.addColorStop(1,col);
+ g.strokeStyle=v;g.lineWidth=b*DR.s;g.lineCap=g.lineJoin='round';dLinie(g,P);g.stroke();
+}
+function dDeck(c,a){const m=/^#(..)(..)(..)$/.exec(c);return m?`rgba(${parseInt(m[1],16)},${parseInt(m[2],16)},${parseInt(m[3],16)},${a})`:c}
+function dPunkte(g,P,col,t,vor=1){g.save();g.setLineDash([.1,8*DR.s]);g.lineDashOffset=-vor*t*.012*DR.s%(8.1*DR.s);g.lineCap='round';g.lineWidth=2.6*DR.s;g.strokeStyle=col;dLinie(g,P);g.stroke();g.restore()}
+// Beschriftung ohne Überlappung; bleibt möglichst auf ihrer Seite
+function dSchild(g,L,BX,opt={}){
+ const s=DR.s;for(const q of L)BX.push([q.x-20*s,q.y-20*s,q.x+20*s,q.y+20*s]);
+ for(const q of L){
+  const f=q.f,a=dWort(f),b=f.name,c=opt.drei?opt.drei(f):'';g.font=`700 ${32*s}px "Barlow Condensed",sans-serif`;let w=g.measureText(a).width;g.font=`500 ${16*s}px Barlow,sans-serif`;w=Math.max(w,g.measureText(b).width);if(c){g.font=`400 ${14*s}px Barlow,sans-serif`;w=Math.max(w,g.measureText(c).width)}
+  const h=(c?64:46)*s,K=[[26,-6,1],[-26,-6,-1],[26,30,1],[-26,30,-1],[0,-58,0],[0,54,0],[60,-60,1],[-60,-60,-1],[60,70,1],[-60,70,-1]].map(([x,y,d],i)=>{const X=q.x+x*s,Y=q.y+y*s,l=d>0?X:d<0?X-w:X-w/2;return{i,X,Y,d,r:[l-3,Y-27*s,l+w+3,Y-27*s+h]}});
+  const frei=k=>k.r[0]>6&&k.r[2]<(opt.W||DR.W)-6&&k.r[1]>(opt.oben||4)&&k.r[3]<DR.H-4&&!BX.some(b=>!(k.r[2]<b[0]||k.r[0]>b[2]||k.r[3]<b[1]||k.r[1]>b[3]));
+  const k=f.sk!=null&&frei(K[f.sk])?K[f.sk]:K.find(frei);if(!k){f.sk=null;continue}f.sk=k.i;BX.push(k.r);const an=k.d>0?'left':k.d<0?'right':'center';
+  if(k.i>5){g.strokeStyle=DR.C.mute;g.lineWidth=1.2*s;dLinie(g,[[q.x+(k.d*16*s),q.y+(k.Y<q.y?-14:14)*s],[k.X-k.d*4*s,k.Y+(k.Y<q.y?16:-22)*s]]);g.stroke()}
+  dT(g,a,k.X,k.Y,32,{w:700,z:1,an});dT(g,b,k.X,k.Y+19*s,16,{w:500,an});if(c)dT(g,c,k.X,k.Y+36*s,14,{c:DR.C.mute,an});
+ }
+}
+function dInn(g,x,y){const s=DR.s;g.fillStyle=DR.C.ink;g.fillRect(x-22*s,y-12*s,44*s,24*s);dT(g,'INN',x,y+6*s,16,{w:700,c:DR.C.bg,an:'center',halo:0})}
+const dOrte=()=>{const m=new Map();for(const f of DR.F.values()){const l=placeLL(f.p.fl.place);if(l)m.set(f.ort,l)}for(const [n,a,b]of[['München',48.14,11.58],['Zürich',47.38,8.54],['Stuttgart',48.78,9.18],['Frankfurt',50.11,8.68],['Paris',48.86,2.35],['Prag',50.08,14.43],['Mailand',45.46,9.19]])if(!m.has(n))m.set(n,[a,b]);return[...m].map(([n,l])=>{const[x,y]=km(l[0],l[1]);return[n,x,-y]})};
+function dRichtung(){                                                   // wohin schauen: mittlere Richtung der Flieger, und wie einig sie sich sind
+ let x=0,y=0,n=0,max=60;const A=[...DR.F.values()],B=A.filter(f=>!f.am);for(const f of B.length?B:A){const d=Math.hypot(f.x,f.y);if(d<1)continue;x+=f.x/d;y+=f.y/d;n++;max=Math.max(max,d)}
+ return n?{x:x/n,y:y/n,l:Math.hypot(x,y)/n,max}:{x:-.7,y:.7,l:1,max:700};
+}
+// ----- Blick von schräg oben -----
+function dKamera(){
+ const az=DR.az*R,ti=DR.ti*R,ds=DR.dist,f=DR.H*1.12,cx=DR.W/2,cy=DR.H*(.86-.16*Math.sin(ti)*1.0)-DR.H*.06,ca=Math.cos(az),sa=Math.sin(az),ct=Math.cos(ti),st=Math.sin(ti),hf=ds/30000,nah=ds*.16;
+ const cam=(x,y,z)=>{const v=x*sa+y*ca+ds*ct,q=z*hf-ds*st;return[x*ca-y*sa,v*st+q*ct,v*ct-q*st]};
+ return{cam,nah,pr:(x,y,z=0)=>{const c=cam(x,y,z),d=Math.max(c[2],nah);return[cx+c[0]/d*f,cy-c[1]/d*f,c[2]]}};
+}
+const dPaare=l=>{const o=[];for(let i=0;i<l.a.length;i+=2)o.push([l.a[i],-l.a[i+1]]);return o};
+function dNahSchnitt(P,K,zu){                                           // Teile hinter der Kamera abschneiden
+ const o=[];for(let i=zu?0:1;i<P.length;i++){const a=P[(i||P.length)-1],b=P[i],da=K.cam(a[0],a[1],0)[2]-K.nah,db=K.cam(b[0],b[1],0)[2]-K.nah;if(!zu&&i===1&&da>=0)o.push(a);if(da*db<0){const t=da/(da-db);o.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t])}if(db>=0)o.push(b)}
+ return o;
+}
+function dBasis3(g){
+ const {W,H,C}=DR,K=dKamera(),v=g.createLinearGradient(0,0,0,H);v.addColorStop(0,C.bg);v.addColorStop(.5,C.sea);v.addColorStop(1,C.sea);g.fillStyle=v;g.fillRect(0,0,W,H);
+ if(!KM)return;const weg=(L,zu)=>{g.beginPath();for(const l of L){const q=dNahSchnitt(dPaare(l),K,zu);if(q.length<2)continue;q.forEach((p,i)=>{const s=K.pr(p[0],p[1]);i?g.lineTo(s[0],s[1]):g.moveTo(s[0],s[1])});if(zu)g.closePath()}};
+ g.fillStyle=C.land;weg(KM.land,true);g.fill('evenodd');g.fillStyle=C.sea;weg(KM.lakes,true);g.fill();g.strokeStyle=C.ctry;g.lineWidth=DR.s;weg(KM.borders,false);g.stroke();
+ g.save();g.setLineDash([3*DR.s,7*DR.s]);g.strokeStyle=C.mute;g.globalAlpha=.6;
+ const st=DR.dist>240?[100,200,400,600,800]:DR.dist>110?[50,100,200,300,400]:[25,50,100,150];
+ for(const r of st){const q=dNahSchnitt(Array.from({length:121},(_,i)=>[r*Math.sin(i*3*R),r*Math.cos(i*3*R)]),K,false);if(q.length<2)continue;dLinie(g,q.map(p=>K.pr(p[0],p[1])));g.stroke()}
+ g.restore();
+ for(const r of st){const a=(DR.az+34)*R,p=K.pr(r*Math.sin(a),r*Math.cos(a));if(p[2]>K.nah&&p[0]<W-30&&p[1]>40)dT(g,r+' km',p[0],p[1]-4*DR.s,14,{c:C.mute,an:'center',hc:C.land})}
+ for(const [n,x,y]of dOrte()){const p=K.pr(x,y);if(p[2]<=K.nah||p[0]<0||p[0]>W||p[1]<20)continue;g.fillStyle=C.mute;g.beginPath();g.arc(p[0],p[1],3*DR.s,0,7);g.fill();dT(g,n,p[0]+8*DR.s,p[1]+5*DR.s,15,{c:C.mute,hc:C.land})}
+}
+function d3D(g,t){
+ const {C,s}=DR,K=dKamera(),L=[],inn=K.pr(0,0);
+ const F=[...DR.F.values()].sort((a,b)=>Math.hypot(b.x,b.y)-Math.hypot(a.x,a.y));
+ for(const f of F){
+  const col=C[f.k],Q=[...f.tr.filter(p=>K.cam(p[0],p[1],0)[2]>K.nah),[f.x,f.y,f.h]],o=Q.map(p=>K.pr(p[0],p[1],Math.max(0,p[2]-581))),u=Q.map(p=>K.pr(p[0],p[1])),z=o[o.length-1],b=u[u.length-1];
+  if(!f.am&&o.length>1){
+   const v=g.createLinearGradient(o[0][0],0,z[0]+.1,0);v.addColorStop(0,dDeck(col,.03));v.addColorStop(1,dDeck(col,.4));g.fillStyle=v;g.beginPath();o.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));for(let i=u.length-1;i>=0;i--)g.lineTo(u[i][0],u[i][1]);g.closePath();g.fill();
+   g.strokeStyle=dDeck(col,.45);g.lineWidth=1.4*s;dLinie(g,u);g.stroke();dSpur(g,o,col);
+  }
+  if(f.k==='arr'&&!f.am&&f.m!=null)dPunkte(g,Array.from({length:25},(_,j)=>{const r=1-j/24;return K.pr(f.x*r,f.y*r,Math.max(0,dHoehe(f,f.m*r)-581))}),col,t);
+  else if(f.k==='dep')dPunkte(g,[0,1,2,3,4,5].map(j=>{const w=j*(f.p.gs||200)*1.852/60;return K.pr(f.x+f.zx*w,f.y+f.zy*w,f.h-581+Math.max(0,f.p.vr||0)*.3048*j*.8)}),col,t);
+  if(!f.am){g.strokeStyle=col;g.lineWidth=1.8*s;dLinie(g,[z,b]);g.stroke();const pu=(t/1600+(f.hex.charCodeAt(5)||0)*.13)%1;g.fillStyle=col;g.beginPath();g.ellipse(b[0],b[1],4*s,2.6*s,0,0,7);g.fill();g.strokeStyle=dDeck(col,.8*(1-pu));g.lineWidth=1.6*s;g.beginPath();g.ellipse(b[0],b[1],(5+22*pu)*s,(5+22*pu)*s*Math.sin(DR.ti*R),0,0,7);g.stroke()}
+  const vor=K.pr(f.x+f.zx*4,f.y+f.zy*4,Math.max(0,f.h-581));L.push({f,x:z[0],y:z[1],w:Math.atan2(vor[0]-z[0],-(vor[1]-z[1]))});
+ }
+ for(const i of[0,.5]){const u=(t/3800+i)%1;g.strokeStyle=dDeck(C.ink,.55*(1-u));g.lineWidth=1.5*s;g.beginPath();g.ellipse(inn[0],inn[1],(26+90*u)*s,(26+90*u)*s*Math.sin(DR.ti*R),0,0,7);g.stroke()}
+ dInn(g,inn[0],inn[1]);for(const q of L)dFlieger(g,q.x,q.y,q.w,C[q.f.k],q.f.am?2.4:3.5);
+ DR.hit=L;dSchild(g,L,[[inn[0]-24*s,inn[1]-14*s,inn[0]+24*s,inn[1]+14*s]],{drei:f=>f.am?dUnter(f):dM(f.h)});
+}
+// ----- Mitte so legen, dass dort Platz ist, wo die Flieger sind -----
+function dMitte(W,H){
+ const r=dRichtung(),e=Math.min(1,r.l*1.1),x=r.l?r.x/r.l:0,y=r.l?r.y/r.l:0,cx=W/2-x*W*.27*e,cy=H/2+y*H*(W>H*1.7?.42:.3)*e;
+ const rand=e>.55?Math.min(...[x<-.05?cx/-x:x>.05?(W-cx)/x:1e9,y>.05?cy/y:y<-.05?(H-cy)/-y:1e9]):Math.min(cx,W-cx,cy,H-cy);return{cx,cy,rad:Math.max(80,rand*.9),x,y,max:r.max};
+}
+function dFrei(M){                                                      // Richtung für die Ringbeschriftung, möglichst weit weg von den Fliegern
+ const W=[...DR.F.values()].map(f=>Math.atan2(f.x,f.y));let b=null,bw=-1;for(let i=0;i<24;i++){const a=i*15*R,X=M.cx+Math.sin(a)*M.rad*.7,Y=M.cy-Math.cos(a)*M.rad*.7,ab=Math.min(3.2,...W.map(w=>Math.abs(((a-w+9.4248)%6.2832)-3.1416))),v=ab-(X<40||X>DR.W-40||Y<24||Y>DR.H-16?2:0)-(Math.abs(Math.cos(a))>.9?.3:0);if(v>bw){bw=v;b=a}}return b??2;
+}
+// ----- Zeitringe -----
+const dStufe=()=>{let m=12;for(const f of DR.F.values())if(f.m!=null&&!f.am)m=Math.max(m,Math.min(90,f.m));return[15,30,45,60,90].find(x=>x>=m-1)||90};
+function dRinge(g,t){
+ const {W,H,C,s}=DR,M=dMitte(W,H),max=dStufe(),k=M.rad/max,L=[],{cx,cy}=M;
+ g.fillStyle=C.bg;g.fillRect(0,0,W,H);const v=g.createRadialGradient(cx,cy,0,cx,cy,max*k);v.addColorStop(0,C.land);v.addColorStop(1,C.bg);g.fillStyle=v;g.beginPath();g.arc(cx,cy,max*k,0,7);g.fill();
+ const lw=dFrei(M),BR=[[cx-24*s,cy-14*s,cx+24*s,cy+14*s]];
+ for(const m of{15:[5,10,15],30:[5,10,20,30],45:[5,10,20,30,45],60:[10,20,30,45,60],90:[15,30,45,60,90]}[max]){g.save();if(m%30&&m!==10&&m!==15)g.setLineDash([4*s,7*s]);g.strokeStyle=C.ctry;g.lineWidth=(m%30?1:1.8)*s;g.beginPath();g.arc(cx,cy,m*k,0,7);g.stroke();g.restore();const lx=cx+Math.sin(lw)*m*k,ly=cy-Math.cos(lw)*m*k;if(lx<30*s||lx>W-30*s||ly<20*s||ly>H-8*s||m*k<44*s)continue;dT(g,m+' min',lx,ly+5*s,15,{w:600,c:C.mute,an:'center'});BR.push([lx-26*s,ly-12*s,lx+26*s,ly+12*s])}
+ // ein Ring läuft gemächlich nach innen: so vergeht die Zeit
+ {const u=1-(t/9000)%1;g.strokeStyle=dDeck(C.ink,.16);g.lineWidth=2*s;g.beginPath();g.arc(cx,cy,u*max*k,0,7);g.stroke()}
+ const o=new Set();
+ for(const f of DR.F.values()){
+  if(f.am||f.m==null)continue;const ll=placeLL(f.p.fl.place);if(ll&&!o.has(f.ort)){o.add(f.ort);const[a,b]=km(ll[0],ll[1]),w=Math.atan2(a,-b);g.strokeStyle=C.line;g.lineWidth=s;dLinie(g,[[cx,cy],[cx+Math.sin(w)*max*k,cy-Math.cos(w)*max*k]]);g.stroke();dT(g,f.ort,cx+Math.sin(w)*max*k*.96,cy-Math.cos(w)*max*k*.96,15,{c:C.mute,an:'center'})}
+ }
+ const now=Date.now();
+ for(const f of DR.F.values()){
+  if(f.am||f.m==null)continue;const col=C[f.k],pt=(x,y,m)=>{const d=Math.hypot(x,y)||1;return[cx+x/d*m*k,cy-y/d*m*k]},st=f.tr.length?f.tr[0][3]:now;
+  const m0=f.k==='arr'?f.m:Math.max(.5,(now-st)/60000),P=f.tr.filter(p=>Math.hypot(p[0],p[1])>.5).map(p=>pt(p[0],p[1],f.k==='arr'?f.m+(now-p[3])/60000:Math.max(0,(p[3]-st)/60000)));const z=pt(f.x,f.y,m0);
+  dSpur(g,[...(f.k==='dep'?[[cx,cy]]:[]),...P,z],col);if(f.k==='arr')dPunkte(g,[z,[cx,cy]],col,t);
+  L.push({f,x:z[0],y:z[1],w:f.k==='arr'?Math.atan2(cx-z[0],z[1]-cy):Math.atan2(z[0]-cx,cy-z[1])});
+ }
+ dInn(g,cx,cy);for(const q of L)dFlieger(g,q.x,q.y,q.w,C[q.f.k],3.6);DR.hit=L;dSchild(g,L,BR,{drei:dUnter});
+}
+// ----- Lotsenschirm -----
+function dLotse(g,t){
+ const {W,H,C,s}=DR,seit=W>900*s?320*s:0,S=W-seit,M=dMitte(S,H),k=M.rad/M.max/1.02,{cx,cy}=M,L=[],pr=(x,y)=>[cx+x*k,cy-y*k];g.fillStyle=C.sea;g.fillRect(0,0,W,H);g.save();g.beginPath();g.rect(0,0,S,H);g.clip();
+ if(KM){g.beginPath();for(const l of KM.coast.concat(KM.borders))for(let i=0;i<l.a.length;i+=2){const x=cx+l.a[i]*k,y=cy+l.a[i+1]*k;i?g.lineTo(x,y):g.moveTo(x,y)}g.strokeStyle=C.ctry;g.lineWidth=s;g.stroke()}
+ const st=[10,25,50,100,200,400].find(x=>x*k>=72*s)||400,lw=dFrei(M),BR=[[cx-22*s,cy-8*s,cx+22*s,cy+30*s]];for(let r=st;r*k<Math.hypot(S,H);r+=st){g.strokeStyle=C.line;g.lineWidth=s;g.beginPath();g.arc(cx,cy,r*k,0,7);g.stroke();const lx=cx+Math.sin(lw)*r*k,ly=cy-Math.cos(lw)*r*k;if(lx>24*s&&lx<S-24*s&&ly>16*s&&ly<H-6*s){dT(g,r+' km',lx,ly+4*s,13,{c:C.mute,an:'center',hc:C.sea});BR.push([lx-24*s,ly-10*s,lx+24*s,ly+10*s])}}
+ // umlaufender Strahl
+ {const w=t/6000*2*Math.PI%(2*Math.PI),rr=Math.hypot(S,H),v=g.createConicGradient?g.createConicGradient(w-Math.PI/2-.5,cx,cy):null;if(v){v.addColorStop(0,dDeck(C.ink,0));v.addColorStop(.0795,dDeck(C.ink,.09));v.addColorStop(.0796,dDeck(C.ink,0));v.addColorStop(1,dDeck(C.ink,0));g.fillStyle=v;g.beginPath();g.moveTo(cx,cy);g.arc(cx,cy,rr,w-Math.PI/2-.5,w-Math.PI/2);g.closePath();g.fill()}}
+ for(const [n,x,y]of dOrte()){const p=pr(x,y);if(p[0]<0||p[0]>S||p[1]<0||p[1]>H)continue;g.strokeStyle=C.mute;g.lineWidth=1.2*s;dLinie(g,[[p[0]-4*s,p[1]+4*s],[p[0],p[1]-4*s],[p[0]+4*s,p[1]+4*s]]);g.closePath();g.stroke();dT(g,n,p[0]+9*s,p[1]+5*s,14,{c:C.mute,hc:C.sea})}
+ {const a=79*R;g.save();g.setLineDash([10*s,6*s]);g.strokeStyle=C.mute;g.lineWidth=1.4*s;dLinie(g,[pr(0,0),pr(60*Math.sin(a),60*Math.cos(a))]);g.stroke();g.restore()}
+ for(const f of DR.F.values()){
+  const col=C[f.k],p=pr(f.x,f.y);let n=0,last=Date.now();for(let i=f.tr.length-1;i>=0&&n<10;i--){const q=f.tr[i];if(last-q[3]<100000)continue;last=q[3];n++;const a=pr(q[0],q[1]);g.globalAlpha=.9-.08*n;g.fillStyle=col;g.beginPath();g.arc(a[0],a[1],2.8*s,0,7);g.fill()}g.globalAlpha=1;
+  if(!f.am){const w=(f.p.gs||0)*1.852/12;g.strokeStyle=col;g.lineWidth=2*s;dLinie(g,[p,pr(f.x+f.zx*w,f.y+f.zy*w)]);g.stroke()}
+  g.fillStyle=C.sea;g.strokeStyle=col;g.lineWidth=2.6*s;g.beginPath();g.arc(p[0],p[1],8.5*s,0,7);g.fill();g.stroke();g.fillStyle=col;g.beginPath();g.arc(p[0],p[1],2.6*s,0,7);g.fill();L.push({f,x:p[0],y:p[1]});
+ }
+ g.fillStyle=C.ink;g.beginPath();g.arc(cx,cy,4.5*s,0,7);g.fill();dT(g,'INN',cx,cy+24*s,16,{w:700,an:'center',hc:C.sea});DR.hit=L;
+ dSchild(g,L.filter(q=>q.x>0&&q.x<S&&q.y>0&&q.y<H),BR,{W:S,drei:f=>f.am?dUnter(f):dM(f.h)+' '+(f.p.vr>300?'↑':f.p.vr<-300?'↓':'→')});g.restore();
+ if(!seit)return;
+ g.fillStyle=C.bg;g.fillRect(S,0,seit,H);g.fillStyle=C.line;g.fillRect(S,0,1,H);dT(g,'Reihenfolge',S+20*s,40*s,28,{w:700,z:1,halo:0});
+ const b=data&&data.board||{},A=(b.arrivals||[]).map(a=>({a,w:nAnk(a)})).filter(x=>!x.w.da&&!x.w.aus&&x.w.zeit>Date.now()-10*60000).sort((x,y)=>x.w.zeit-y.w.zeit).map(({a,w})=>({k:'arr',an:w.lauf,kz:nKurz(a.place),nr:a.flights[0],r:w.m!=null&&w.m<60?nMin(w.m):hmMs(w.zeit),u:'landet '+hmMs(w.zeit)}));
+ const D=[...DR.F.values()].filter(f=>f.k==='dep').map(f=>({k:'dep',an:true,kz:f.kz,nr:f.nr,r:'Weg',u:'seit '+hmMs(f.zeit)}));let y=60*s;
+ for(const e of[...D,...A]){if(y+76*s>H)break;g.fillStyle=C.land;g.fillRect(S+20*s,y,seit-40*s,68*s);g.fillStyle=e.an?C[e.k]:C.ctry;g.fillRect(S+20*s,y,7*s,68*s);const c=e.an?C.ink:C.mute;dT(g,e.kz,S+38*s,y+32*s,30,{w:700,z:1,halo:0,c});dT(g,e.nr,S+38*s,y+54*s,15,{w:500,halo:0,c});dT(g,e.r,W-32*s,y+32*s,28,{w:700,z:1,an:'right',halo:0,c});dT(g,e.u,W-32*s,y+54*s,14,{an:'right',halo:0,c:C.mute});y+=76*s}
+}
+// ----- Höhe und Zeit: alle auf dieselbe Bahn -----
+function dHoch(g,t){
+ const {W,H,C,s}=DR,max=dStufe(),dep=[...DR.F.values()].some(f=>f.k==='dep'),li=84*s,re=W-(dep?W*.24:70*s),yb=H-44*s,ob=60*s,X=m=>re-m/max*(re-li),dk=(W-re-30*s)/45,Y=h=>yb-(Math.max(581,h)-581)/12400*(yb-ob),L=[],now=Date.now();g.fillStyle=C.bg;g.fillRect(0,0,W,H);
+ for(const h of[3000,6000,9000,12000]){g.save();g.setLineDash([3*s,7*s]);g.strokeStyle=C.line;g.lineWidth=s;dLinie(g,[[li,Y(h)],[W-20*s,Y(h)]]);g.stroke();g.restore();dT(g,h/1000+' km',li-10*s,Y(h)+5*s,14,{c:C.mute,an:'right'})}
+ for(const f of DR.F.values()){
+  if(f.am||f.m==null)continue;const col=C[f.k];let P,z;
+  if(f.k==='arr'){P=f.tr.map(p=>[X(f.m+(now-p[3])/60000),Y(p[2])]).filter(p=>p[0]>li);z=[X(Math.min(max,f.m)),Y(f.h)];dPunkte(g,Array.from({length:40},(_,j)=>{const m=Math.min(max,f.m)*(1-j/39);return[X(m),Y(dHoehe(f,m))]}),col,t)}
+  else{const st=f.tr.length?f.tr[0][3]:now;P=f.tr.map(p=>[re+Math.min(45,(p[3]-st)/60000)*dk,Y(p[2])]);z=[re+Math.min(45,(now-st)/60000)*dk,Y(f.h)]}
+  dSpur(g,[...P,z],col);const v=P.length?P[P.length-1]:[z[0]-9,z[1]],w=f.k==='arr'?(f.m<24?Math.PI/2+.28:Math.PI/2):f.h>9500?Math.PI/2:Math.PI/2-.5;L.push({f,x:z[0],y:z[1],w});
+ }
+ g.fillStyle=C.ink;g.fillRect(li,yb,W-li-20*s,2*s);for(let m=max>30?10:5;m<=max;m+=max>30?10:5){g.fillRect(X(m)-s,yb,2*s,7*s);dT(g,m===max||m+(max>30?10:5)>max?m+' min':m,X(m),yb+26*s,15,{an:'center'})}
+ if(dep)dT(g,'seit dem Start',W-24*s,yb+26*s,15,{an:'right',c:C.mute});dInn(g,re,yb+13*s);for(const q of L)dFlieger(g,q.x,q.y,q.w,C[q.f.k],3.2);DR.hit=L;dSchild(g,L,[[re-24*s,yb-2,re+24*s,yb+28*s],[0,0,li,H],[0,yb,W,H]],{drei:f=>dM(f.h)});
+}
+function dBild(t){
+ DR.raf=0;const el=$('#nDrei'),art=N.radar;if(!DART[art]||!el.clientWidth)return;
+ const c=el.querySelector('canvas'),W=el.clientWidth,H=el.clientHeight,dpr=Math.min(2,devicePixelRatio||1);if(DR.W!==W||DR.H!==H||DR.dpr!==dpr){DR.W=W;DR.H=H;DR.dpr=dpr;c.width=W*dpr;c.height=H*dpr;DR.bk=''}
+ DR.s=(N.form==='breit'?N.z:1)*(W<520?.86:1);if(t-DR.plan>1000||!DR.C){DR.plan=t;dFarben();dDaten()}for(const f of DR.F.values())dStand(f);
+ const g=c.getContext('2d'),dt=Math.min(.2,Math.max(0,(t-DR.last)/1000)),ein=DR.last?1-Math.exp(-dt/.8):1;DR.last=t;g.setTransform(dpr,0,0,dpr,0,0);
+ if(art==='3d'){
+  const r=dRichtung(),wd=Math.max(70,Math.min(420,r.max*.52))/DR.zo;DR.dist+=(wd-DR.dist)*(DR.hand?1:ein);
+  if(!DR.hand&&r.l>.25){const z=Math.atan2(r.x,r.y)/R,d=((z-DR.az+540)%360)-180;DR.az+=d*ein;DR.ti+=(33-DR.ti)*ein}
+  const bk=[W,H,DR.s,DR.az.toFixed(1),DR.ti.toFixed(1),DR.dist.toFixed(0),DR.C.land,!!KM,DR.F.size].join();
+  if(bk!==DR.bk){DR.bk=bk;const b=DR.base||(DR.base=document.createElement('canvas'));b.width=W*dpr;b.height=H*dpr;const q=b.getContext('2d');q.setTransform(dpr,0,0,dpr,0,0);dBasis3(q)}
+  g.drawImage(DR.base,0,0,W,H);d3D(g,RUHIG.matches?0:t);
+ }else({ringe:dRinge,lotse:dLotse,hoehe:dHoch})[art](g,RUHIG.matches?0:t);
+ if(!DR.F.size)dT(g,'Gerade ist kein Flieger von oder nach Innsbruck in der Luft',W/2,H*.35,W<520?15:19,{an:'center',w:500});
+ el.classList.toggle('hand',DR.hand&&art==='3d');
+ if(!document.hidden&&!RUHIG.matches)setTimeout(()=>{if(!DR.raf)DR.raf=requestAnimationFrame(dBild)},DR.zieh?0:30);
+}
+function dZeigen(){                                                     // vom Zeichnen der Seite aufgerufen
+ if(GEO&&(!KM||KM.apt!==apt.icao))buildKm();const el=$('#nDrei');if(!el.firstChild)el.innerHTML='<canvas role="img"></canvas><button class="nzen" aria-label="Ansicht zurücksetzen" title="Ansicht zurücksetzen"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>';
+ const l=DART[N.radar]+[...DR.F.values()].map(f=>`. ${f.name} ${dWort(f)}`).join('');el.firstChild.setAttribute('aria-label',l);el.dataset.art=N.radar;
+ if(!DR.raf)DR.raf=requestAnimationFrame(dBild);
+}
+{const el=$('#nDrei'),Z=new Map();let weit=0,ab=0;
+ el.addEventListener('pointerdown',e=>{if(e.target.closest('.nzen'))return;Z.set(e.pointerId,[e.clientX,e.clientY]);weit=0;if(N.radar==='3d'){el.setPointerCapture(e.pointerId);DR.zieh=true}if(Z.size===2){const[a,b]=[...Z.values()];ab=Math.hypot(a[0]-b[0],a[1]-b[1])}});
+ el.addEventListener('pointermove',e=>{const v=Z.get(e.pointerId);if(!v){const r=el.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;el.style.cursor=DR.hit.some(q=>Math.hypot(q.x-x,q.y-y)<26*DR.s)?'pointer':N.radar==='3d'?'grab':'';return}const dx=e.clientX-v[0],dy=e.clientY-v[1];weit+=Math.abs(dx)+Math.abs(dy);if(N.radar!=='3d')return;Z.set(e.pointerId,[e.clientX,e.clientY]);if(weit<5)return;DR.hand=true;
+  if(Z.size===2){const[a,b]=[...Z.values()],n=Math.hypot(a[0]-b[0],a[1]-b[1]);if(ab)DR.zo=Math.max(.4,Math.min(8,DR.zo*n/ab));ab=n}else{DR.az-=dx*.25;DR.ti=Math.max(14,Math.min(82,DR.ti+dy*.2))}});
+ const los=e=>{if(!Z.delete(e.pointerId))return;DR.zieh=Z.size>0;if(e.type==='pointerup'&&weit<5){const r=el.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,q=DR.hit.map(q=>[Math.hypot(q.x-x,q.y-y),q]).sort((a,b)=>a[0]-b[0])[0];if(q&&q[0]<28*DR.s)nKarte(q[1].f.p)}};
+ el.addEventListener('pointerup',los);el.addEventListener('pointercancel',los);
+ el.addEventListener('wheel',e=>{if(N.radar!=='3d')return;e.preventDefault();DR.hand=true;DR.zo=Math.max(.4,Math.min(8,DR.zo*Math.exp(-e.deltaY*.0012)))},{passive:false});
+ const zur=()=>{DR.hand=false;DR.zo=1};el.addEventListener('click',e=>{if(e.target.closest('.nzen'))zur()});el.addEventListener('dblclick',zur);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&DART[N.radar]&&!DR.raf)DR.raf=requestAnimationFrame(dBild)});
+}

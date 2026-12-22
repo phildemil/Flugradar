@@ -19,7 +19,7 @@ r("function render(){\n", "function renderAlt(){\n")
 # Erinnerung vor dem Schließen: Minuten einstellbar
 r("const NT_MIN=10;", "let NT_MIN=store.get('neuVor',10);")
 start = "requestAnimationFrame(()=>{setRange(st.range||100);render()});load().then(()=>loadLive());\n}\n</script>"
-r(start, teil('ansicht.js') + "requestAnimationFrame(()=>render());load().then(()=>loadLive());\n}\n</script>")
+r(start, teil('radar.js') + teil('ansicht.js') + "requestAnimationFrame(()=>render());load().then(()=>loadLive());\n}\n</script>")
 i = h.index('<button id="toMap"></button>')
 h = h[:i] + '<style>\n' + teil('ansicht.css') + '</style>\n' + teil('ansicht.html') + h[i:]
 r('<title>', '<meta name="robots" content="noindex">\n<title>Neu · ')
