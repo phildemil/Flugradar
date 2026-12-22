@@ -4,6 +4,7 @@
 const N={zu:{},oben:store.get('neuOben',false),ticker:store.get('neuTicker',true),dyn:store.get('neuDyn',true),anp:false,talBis:0,tab:'ci',bild:store.get('neuArt','2d'),radar:store.get('neuRadar2')||(r=>r==='beide'&&store.get('neuTalAuto',true)?'auto':r)(store.get('neuRadar','beide')),fl:store.get('neuFl','arr'),liste:store.get('neuListe','ci'),thema:store.get('neuThema','auto'),wach:store.get('neuWach',false),vorLand:store.get('neuVorLand',0),gross:store.get('neuGross',30),
  auf:null,mini:null,fr:{ci:false,arr:false,dep:false},html:{},mapInit:false,form:'schmal',wetter:null};
 if(!['auto','beide','tal','karte'].includes(N.radar)){N.bild=N.radar;N.radar='karte'}   // aus einer älteren Version
+if(innerWidth<900&&!store.get('neuHandyAuto',false)){store.set('neuHandyAuto',true);N.radar='auto';store.set('neuRadar2','auto')}   // am Handy gibt es „Auto“ erst seit 2.42: einmal darauf umstellen
 st.rsrc='own';MM_NAH=true;
 const NCODE={amsterdam:'AMS',wien:'VIE','london lgw':'LGW','london gatwick':'LGW','london ltn':'LTN','london luton':'LTN','london stn':'STN','london stansted':'STN','london lcy':'LCY','london city':'LCY','london lhr':'LHR','london heathrow':'LHR',eindhoven:'EIN',rotterdam:'RTM',manchester:'MAN',bristol:'BRS',birmingham:'BHX',edinburgh:'EDI',newcastle:'NCL',leeds:'LBA',liverpool:'LPL',glasgow:'GLA',belfast:'BFS',hamburg:'HAM','düsseldorf':'DUS',frankfurt:'FRA',berlin:'BER','münchen':'MUC','köln':'CGN',hannover:'HAJ','brüssel':'BRU',antwerpen:'ANR',dublin:'DUB',kopenhagen:'CPH',billund:'BLL',helsinki:'HEL',stockholm:'ARN','göteborg':'GOT',oslo:'OSL',warschau:'WAW','tel aviv':'TLV','zürich':'ZRH',genf:'GVA',palma:'PMI',mallorca:'PMI',paris:'CDG'};
 const nCode=p=>NCODE[String(p||'').toLowerCase().trim()]||null;
@@ -435,7 +436,7 @@ function tBild(t,starr){
  }
  if(!starr&&(T.F.size||T.sp!==T.spZ))T.raf=requestAnimationFrame(tBild);
 }
-function tVor(){T.demo=performance.now();for(const f of T.F.values())f.g.remove();T.F.clear();N.tab='ra';if(N.sicht==='karte'&&(N.radar!=='auto'||N.form==='schmal'))N.radar=N.hoch?'beide':'tal';render()}
+function tVor(){T.demo=performance.now();for(const f of T.F.values())f.g.remove();T.F.clear();N.tab='ra';if(N.form==='schmal'){st.sel=st.selF=null;N.radar='auto'}else if(N.sicht==='karte'&&N.radar!=='auto')N.radar=N.hoch?'beide':'tal';render()}
 function nRadarListe(){
  const b=data&&data.board;if(!b)return '';
  const now=Date.now(),A=(b.arrivals||[]).map(a=>({f:a,w:nAnk(a)})).filter(x=>!x.w.aus&&(!x.w.da||now-x.w.zeit<10*60000)&&x.w.zeit>now-90*60000).sort((x,y)=>(y.w.da?1:0)-(x.w.da?1:0)||x.w.zeit-y.w.zeit);
@@ -656,10 +657,12 @@ function nLeiste(){
 function nAnpassen(an){if(N.anp===an||N.form==='schmal')return;N.anp=an;$('#nStift').setAttribute('aria-pressed',String(an));nBau();render()}
 // ---------- Automatik: das Inntal erscheint nur, wenn dort bald ein Flieger zu sehen ist, und die Fenster teilen sich den Platz neu ----------
 const nSanft='cubic-bezier(.3,.7,.2,1)';
+// Am Handy hat nur eine Ansicht Platz: dort zählt erst, wer wirklich im Bild ist (oder in 6 min landet), sonst ist die Karte nützlicher
 function nTalAktiv(){
+ const eng=N.form==='schmal';
  if(T.demo)return true;const b=data&&data.board;if(!b)return false;const now=Date.now();let an=tJetzt().length>0;
- if(!an)an=planes.some(p=>{if(kindOf(p)!=='arr'||p.ghost||p.ground)return false;const e=nEta(p);return e!=null&&e<11});           // gleich im Tal
- N.gate=N.gate||{};if(!an)an=(b.departures||[]).some(f=>{if(nFrei(f)||nAus(f)||!/gate geschl/i.test(f.info||''))return false;const id=fid(f);return now-(N.gate[id]=N.gate[id]||now)<25*60000});   // Gate zu: startet gleich
+ if(!an)an=planes.some(p=>{if(kindOf(p)!=='arr'||p.ghost||p.ground)return false;const e=nEta(p);return e!=null&&e<(eng?6:11)});           // gleich im Tal
+ N.gate=N.gate||{};if(!an&&!eng)an=(b.departures||[]).some(f=>{if(nFrei(f)||nAus(f)||!/gate geschl/i.test(f.info||''))return false;const id=fid(f);return now-(N.gate[id]=N.gate[id]||now)<25*60000});   // Gate zu: startet gleich
  if(an)N.talBis=now+60000;return now<N.talBis;
 }
 // Höhe des Radars ändern: die Fenster darüber und darunter geben Platz her oder bekommen ihn. N.bau (die eigene Aufteilung) bleibt, wie sie ist
@@ -787,7 +790,13 @@ function nForm(){
   if(!nOb()){const K=$('#nKopf');K.style.zoom=K.style.gridTemplateColumns=''}else{const K=$('#nKopf'),b=K.parentElement.clientWidth,H=K.parentElement.clientHeight,m=Math.max(1,K.childElementCount),[zo,sp]=[4,3,2,1].filter(s=>s<=m).map(s=>[Math.min(b/(s*410),H/(Math.ceil(m/s)*272)),s]).sort((a,b)=>b[0]-a[0])[0]||[1,1];K.style.gridTemplateColumns=`repeat(${sp},minmax(0,1fr))`;K.style.zoom=Math.max(.4,zo).toFixed(3);N.kz=Math.max(.4,zo)}
   $('#neu').style.setProperty('--sz',(f==='breit'?($('#nGr .eck')||{dataset:{}}).dataset.p==='kopf'?N.kz:N.z:1).toFixed(3));   // die großen Blöcke wachsen mit ihrem Fenster
  }else N.hoch=false;
- if(f==='schmal')N.sicht=N.radar==='karte'?'karte':'tal';N.beide=N.sicht==='beide'
+ if(f==='schmal'){                                                        // Auto: Inntal, solange dort ein Flieger ist, sonst die Karte. Ein angetippter Flieger bleibt auf der Karte, und beim Schieben springt nichts weg
+  const vor=N.sicht,a=N.radar==='auto'||N.radar==='beide';
+  N.sicht=!a?N.radar:st.sel&&planes.some(p=>p.hex===st.sel)?'karte':nTalAktiv()&&!(vor==='karte'&&N.tab==='ra'&&!T.demo&&Date.now()-(N.tipp||0)<20000)?'tal':'karte';
+  if(a&&vor!==N.sicht&&N.tab==='ra'&&N.erst==='schmal'){$('#nRa').scrollTop=0;if(!RUHIG.matches)$(N.sicht==='tal'?'#nTal':'#nMap').animate([{opacity:0},{opacity:1}],{duration:450,easing:'ease-out'})}
+  N.erst='schmal';
+ }
+ N.beide=N.sicht==='beide';
  $('#neu').className=[f,N.tab,N.sicht==='tal'?'':N.bild==='2d'?'karte':'drei',N.hoch?'hoch':'',N.fl==='dep'?'fdep':'farr',f==='schmal'?'':N.beide?'beide':'eins',N.anp?'anp':'',quer?'quer':'',f==='breit'&&!N.oben?'links':''].filter(Boolean).map(k=>'n-'+k).join(' ');
 }
 const nSperr=()=>{const n=$('.nart'),b=$('#scopeBox');if(!n||!n.offsetWidth||!b)return null;const q=n.getBoundingClientRect(),e=b.getBoundingClientRect();return q.bottom<e.top||q.top>e.bottom?null:[q.left-e.left-4,q.top-e.top-4,q.right-e.left+4,q.bottom-e.top+4]};   // Platz des Umschalters auf der Karte
@@ -797,7 +806,7 @@ function nTalKommt(){N.kommt=false;const e=$('#nTal'),h=getComputedStyle(e).heig
 function nZeichne(){
  nForm();const F=N.form,gr=F!=='schmal';
  document.querySelectorAll('.nnav button').forEach(b=>b.dataset.n===N.tab?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
- document.querySelectorAll('[data-radar]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.radar===(gr&&(N.radar==='auto'||N.radar==='beide'&&N.hoch)?N.radar:N.sicht))));document.querySelectorAll('.nart [data-art]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.art===N.bild)));
+ document.querySelectorAll('[data-radar]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.radar===(N.radar==='auto'||!gr&&N.radar==='beide'?'auto':N.radar==='beide'&&N.hoch?'beide':N.sicht))));document.querySelectorAll('.nart [data-art]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.art===N.bild)));
  document.querySelectorAll('[data-fl]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.fl===N.fl)));
  if(gr||N.tab==='ci'){nSet('nKopf',nKopf());nSet('nListe',nListe())}
  if(gr||N.tab==='ra'){
@@ -821,13 +830,14 @@ function nZeige(id){                                   // Flug am Radar zeigen: 
  if(!p.ground&&!p.ghost&&N.sicht==='tal'&&nImTal(p.lat,p.lon,nM(p.alt))){render();$('#nRa').scrollTop=0;return}
  nKarte(p);
 }
-function nKarte(p){N.tab='ra';if(N.form!=='schmal'&&N.zu.radar)fHer('radar');if(N.sicht==='tal')N.radar='karte';N.bild='2d';st.sel=p.hex;st.selF=p.fl?fid(p.fl):null;MINI=N.form==='schmal'?p.hex:null;render();$('#nRa').scrollTop=0;requestAnimationFrame(()=>{fitTrack(p)})}
+function nKarte(p){N.tab='ra';if(N.form!=='schmal'&&N.zu.radar)fHer('radar');if(N.sicht==='tal'&&!(N.form==='schmal'&&N.radar!=='tal'))N.radar='karte';N.bild='2d';st.sel=p.hex;st.selF=p.fl?fid(p.fl):null;MINI=N.form==='schmal'?p.hex:null;render();$('#nRa').scrollTop=0;requestAnimationFrame(()=>{fitTrack(p)})}
 function nAufklappen(id){
  N.auf=N.auf===id?null:id;
  if(N.auf&&N.form!=='schmal'){const x=nStand().L.find(x=>fid(x.f)===id);if(x&&nZu(x))N.fr.ci=true}
  render();
  if(N.auf&&N.form!=='schmal'){const e=$('#nListe .nz.auf,#nListe .nev.auf,#nListe .nkz');if(e){const d=e.nextElementSibling;(d&&d.classList.contains('nde')?d:e).scrollIntoView({block:'nearest'});e.scrollIntoView({block:'nearest'})}}
 }
+for(const k of['pointerdown','pointermove'])$('#nMap').addEventListener(k,e=>{if(k==='pointerdown'||e.buttons)N.tipp=Date.now()},{capture:true,passive:true});
 $('#nKa').appendChild($('#scopeBox'));$('#nWarn').appendChild($('#staleBoard'));
 document.querySelectorAll('.nrd').forEach(b=>b.innerHTML=NRAD);
 $('#neu').addEventListener('click',e=>{
@@ -840,13 +850,13 @@ $('#neu').addEventListener('click',e=>{
  if(x=t('[data-auf]'))return nAufklappen(x.dataset.auf);
  if(x=t('[data-fr]')){N.fr[x.dataset.fr]=!N.fr[x.dataset.fr];return render()}
  if(x=t('.nart [data-art]')){N.bild=x.dataset.art;store.set('neuArt',N.bild);return render()}
- if(x=t('[data-radar]')){N.radar=x.dataset.radar;store.set('neuRadar2',N.radar);if(N.radar==='tal'){st.sel=null;st.selF=null}return render()}
+ if(x=t('[data-radar]')){N.radar=x.dataset.radar;N.tipp=0;store.set('neuRadar2',N.form==='schmal'&&N.radar==='tal'?'auto':N.radar);if(N.radar!=='karte'){st.sel=null;st.selF=null}return render()}
  if(t('[data-fertig]'))return nAnpassen(false);
  if(t('#nStift'))return nAnpassen(!N.anp);
  if(x=t('[data-aus]'))return fAus(x.dataset.aus);
  if(x=t('[data-her]'))return fHer(x.dataset.her);
  if(x=t('[data-fl]')){N.fl=x.dataset.fl;store.set('neuFl',N.fl);N.auf=N.mini=null;return render()}
- if(x=t('[data-n]')){if(x.dataset.n==='ein')return nEinAuf(true);if(N.tab!==x.dataset.n)N.auf=N.mini=null;N.tab=x.dataset.n;render()}
+ if(x=t('[data-n]')){if(x.dataset.n==='ein')return nEinAuf(true);if(N.tab!==x.dataset.n)N.auf=N.mini=null;if(N.form==='schmal'&&N.tab==='ra'){st.sel=st.selF=null;N.tipp=0;if(N.radar==='tal'&&x.dataset.n!=='ra')N.radar='auto'}N.tab=x.dataset.n;render()}
 });
 $('#nEin').addEventListener('click',e=>{
  if(e.target.id==='nEin')return nEinAuf(false);
