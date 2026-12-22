@@ -36,11 +36,13 @@ function nWo(p){
  return nBei(...livePos(p));
 }
 // Der Flieger zu einem Abflug: {t: Text, m: Minuten bis zur Landung, p: Flugzeug, still: noch kein Signal}
+// Selbst beobachtete Landung – nur von heute: Gemerktes von gestern trägt dieselbe Flugnummer und Uhrzeit
+const nGel=a=>{const L=LANDED[akey(a)];return L&&Math.abs(L.at-fTime(a))<3*3600e3&&L.at<=Date.now()?L:null};
 function nAnk(a){
  if(!a)return null;
  const land=/gelandet\s*(\d{1,2}:\d{2})?/i.exec(a.info||''),p=a.p&&!a.p.ghost?a.p:null;
  if(p&&!p.ground&&p.d>5)return{t:nWo(p),m:arrEta(p),p};
- if(land||LANDED[akey(a)]){const T=land&&land[1]?land[1]:LANDED[akey(a)]?hmMs(LANDED[akey(a)].at):'';return{t:'da'+(T?' seit '+T:''),da:true,p}}
+ if(land||nGel(a))return{t:land&&land[1]?'da seit '+land[1]:'gelandet',da:true,p};
  if(p)return{t:p.d<8?'landet gerade':nWo(p),m:p.d<8?0:null,p};
  if(a.p)return{t:nWo(a.p),p:a.p,still:true};
  if(nAus(a))return{t:'kommt nicht, gestrichen',still:true};
@@ -120,7 +122,7 @@ function nTal(){
 }
 function nRadarListe(){
  const b=data&&data.board;if(!b)return '';
- const now=Date.now(),A=(b.arrivals||[]).filter(a=>!nAus(a)).map(a=>({f:a,w:nAnk(a)})).filter(x=>!x.w.da||now-(LANDED[akey(x.f)]?LANDED[akey(x.f)].at:fTime(x.f))<10*60000)
+ const now=Date.now(),A=(b.arrivals||[]).filter(a=>!nAus(a)).map(a=>({f:a,w:nAnk(a)})).filter(x=>!x.w.da||now-(/gelandet/i.test(x.f.info||'')?fTime(x.f):(nGel(x.f)||{at:0}).at)<10*60000)
   .map(x=>({...x,s:x.w.da?-1:x.w.m!=null?x.w.m:(fTime(x.f)-now)/60000})).filter(x=>x.s>-90).sort((a,b)=>a.s-b.s);
  const D=(b.departures||[]).filter(f=>f.p&&!f.p.ghost&&!f.p.ground&&nFrei(f));
  const z=(k,id,g,u,r,still)=>`<button class="nrz${still?' still':''}" data-flug="${esc(id)}">${nIc(still?'still':k,24)}<span><span class="g z">${esc(g)}</span><span class="k">${esc(u)}</span></span><span class="r z">${esc(r)}</span></button>`;
