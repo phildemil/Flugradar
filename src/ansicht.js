@@ -463,7 +463,7 @@ function nTag(){
   return{x,lx,o,c,d,tx,tn,a0:Math.min(o,tx,lx!=null?lx-10:o),a2:Math.max(x.c?c:tx+w(tn),lx!=null?lx+10:0)}}).sort((p,q)=>p.a0-q.a0);
  const pack=voll=>{Z=[];for(const i of I){i.a1=voll?i.a2:Math.max(i.a2,i.x.f?i.d+12:0);let n=Z.findIndex(e=>e<=i.a0-6);if(n<0)n=Z.push(0)-1;Z[n]=i.a1;i.n=n}},hd=N.form==='breit'?152:140,HZ=innerHeight/N.z;
  // An vollen Tagen (Samstag) zählt nur der Check-in: ohne die Linie bis zum Abflug passen viel mehr nebeneinander, und das Fenster wird höher
- pack(false);const voll=N.dyn&&Z.length*22+hd>HZ*.34;if(voll)pack(true);N.tagMin=voll?Math.round(Math.min(HZ*.42,Z.length*19+hd)):0;
+ pack(false);const voll=N.dyn&&Z.length*22+hd>HZ*.34;if(voll)pack(true);N.tagMin=Math.round(voll?Math.min(HZ*.42,Z.length*19+hd):Math.min(HZ*.34,Z.length*20+hd-12));   // so hoch, dass unten keine Zeile abgeschnitten ist
  N.tagZ=Z.length;const zh=Math.max(voll?17:20,Math.min(34,Math.floor(($('#nTa').clientHeight-hd)/Math.max(1,Z.length))));   // Zeilen passen sich der Höhe des Fensters an
  // Wie viele Check-ins sind gleichzeitig offen?
  const K=[...new Set(L.filter(x=>!nAus(x.f)).flatMap(x=>[x.c.open,x.c.close]))].sort((p,q)=>p-q),S=[];
@@ -653,7 +653,7 @@ function fLad(){
 }
 // Kleinste sinnvolle Größe [Breite, Höhe] je Fenster, für eine Gruppe zusammengerechnet
 const FMIN={kopf:[400,120],liste:[350,150],radar:[320,200],ank:[250,110],abf:[250,110],tag:[430,170]};
-const fMin=(n,x)=>typeof n==='string'?Math.round((n==='tag'&&x&&N.dyn&&!N.anp?Math.max(FMIN.tag[1],N.tagMin||0):FMIN[n][x])*(N.form==='breit'&&n!=='kopf'?N.z:1)):n.k.map(c=>fMin(c,x)).reduce((a,b)=>(n.d==='r')===(x===0)?a+b+1:Math.max(a,b));
+const fMin=(n,x)=>typeof n==='string'?Math.round((n==='tag'&&x&&N.dyn?Math.max(FMIN.tag[1],N.tagMin||0):FMIN[n][x])*(N.form==='breit'&&n!=='kopf'?N.z:1)):n.k.map(c=>fMin(c,x)).reduce((a,b)=>(n.d==='r')===(x===0)?a+b+1:Math.max(a,b));
 // Rechnet aus, wo jedes Fenster bei einer Anordnung läge (für die Vorschau)
 function fLage(n,x,y,w,h,o={}){
  if(typeof n==='string'){o[n]=[x,y,w,h];return o}

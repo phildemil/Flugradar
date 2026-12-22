@@ -108,7 +108,10 @@ with sync_playwright() as p:
             klick(pg, '.nnav [data-n=ein]') or klick(pg, '.nrd[data-n=ein]'); blick(pg, n + ' Einstellungen'); pruefe(n, 'Philipp Pfitscher' in pg.inner_text('#nEin') and 'ODbL' in pg.inner_text('#nEin'), 'Impressum oder Quellen fehlen')
             klick(pg, '[data-e=quellen]'); blick(pg, n + ' Datenquellen'); pg.keyboard.press('Escape'); klick(pg, '.nnav [data-n=ein]') or klick(pg, '.nrd[data-n=ein]'); klick(pg, '[data-e=zeiten]'); blick(pg, n + ' Zeiten'); klick(pg, '#sClose'); pruefe(n, not pg.is_visible('#settings'), 'Zeiten lassen sich nicht schließen')
             pg.keyboard.press('Escape')
-            if not schmal: klick(pg, '#nStift'); blick(pg, n + ' Fenster anpassen'); klick(pg, '[data-aus=tag]'); klick(pg, '[data-her=tag]'); klick(pg, '[data-fertig]'); blick(pg, n + ' danach')
+            if not schmal:
+                oben = "['#nRad .nko .numsch','#nKopf .nrd','#nStift'].map(q=>Math.round(document.querySelector(q).getBoundingClientRect().top))"
+                klick(pg, '#nStift'); o = pg.evaluate(oben); pruefe(n, len(set(o)) == 1, f'beim Bearbeiten nicht auf einer Höhe {o}'); blick(pg, n + ' Fenster anpassen')
+                klick(pg, '[data-aus=tag]'); klick(pg, '[data-her=tag]'); klick(pg, '[data-fertig]'); blick(pg, n + ' danach')
             fremd = {a for a in pg.abrufe if not any(x in a for x in ('http://app/', 'flugradar.phildemil.workers.dev', 'api.open-meteo.com'))}; pruefe(n, not fremd, f'unerwartete Abrufe {fremd}'); c.close()
 
     print('Zuordnung ohne Signal'); c, pg = oeffne(b, 'wt_1704', 'Handy'); lauf(pg, 1000)

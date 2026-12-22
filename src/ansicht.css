@@ -101,7 +101,7 @@ html,body.neu{overflow:hidden!important;margin:0}
 .numsch{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;min-width:186px}
 #nFl .numsch{flex:1}
 #neu .numsch button{padding:0 13px}
-#nTal{flex:none}#nTal svg{display:block;width:100%;height:auto}
+#nTal{flex:none}#nTal svg{display:block;width:100%;height:auto}.n-eins #nTal{flex:0 1 auto;min-height:0}.n-eins #nTal svg{max-height:100%}
 .trt{display:none}.n-beide .trt{display:block}
 /* Inntal lebendig, sobald ein Flieger da ist (sonst steht alles still): Radarwellen, Lauflicht zur Bahn, Blitzlichter, Aufsetzen */
 :root{--liarr:#c93a08;--lidep:#1b62db}@media (prefers-color-scheme:dark){:root{--liarr:#fff3cf;--lidep:#fff3cf}}
@@ -173,12 +173,12 @@ html,body.neu{overflow:hidden!important;margin:0}
 .tr::before{content:"";position:absolute;inset:0 -8px}.tr.quer::before{inset:-8px 0}.tr::after{content:"";position:absolute;inset:0 -1px;background:var(--ink);opacity:0;transition:opacity .15s}.tr.quer::after{inset:-1px 0}
 .tr i{position:absolute;left:50%;top:50%;z-index:1;width:4px;height:44px;margin:-22px 0 0 -2px;border-radius:3px;background:var(--mute);box-shadow:0 0 0 2px var(--bg);transition:background .15s}.tr.quer i{width:44px;height:4px;margin:-2px 0 0 -22px}
 .tr:hover::after,.tr.an::after,.tr:focus-visible::after{opacity:1}.tr:hover i,.tr.an i{background:var(--ink)}#neu .tr:focus-visible{outline:0}
-#neu .griff{position:absolute;left:50%;top:0;z-index:5;width:64px;height:22px;margin-left:-32px;display:grid;place-items:center;color:var(--mute);cursor:grab;touch-action:none;opacity:.75;transition:opacity .15s}#neu.n-breit .griff,#neu.n-breit .fx{zoom:var(--z)}#neu .griff:hover,#neu .griff:focus-visible{opacity:1;color:var(--ink)}#neu .fen[data-p=kopf]>.griff{color:#fff}
+#neu .griff{position:absolute;left:50%;top:0;z-index:5;width:64px;height:20px;margin-left:-32px;padding-top:3px;display:grid;place-items:start center;color:var(--mute);cursor:grab;touch-action:none;opacity:.75;transition:opacity .15s}#neu.n-breit .griff,#neu.n-breit .fx{zoom:var(--z)}#neu .griff:hover,#neu .griff:focus-visible{opacity:1;color:var(--ink)}#neu .fen[data-p=kopf]>.griff{color:#fff}
 .n-mittel .nko,.n-breit .nko,.n-mittel .fk,.n-breit .fk,.n-mittel .nruh,#nTa .kopf{cursor:grab;user-select:none}.nko button,.fk button,.nruh button{cursor:pointer}
-#neu .fx{position:absolute;left:50%;top:0;z-index:5;width:30px;height:22px;margin-left:34px;display:grid;place-items:center;color:var(--mute);opacity:.75;transition:opacity .15s}#neu .fx:hover,#neu .fx:focus-visible{opacity:1;color:var(--ink)}#neu .fen[data-p=kopf]>.fx{color:#fff}
+#neu .fx{position:absolute;left:50%;top:0;z-index:5;width:30px;height:20px;margin-left:34px;padding-top:3px;display:grid;place-items:start center;color:var(--mute);opacity:.75;transition:opacity .15s}#neu .fx:hover,#neu .fx:focus-visible{opacity:1;color:var(--ink)}#neu .fen[data-p=kopf]>.fx{color:#fff}
 /* Griffe, Striche und X gibt es nur beim Anpassen, sonst ist da nur die feine Linie */
 #neu:not(.n-anp) .griff,#neu:not(.n-anp) .fx,#neu:not(.n-anp) .tr i{display:none}#neu:not(.n-anp) .tr{pointer-events:none}#neu:not(.n-anp) .nko,#neu:not(.n-anp) .fk,#neu:not(.n-anp) .nruh,#neu:not(.n-anp) .kopf{cursor:auto;user-select:auto}
-.n-anp .fen{padding-top:20px}.n-mittel.n-anp #nGr{min-height:0}
+.n-anp .fen[data-p=kopf]{padding-top:20px}.n-mittel.n-anp #nGr{min-height:0}.n-anp .fen *{scrollbar-width:none}
 #nGr.dyn .tei.c>*{transition:flex-grow .7s cubic-bezier(.3,.7,.2,1)}
 .fen ::-webkit-scrollbar{width:8px;height:8px}.fen ::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px}.fen ::-webkit-scrollbar-track,.fen ::-webkit-scrollbar-corner{background:transparent}@supports not selector(::-webkit-scrollbar){.fen *{scrollbar-width:thin;scrollbar-color:var(--line) transparent}}
 /* Stand der Tafel steht neben der Überschrift; wird es eng, nur die Uhrzeit */
@@ -189,7 +189,7 @@ html,body.neu{overflow:hidden!important;margin:0}
 #nLauf em,#nLauf u{font-style:normal;text-decoration:none;color:var(--mute)}#nLauf b{display:flex;align-items:center;gap:7px;font-weight:600}#nLauf .ma{width:13px;height:13px}@keyframes nlauf{to{transform:translateX(-50%)}}@media(prefers-reduced-motion:reduce){#nLauf>span{animation:none}}
 .n-mittel #nRad h2{margin-right:0!important}#nLauf[hidden]~.numsch{margin-left:auto}@container (max-width:640px){#nLauf{display:none}#nLauf~.numsch{margin-left:auto}}
 /* Stift rechts oben: Ansicht bearbeiten (nur am Computer) */
-#neu #nStift{position:absolute;right:var(--rd);top:14px;z-index:20}#neu.n-anp #nStift{top:calc(14px + 20px/var(--sz,1))}#neu.n-schmal #nStift{display:none}.n-breit #nStift{zoom:var(--sz)}
+#neu #nStift{position:absolute;right:var(--rd);top:14px;z-index:20}#neu.n-anp:has(.eck[data-p=kopf]) #nStift{top:calc(14px + 20px/var(--sz,1))}#neu.n-schmal #nStift{display:none}.n-breit #nStift{zoom:var(--sz)}
 #nStift span{position:absolute;right:-1px;top:44px;width:max-content;max-width:300px;padding:10px 14px;background:var(--ink);color:var(--bg);font-size:15px;line-height:1.35;text-align:left;opacity:0;visibility:hidden;transition:opacity .15s;pointer-events:none}#nStift span b{display:block;font-size:16px;font-weight:600}#nStift:hover span,#nStift:focus-visible span{opacity:1;visibility:visible}#nStift[aria-pressed=true] span{display:none}
 .fen.eck .nko,.fen.eck .kopf,.fen.eck .nruh{padding-right:calc(var(--rd) + 51px)!important}.fen.eck .fk,.fen.eck .nin .o{padding-right:51px}@container (max-width:318px){.fen.eck .fk{flex-wrap:wrap;row-gap:0}}
 /* Leiste unten: beim Anpassen der Fenster */
