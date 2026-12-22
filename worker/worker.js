@@ -757,6 +757,116 @@ function csiMap(c) {   // Rufzeichen → { k: A/D, ic, ia, n }; fliegt eines une
 }
 const PLACE_IATA = { amsterdam: 'AMS', wien: 'VIE', 'london lgw': 'LGW', 'london gatwick': 'LGW', eindhoven: 'EIN', rotterdam: 'RTM', manchester: 'MAN', bristol: 'BRS', birmingham: 'BHX', edinburgh: 'EDI', newcastle: 'NCL', hamburg: 'HAM', 'düsseldorf': 'DUS', 'brüssel': 'BRU', antwerpen: 'ANR', dublin: 'DUB', 'london ltn': 'LTN', 'london luton': 'LTN', 'london stn': 'STN', 'london stansted': 'STN', 'london lcy': 'LCY', 'london city': 'LCY', kopenhagen: 'CPH', billund: 'BLL', helsinki: 'HEL', stockholm: 'ARN', 'göteborg': 'GOT', warschau: 'WAW', 'tel aviv': 'TLV' };
 
+// ---- Zuordnung: welches Flugzeug fliegt welchen Flug? Einmal zentral für alle Geräte ----
+// Merkt sich zu jedem Flug der Tafel das Flugzeug, die Landung und den Start, aber nur für den Tag der Tafel: morgen fliegt dieselbe Nummer mit einem
+// anderen Flugzeug. Die App zeigt das Ergebnis nur noch an. Grundsatz: lieber kein Flugzeug als ein falsches.
+// Beweis (how): obs beim Start gesehen, pre Kennzeichen vom Startflughafen, cs Rufzeichen = Flugnummer, kn Rufzeichen bekannt, uml Umlauf, est Ausschluss
+const ZU_RANG = { obs: 1, cs: 2, pre: 3, uml: 3, kn: 4, est: 9 }, ZU_M = 60000;
+const zuId = (k, f) => (k === 'A' ? 'arr:' : 'dep:') + f.flights[0] + '@' + f.time;
+const zuWeg = f => /annul|gestrichen|cancel/i.test(f.info || '');
+const zuReg = r => String(r || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+function zuPaare(b, pT) {   // Umlauf: Ankunft → Abflug. Sicher bei fortlaufender Nummer oder wenn es keine zweite Möglichkeit gibt
+  const al = f => String(f.flights[0] || '').split(' ')[0], nr = f => +String(f.flights[0] || '').split(' ')[1], A = (b.arrivals || []).filter(f => !zuWeg(f)).sort((x, y) => pT(x) - pT(y)), D = (b.departures || []).filter(f => !zuWeg(f));
+  const ok = (a, d) => al(a) === al(d) && pT(d) >= pT(a) + 25 * ZU_M && pT(d) <= pT(a) + 180 * ZU_M, out = new Map(), fertig = new Set();
+  for (const a of A) { const d = D.find(d => !out.has(d) && ok(a, d) && nr(d) === nr(a) + 1); if (d) { out.set(d, { a, sicher: true }); fertig.add(a); } }
+  for (const a of A) {
+    if (fertig.has(a)) continue; const c = D.filter(d => !out.has(d) && ok(a, d)).sort((x, y) => pT(x) - pT(y)); if (!c.length) continue;
+    out.set(c[0], { a, sicher: c.length === 1 && !A.some(x => x !== a && !fertig.has(x) && ok(x, c[0])) });
+  }
+  return out;
+}
+function zuordnen(z, q) {
+  const { board: b, trk, bound, snap, adb, now } = q; if (!b || !b.day) return z;
+  if (!z || z.day !== b.day) z = { day: b.day, m: {}, log: [] };
+  const m = z.m, zt = {}, V = s => zt[s] || (zt[s] = viennaMs(b.day, s)), T = f => { const x = /(\d{1,2}:\d{2})/.exec(f.info || ''); return V(x ? x[1] : f.time); }, pT = f => V(f.time);
+  const icao = f => { const x = /^([A-Z0-9]{2})\s/.exec((f.flights[0] || '') + ' '); return (x && CS_ICAO[x[1]]) || []; }, ort = f => PLACE_IATA[String(f.place || '').toLowerCase().trim()], ll = f => OBS_APT[ort(f)];
+  const nummer = (p, f) => (f.flights || []).some(n => { const x = /^([A-Z0-9]{2})\s*0*(\d+)([A-Z]?)$/.exec(String(n).trim()); return x && (CS_ICAO[x[1]] || []).some(i => p.cs === i + x[2] + x[3]); });
+  const P = Object.entries(trk || {}).filter(([, x]) => x.a).map(([hex, x]) => { const a = x.a, d = distKm(a.lat, a.lon, OBS_INN[0], OBS_INN[1]); return { ...a, hex, kn: x.kn, d, age: now / 1000 - a.at, zu: a.trk == null || d < 3 ? null : adiffW(a.trk, brg(a.lat, a.lon, OBS_INN[0], OBS_INN[1])) }; }), by = new Map(P.map(p => [p.hex, p]));
+  const sag = s => { z.log = z.log.concat([new Date(now).toLocaleTimeString('de-AT', { timeZone: 'Europe/Vienna' }) + ' ' + s]).slice(-60); };
+  const merk = (id, p, how) => {
+    const o = m[id]; if (o && o.hex === p.hex) { if (ZU_RANG[how] < ZU_RANG[o.how]) o.how = how; if (p.cs) o.cs = p.cs; if (p.reg) o.reg = p.reg; return o; }
+    if (o && ZU_RANG[o.how] < ZU_RANG[how]) return o;                                    // Besseres bleibt
+    for (const [k, v] of Object.entries(m)) if (k !== id && v.hex === p.hex && k.slice(0, 3) === id.slice(0, 3) && !v.land && !v.ziel && !(k[0] === 'd' && v.weg)) { if (ZU_RANG[v.how] <= ZU_RANG[how]) return o || null; delete m[k]; sag(k + ' frei'); }   // ein Flugzeug fliegt nur einen Flug
+    sag(id + ' → ' + (p.reg || p.hex) + ' (' + how + ')'); return m[id] = { hex: p.hex, cs: p.cs || '', reg: p.reg || '', how, t: Math.round(now / 1000) };
+  };
+  const frei = (hex, k) => !Object.entries(m).some(([id, v]) => v.hex === hex && id.startsWith(k) && !v.land && !v.ziel);
+  const ank = p => now + (p.d * 1.1 / 800 * 60 + (p.ground ? 22 : 10)) * ZU_M, start = p => now - p.age * 1000 - (p.d * 1.05 / 800 * 60 + 5) * ZU_M;   // geschätzte Landung bzw. geschätzter Start
+  const quer = (p, f, ab) => { const l = ll(f); return !!l && p.d > ab && distKm(l[0], l[1], p.lat, p.lon) > 120 && adiffW(brg(OBS_INN[0], OBS_INN[1], p.lat, p.lon), brg(OBS_INN[0], OBS_INN[1], l[0], l[1])) > 45; };
+  const okA = (p, f, zeit = true) => {
+    const off = (ank(p) - T(f)) / ZU_M;
+    if (p.ground) { if (p.d <= 15) return Math.abs(now - T(f)) < 60 * ZU_M; const l = ll(f); return (!l || distKm(l[0], l[1], p.lat, p.lon) < 25) && (!zeit || off > -100 && off < 75); }
+    if (p.d < 60 && p.vr > 500 && p.zu != null && p.zu > 100) return false;              // steigt und fliegt weg: ein Abflug
+    return !quer(p, f, 150) && !(zeit && p.d > 150 && Math.abs(off) > 60);
+  };
+  const okD = (p, f) => {
+    if (p.ground) return p.d < 15; if (quer(p, f, 50)) return false;
+    const s = /(gestartet|abgeflogen)\s*(\d{1,2}:\d{2})/i.exec(f.info || ''); if (s) { const x = (now - p.age * 1000 - V(s[2])) / ZU_M; return x > p.d / 16 - 6 && x < p.d / 5 + 40; }
+    if (T(f) - now > 25 * ZU_M || p.zu != null && p.d > 5 && p.zu < 70) return false; const o = (start(p) - T(f)) / ZU_M; return o > -12 && o < 60;
+  };
+  const eindeutig = (F, k, how, passt, abstand) => {                                     // gemeinsame Wahl: bestes Paar, und das zweitbeste muss deutlich schlechter sein
+    const best = new Map(), sortiert = L => L.sort((x, y) => x.off - y.off);
+    for (const p of P) { if (!frei(p.hex, k)) continue; const c = sortiert(F.map(f => ({ f, p, off: passt(p, f) })).filter(x => x.off != null)); if (!c.length || c[1] && c[1].off - c[0].off < abstand) continue; (best.get(c[0].f) || best.set(c[0].f, []).get(c[0].f)).push(c[0]); }
+    for (const [f, L] of best) { sortiert(L); if (L[1] && L[1].off - L[0].off < abstand) continue; merk(zuId(k === 'arr' ? 'A' : 'D', f), L[0].p, how); }
+  };
+  // ----- Ankünfte -----
+  const A = b.arrivals || [], D = b.departures || [], Bo = Object.entries(bound || {});
+  for (const f of A) {
+    const id = zuId('A', f), k = hamKey(f.flights[0]), inf = f.info || ''; if (zuWeg(f)) { delete m[id]; continue; }
+    const g = /gelandet\s*(\d{1,2}:\d{2})?/i.exec(inf), nah = x => Math.abs(Date.parse(x) - pT(f)) < 6 * 3600e3; let o = m[id];
+    const B = Bo.find(([x, v]) => x.split('@')[0] === k && now - v.t < 12 * 3600e3 && Math.abs(v.t - T(f)) < 8 * 3600e3);
+    if (g && !o && B) merk(id, { hex: B[1].hex, cs: B[1].cs, reg: B[1].reg }, 'obs');      // schon gelandet, beim Start aber gesehen: für den Rückflug trotzdem merken
+    if (!g && !(o && o.land)) {
+      const S = ((snap && snap.flights) || []).find(x => x.key === k && x.reg && nah(x.sched)), X = Object.values(adb || {}).find(x => x.key === k && x.dir === 'A' && x.hex && nah(x.sa) && x.dep && Date.parse(x.dep) <= now); let p;
+      if (B) o = merk(id, { hex: B[1].hex, cs: B[1].cs, reg: B[1].reg }, 'obs');
+      if (p = P.find(p => nummer(p, f) && okA(p, f))) o = merk(id, p, 'cs');
+      if (S && (p = P.find(p => zuReg(p.reg) === zuReg(S.reg) && okA(p, f, false)))) o = merk(id, p, 'pre');
+      if (p = P.find(p => p.kn && p.kn[0] === 'A' && p.kn[4] === k && okA(p, f))) o = merk(id, p, 'kn');
+      if (X && (p = by.get(X.hex)) && okA(p, f)) o = merk(id, p, 'kn');
+      if (o && o.how !== 'obs') { p = by.get(o.hex); if (p && p.age < 90 && !okA(p, f, false)) { sag(id + ' verworfen ' + (p.reg || p.hex)); delete m[id]; } }
+    }
+  }
+  const offenA = () => A.filter(f => !zuWeg(f) && !/gelandet/i.test(f.info || '') && !m[zuId('A', f)]);
+  eindeutig(offenA(), 'arr', 'kn', (p, f) => { if (!p.kn || p.kn[0] !== 'A' || p.kn[4] || !icao(f).includes(p.cs.slice(0, 3)) || (ort(f) ? p.kn[2] !== ort(f) : !p.kn[2]) || !okA(p, f)) return null; const off = (ank(p) - T(f)) / ZU_M; return off > -100 && off < 75 ? Math.abs(off) : null; }, 20);
+  const fam = x => CS_FAM[x] || x, typ = (p, f) => !p.type || !f.type || fam(p.type) === fam(f.type) || p.type.slice(0, 3) === String(f.type).slice(0, 3);
+  eindeutig(offenA(), 'arr', 'est', (p, f) => { if (p.ground || p.age > 120 || p.d > 70 || p.kn && p.kn[2] && ort(f) && p.kn[2] !== ort(f) || !(p.vr < -150) || p.zu == null || p.zu > 60 || !icao(f).includes((p.cs || '').slice(0, 3)) || !typ(p, f)) return null; const off = Math.abs(now + (p.d / (Math.max(p.gs, 120) * 1.852 / 60) + 2) * ZU_M - T(f)) / ZU_M; return off < 20 ? off : null; }, 99);
+  for (const f of A) {                                                                    // Landung: Tafel, am Boden gesehen, oder Signal kurz vor der Bahn abgerissen
+    const o = m[zuId('A', f)]; if (!o) continue; const g = /gelandet\s*(\d{1,2}:\d{2})/i.exec(f.info || ''), p = by.get(o.hex);
+    if (g) { o.land = Math.round(V(g[1]) / 1000); o.lq = 'Tafel'; continue; } if (!p || o.lq === 'Tafel') continue;
+    if (o.lq === 'Signal' && !p.ground && p.age < 40 && p.at > o.land + 20 && p.at < o.land + 480) { delete o.land; delete o.lq; sag(zuId('A', f) + ' doch noch in der Luft'); }
+    if (o.land) continue;
+    if (p.ground && p.d < 8) { o.land = Math.round(p.at); o.lq = 'Boden'; }
+    else if (!p.ground && p.age > 45 && p.d < 8 && p.alt < 4500 && !(p.vr > 200)) { const l = p.at + p.d / (Math.max(p.gs || 0, 90) * 1.852 / 3600); if (l * 1000 <= now) { o.land = Math.round(l); o.lq = 'Signal'; } }
+    if (o.land) sag(zuId('A', f) + ' gelandet (' + o.lq + ')');
+  }
+  // ----- Abflüge -----
+  const paar = zuPaare(b, pT);
+  for (const f of D) {
+    const id = zuId('D', f), k = hamKey(f.flights[0]); if (zuWeg(f)) { delete m[id]; continue; } let o = m[id], p;
+    const u = paar.get(f), a = u && u.sicher ? m[zuId('A', u.a)] : null; if (o && o.weg) continue;
+    if (a && a.land && a.hex) o = merk(id, a, 'uml');
+    if (p = P.find(p => nummer(p, f) && okD(p, f))) o = merk(id, p, 'cs');
+    if (!o && (p = P.find(p => p.kn && p.kn[0] === 'D' && p.kn[4] === k && okD(p, f)))) o = merk(id, p, 'kn');
+  }
+  const offenD = () => D.filter(f => !zuWeg(f) && !m[zuId('D', f)]);
+  eindeutig(offenD(), 'dep', 'kn', (p, f) => p.kn && p.kn[0] === 'D' && !p.kn[4] && icao(f).includes(p.cs.slice(0, 3)) && (ort(f) ? p.kn[2] === ort(f) : p.kn[2]) && !p.ground && okD(p, f) ? Math.abs(start(p) - T(f)) / ZU_M : null, 20);
+  eindeutig(offenD(), 'dep', 'est', (p, f) => { const s = /(gestartet|abgeflogen)\s*(\d{1,2}:\d{2})/i.exec(f.info || ''); if (!s || p.ground || p.d < 3 || p.d > 200 || p.gs < 120 || p.vr < -300 || p.zu == null || p.zu < 110 || p.kn && p.kn[2] && ort(f) && p.kn[2] !== ort(f) || !icao(f).includes((p.cs || '').slice(0, 3)) || !typ(p, f) || !okD(p, f)) return null; const off = Math.abs(p.at * 1000 - (p.d / 8 + 1) * ZU_M - V(s[2])) / ZU_M; return off < 6 ? off : null; }, 99);
+  for (const f of D) {
+    const o = m[zuId('D', f)]; if (!o) continue; const s = /(?:gestartet|abgeflogen)\s*(\d{1,2}:\d{2})/i.exec(f.info || ''), p = by.get(o.hex), u = paar.get(f), a = u && m[zuId('A', u.a)], gel = a && a.hex === o.hex && a.land || 0;
+    if (s) { o.weg = Math.round(V(s[1]) / 1000); o.wq = 'Tafel'; }
+    else if (!o.weg && p && !p.ground && p.gs > 80 && p.at > gel + 480 && T(f) - now < 25 * ZU_M && !(p.zu != null && p.d > 8 && p.zu < 70)) { o.weg = Math.round(p.at - p.d / 8 * 60); o.wq = 'Radar'; sag(zuId('D', f) + ' gestartet (Radar)'); }
+    if (p && p.cs && o.weg) o.cs = p.cs; if (o.weg && !o.ziel && p && p.d > 15) {                                              // am Ziel gelandet: am Boden gesehen, oder Signal knapp vor der Bahn abgerissen
+      const l = ll(f), dz = l ? distKm(l[0], l[1], p.lat, p.lon) : 1e9, an = p.at + dz / (Math.max(p.gs || 0, 90) * 1.852 / 3600);
+      if (p.ground) o.ziel = Math.round(p.at); else if (dz < 15 && p.alt < 4500 && p.age > 60 && !(p.vr > 200) && an * 1000 <= now) o.ziel = Math.round(an);
+      if (o.ziel) sag(zuId('D', f) + ' am Ziel' + (p.ground ? '' : ' (Signal)'));
+    }
+  }
+  return z;
+}
+// Kurzfassung für die App; p = welchen Flug ein Flugzeug gerade fliegt
+function zuAus(z, now) {
+  if (!z) return null; const f = {}, p = {}; for (const [id, o] of Object.entries(z.m)) { const { t, ...r } = o; f[id] = r; if (!o.hex) continue; const alt = p[o.hex], w = id[0] === 'd' ? (o.ziel && now / 1000 - o.ziel > 300 ? 0 : o.weg ? 3 : 1) : o.land ? (now / 1000 - o.land < 300 ? 1.5 : 0) : 2; if (w && (!alt || w > alt[1])) p[o.hex] = [id, w]; }
+  return { day: z.day, f, p: Object.fromEntries(Object.entries(p).map(([h, v]) => [h, v[0]])) };
+}
 // ---- Beobachter (Durable Object): verfolgt die Innsbruck-Flüge vom Einschalten des Transponders bis nach der Landung und zeichnet die Spur auf ----
 // Fragt gezielt nach Rufzeichen und Kennzeichen (bis 50 je Abfrage, weltweit, auch am Boden) – läuft unabhängig davon, ob die App offen ist.
 const TK = { tick: 15000 };
@@ -766,7 +876,7 @@ function csKeys(log) {   // mitgeschriebene Landungen/Starts: Rufzeichen → Flu
   for (const [key, L] of Object.entries(log || {})) for (const x of L) { const o = m.get(x[1]) || m.set(x[1], {}).get(x[1]), id = x[4] + key; o[id] = (o[id] || 0) + (x[7] === x[1] ? 2 : 1); }
   return new Map([...m].filter(([, o]) => Object.keys(o).length === 1 && Object.values(o)[0] >= 2).map(([cs, o]) => [cs, Object.keys(o)[0]]));
 }
-function tkWanted(board, csi, adb, snap, near, now, keys) {   // Eintrag: [A/D, ICAO, IATA, wie oft gesehen, Flugnummer falls bekannt]
+function tkWanted(board, csi, adb, snap, near, now, keys, zu) {   // Eintrag: [A/D, ICAO, IATA, wie oft gesehen, Flugnummer falls bekannt]
   const cs = new Map(), regs = new Map(), al = f => { const m = /^([A-Z0-9]{2})\s/.exec((f.flights[0] || '') + ' '); return (m && CS_ICAO[m[1]]) || []; };
   for (const [k, kind] of [['arrivals', 'A'], ['departures', 'D']]) for (const f of (board && board[k]) || []) {
     const inf = f.info || '', m = /(\d{1,2}:\d{2})/.exec(inf), T = viennaMs(board.day, m ? m[1] : f.time), M = 60000;
@@ -778,6 +888,11 @@ function tkWanted(board, csi, adb, snap, near, now, keys) {   // Eintrag: [A/D, 
     if (x && x.cs) { const y = cs.get(x.cs); cs.set(x.cs, [kind, (y && y[1]) || '', x.ap, (y && y[3]) || 0, key]); }   // AeroDataBox nennt das Rufzeichen zur Flugnummer
     if (kind === 'A') { const s = ((snap && snap.flights) || []).find(q => q.key === key && q.reg && Math.abs(Date.parse(q.sched) - T) < 6 * 3600e3); if (s) regs.set(s.reg.replace(/-/g, ''), ['A', '', s.ap, 0, key]); }   // Kennzeichen vom Abflughafen
     for (const n of Object.values(near || {})) if (ic.includes(n.cs.slice(0, 3)) && !cs.has(n.cs)) cs.set(n.cs, null);   // im Anflug gesehen, Strecke noch unbekannt
+  }
+  // Schon zugeordnete Flugzeuge über ihr Kennzeichen weiterverfolgen, egal mit welchem Rufzeichen: Ankünfte bis zur Landung, danach denselben Flieger als Abflug
+  if (zu && board && zu.day === board.day) for (const [k, kind] of [['arrivals', 'A'], ['departures', 'D']]) for (const f of board[k] || []) {
+    const o = zu.m[zuId(kind, f)]; if (!o || !o.reg || o.land || o.ziel || kind === 'D' && now - viennaMs(board.day, f.time) > 300 * 60000) continue;
+    regs.set(zuReg(o.reg), [kind, '', PLACE_IATA[String(f.place || '').toLowerCase().trim()] || '', 0, hamKey(f.flights[0]), 1]);
   }
   return { cs, regs };
 }
@@ -794,7 +909,7 @@ export class Tracker {
     const T = await this.load(), u = new URL(req.url), full = u.searchParams.get('tr') === '1', now = Math.floor(Date.now() / 1000);
     if (!(await this.s.storage.getAlarm())) await this.s.storage.setAlarm(Date.now() + 500);
     const trk = Object.values(T.t).filter(x => now - x.a.at < 1500).map(x => ({ ...x.a, kn: x.kn, ...(full ? { tr: x.p } : {}) }));
-    return new Response(JSON.stringify({ at: T.at, trk, info: { gesucht: T.w || 0, naechster: T.next || 0, fehler: T.err || null, verbraucht: T.used || null } }), { headers: { 'Content-Type': 'application/json' } });
+    return new Response(JSON.stringify({ at: T.at, trk, zu: zuAus(T.z, now * 1000), ...(u.searchParams.get('log') ? { log: (T.z && T.z.log) || [] } : {}), info: { gesucht: T.w || 0, naechster: T.next || 0, fehler: T.err || null, verbraucht: T.used || null } }), { headers: { 'Content-Type': 'application/json' } });
   }
   async alarm() {
     let next = 60000;
@@ -805,13 +920,13 @@ export class Tracker {
     const env = this.env, T = await this.load(), now = Date.now(), c = this.c; FIA.key = (env.FLYITALY_KEY || '').trim();
     if (!FIA.key) return 600000;
     const js = async k => { try { return JSON.parse((await env.SETTINGS.get(k)) || '{}'); } catch (e) { return {}; } };
-    if (now - c.at > 60000) { const o = await js('obs'); c.board = o.board; c.near = o.near; c.adb = (await js('adb')).flights; c.snap = await js('snap'); c.at = now; }
+    if (now - c.at > 60000) { const o = await js('obs'); c.board = o.board; c.near = o.near; c.adb = (await js('adb')).flights; c.snap = await js('snap'); c.bound = o.bound; c.at = now; }
     if (!c.csi || now - c.csiAt > 600000) { c.csi = csiMap(await csiLoad(env)); c.keys = csKeys(await js('cslog')); c.csiAt = now; }
-    const w = c.board && c.board.day ? tkWanted(c.board, c.csi, c.adb, c.snap, c.near, now, c.keys) : { cs: new Map(), regs: new Map() };
+    const w = c.board && c.board.day ? tkWanted(c.board, c.csi, c.adb, c.snap, c.near, now, c.keys, T.z) : { cs: new Map(), regs: new Map() };
     for (const x of Object.values(T.t)) if (x.a.cs && now / 1000 - x.a.at < 1200 && !w.cs.has(x.a.cs)) w.cs.set(x.a.cs, x.kn);
     T.w = w.cs.size + w.regs.size;
     for (const [h, x] of Object.entries(T.t)) if (now / 1000 - x.a.at > 1500) delete T.t[h];
-    if (!T.w) { T.at = Math.floor(now / 1000); await this.s.storage.put('tr', T); return 120000; }
+    if (!T.w) { T.z = zuordnen(T.z, { board: c.board, trk: T.t, bound: c.bound, snap: c.snap, adb: c.adb, now }); T.at = Math.floor(now / 1000); await this.s.storage.put('tr', T); return 120000; }
     const L = [...w.cs.keys()].sort((a, b) => ((w.cs.get(b) || [])[3] || 0) - ((w.cs.get(a) || [])[3] || 0)).slice(0, 150), jobs = [];
     for (let i = 0; i < L.length; i += 50) jobs.push('callsign/' + L.slice(i, i + 50).join(','));
     if (w.regs.size && c.n++ % 2 === 0) jobs.push('reg/' + [...w.regs.keys()].slice(0, 25).flatMap(regForms).join(','));
@@ -824,19 +939,26 @@ export class Tracker {
       for (const raw of J.ac || []) {
         const a = slim(raw); if (!a || !a.hex) continue;
         const at = at0 - (a.seen || 0); if (at0 - at > 300) continue;
-        const k1 = w.cs.get(a.cs) || null, k2 = w.regs.get((a.reg || '').replace(/-/g, '')) || null, kn = k2 && !(k1 && k1[4]) && !(a.ground === false && !k1) ? k2 : k1, o = T.t[a.hex];
+        const k1 = w.cs.get(a.cs) || null, k2 = w.regs.get((a.reg || '').replace(/-/g, '')) || null, kn = k2 && !(k1 && k1[4]) && (k2[5] || !(a.ground === false && !k1)) ? k2 : k1, o = T.t[a.hex];
         if (o && o.a.cs !== a.cs && a.cs && o.a.cs && at - o.a.at > 0) delete T.t[a.hex];   // neues Rufzeichen: neuer Flug, neue Spur
         const x = T.t[a.hex] || (T.t[a.hex] = { p: [], a: null, kn }); if (x.a && at < x.a.at) continue;
         delete a.seen; delete a.desc; x.a = { ...a, at }; x.kn = kn || x.kn; tkPoint(x, a, at);
       }
     }));
+    // Im Inntal reißt das eine Netz oft ab: nahe Flieger ohne frisches Signal beim zweiten Netz nachfragen, höchstens alle 28 s
+    const still = Object.values(T.t).filter(x => x.a && !x.a.ground && x.kn && now / 1000 - x.a.at > 25 && now / 1000 - x.a.at < 600 && distKm(x.a.lat, x.a.lon, OBS_INN[0], OBS_INN[1]) < 75).slice(0, 4);
+    if (still.length && now - (c.lolAt || 0) > 28000) {
+      c.lolAt = now;
+      for (const s of await hexList(still.map(x => x.a.hex), [], true).catch(() => [])) { const x = T.t[s.hex], at = now / 1000 - (s.seen || 0); if (!x || at < x.a.at + 3 || s.cs && x.a.cs && s.cs !== x.a.cs) continue; const { seen, desc, rt, ...a } = s; x.a = { ...x.a, ...a, at }; tkPoint(x, a, at); }
+    }
+    T.z = zuordnen(T.z, { board: c.board, trk: T.t, bound: c.bound, snap: c.snap, adb: c.adb, now });
     T.err = err; T.at = Math.floor(now / 1000); await this.s.storage.put('tr', T);
     return err === 'HTTP 429' ? 60000 : TK.tick * Math.max(1, Math.ceil(jobs.length / 2));
   }
 }
-async function trkGet(env, full) {
+async function trkGet(env, full, log) {
   if (!env.TRACK) return null;
-  const r = await env.TRACK.get(env.TRACK.idFromName('inn')).fetch('https://t/get' + (full ? '?tr=1' : '')); return r.json();
+  const r = await env.TRACK.get(env.TRACK.idFromName('inn')).fetch('https://t/get?' + (full ? 'tr=1' : '') + (log ? '&log=1' : '')); return r.json();
 }
 async function observeStarts(env) {
   if (!env.SETTINGS) return 'kein Speicher';
@@ -975,7 +1097,7 @@ export default {
       return new Response(JSON.stringify({ generated: Math.floor(Date.now() / 1000), flights: out }), { headers: { ...CORS, 'Cache-Control': 'no-store' } });
     }
     if (url.pathname === '/cslog') return new Response((await env.SETTINGS.get('cslog')) || '{}', { headers: { ...CORS, 'Cache-Control': 'no-store' } });
-    if (url.pathname === '/trk') return new Response(JSON.stringify(await trkGet(env, url.searchParams.get('tr') === '1')), { headers: { ...CORS, 'Cache-Control': 'no-store' } });
+    if (url.pathname === '/trk') return new Response(JSON.stringify(await trkGet(env, url.searchParams.get('tr') === '1', url.searchParams.get('log') === '1')), { headers: { ...CORS, 'Cache-Control': 'no-store' } });
     if (url.pathname === '/obs') {
       if (!env.SETTINGS) return new Response(JSON.stringify({ error: 'kein Speicher' }), { status: 502, headers: CORS });
       let obs = await obsLoad(env);
@@ -1013,7 +1135,7 @@ export default {
     const full = url.searchParams.get('tr') === '1', tk = net === 'adsb.lol' ? null : await cached('trk' + full, full ? 12 : 8, () => trkGet(env, full), ctx).catch(() => null);   // verfolgte Innsbruck-Flüge, mit tr=1 samt ganzer Spur
     const out = {
       _lizenz: 'Positionen: FlyItalyADSB (flyitalyadsb.com, CC BY-SA 4.0), adsb.lol (ODbL 1.0). Flugtafel: Flughafen Innsbruck.',
-      generated: pos.at, source: pos.source, airport: APT, aircraft: [...pos.aircraft, ...far.filter(a => !have.has(a.hex))], ...(area ? { area } : {}), ...(tk && tk.trk ? { trk: tk.trk } : {}), nets, v: 2, board: brd, errors,
+      generated: pos.at, source: pos.source, airport: APT, aircraft: [...pos.aircraft, ...far.filter(a => !have.has(a.hex))], ...(area ? { area } : {}), ...(tk && tk.trk ? { trk: tk.trk } : {}), ...(tk && tk.zu ? { zu: tk.zu } : {}), nets, v: 2, board: brd, errors,
     };
     return new Response(JSON.stringify(out), { headers: { ...CORS, 'Cache-Control': 'no-store' } });
   },

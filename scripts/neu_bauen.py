@@ -18,8 +18,20 @@ r("fetch('index.html?v='+Date.now()", "fetch('neu.html?v='+Date.now()")
 r("function render(){\n", "function renderAlt(){\n")
 # Erinnerung vor dem Schließen: Minuten einstellbar
 r("const NT_MIN=10;", "let NT_MIN=store.get('neuVor',10);")
+# Zuordnung kommt vom Server: nichts mehr auf dem Gerät merken, nur zur Not selbst rechnen
+r("function trkMerge(j){\n", "function trkMerge(j){\n if(j.zu)ZU={...j.zu,at:Date.now()};ZUR=j.trk||[];\n")
+r(" matchBoard();\n learnLandings();\n", " const zentral=zuSetzen();if(!zentral){matchBoard();learnLandings()}\n")
+r(" rememberMatches();\n", " if(zentral)STICKY={};else rememberMatches();\n")
+r("let LANDED=store.get('landed',{});", "let LANDED={};")
+r("let DLAND=store.get('dland',{});", "let DLAND={};")
+r("let STICKY=store.get('sticky2',{});", "let STICKY={};")
+h = h.replace("store.set('landed',LANDED)", "0").replace("store.set('dland',DLAND)", "0").replace("store.set('sticky2',STICKY)", "0")
+r("const howOf=p=>{const f=p&&p.fl;if(!f)return null;", "const howOf=p=>{const f=p&&p.fl;if(!f)return null;if(f.zu&&f.p===p)return f.zu.how;")
+r("function livePos(p){\n", "function livePos(p){\n if(!p.ghost){const e=nEndPos(p);if(e)return e}\n")
+# Feine Karte rund um Innsbruck
+r('''  h+=`<path d="${geoPath(KM.borders,false)}" fill="none" stroke="var(--geo)" stroke-width="1" stroke-dasharray="5 4" stroke-linecap="round"/>`;\n''', '''  h+=`<path d="${geoPath(KM.borders,false)}" fill="none" stroke="var(--geo)" stroke-width="1" stroke-dasharray="5 4" stroke-linecap="round"/>`;\n  h+=nNahKarte();\n''')
 start = "requestAnimationFrame(()=>{setRange(st.range||100);render()});load().then(()=>loadLive());\n}\n</script>"
-r(start, teil('radar.js') + teil('ansicht.js') + "requestAnimationFrame(()=>render());load().then(()=>loadLive());\n}\n</script>")
+r(start, 'const GNAH=' + teil('geo_nah.json') + ';\n' + teil('radar.js') + teil('ansicht.js') + "requestAnimationFrame(()=>render());load().then(()=>loadLive());\n}\n</script>")
 i = h.index('<button id="toMap"></button>')
 h = h[:i] + '<style>\n' + teil('ansicht.css') + '</style>\n' + teil('ansicht.html') + h[i:]
 r('<title>', '<meta name="robots" content="noindex">\n<title>Neu · ')
