@@ -179,6 +179,8 @@ html,body.neu{overflow:hidden!important;margin:0}
 .n-anp .fen{padding-top:20px}.n-mittel.n-anp #nGr{min-height:0}
 #nGr.dyn .tei.c>*{transition:flex-grow .7s cubic-bezier(.3,.7,.2,1)}
 .fen ::-webkit-scrollbar{width:8px;height:8px}.fen ::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px}.fen ::-webkit-scrollbar-track,.fen ::-webkit-scrollbar-corner{background:transparent}@supports not selector(::-webkit-scrollbar){.fen *{scrollbar-width:thin;scrollbar-color:var(--line) transparent}}
+/* Stand der Tafel steht neben der Überschrift; wird es eng, nur die Uhrzeit */
+.fk .nst{flex:1 1 auto;min-width:0;padding:0;overflow:hidden;white-space:nowrap}.fk .nst i{font-style:normal}@container (max-width:560px){.fk .nst i{display:none}}@container (max-width:330px){.fk .nst{display:none}}
 /* Laufschrift „Als Nächstes“ */
 #nLauf{flex:1 1 0;min-width:0;height:26px;margin:0 22px;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 28px,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,transparent,#000 28px,#000 calc(100% - 28px),transparent)}#nLauf[hidden]{display:none}
 #nLauf>span{display:inline-flex;height:26px;animation:nlauf var(--d,30s) linear infinite;will-change:transform}#nLauf:hover>span{animation-play-state:paused}#nLauf .k{display:flex;align-items:center;gap:14px;flex:none;min-width:var(--w,0);padding-right:70px;box-sizing:border-box;font-size:17px;line-height:26px;white-space:nowrap}
@@ -217,7 +219,7 @@ body.nzieht,body.nzieht *{cursor:grabbing!important;user-select:none!important}#
 .zln.eng .na{font-size:13px}.zln.eng .na b{font-size:16px}.zln.eng em{top:2px;bottom:2px}
 .bahn .jl{position:absolute;top:24px;bottom:0;width:2px;margin-left:-1px;background:var(--ink);z-index:2;pointer-events:none}
 .n-mittel .nz.auf,.n-breit .nz.auf,.n-breit .nfz.auf,.n-mittel .nfz.auf{box-shadow:inset 4px 0 0 var(--ink)}#neu.n-mittel .nz.auf,#neu.n-breit .nz.auf,#neu.n-mittel .nfz.auf,#neu.n-breit .nfz.auf{padding-left:12px}
-/* Großer Schirm: alles gleichzeitig */
+/* Großer Schirm: alles gleichzeitig. Üblich ist die Liste links wie am Laptop, auf Wunsch stehen die nächsten Check-ins groß oben */
 .n-breit .nurB{display:flex!important}
 .n-breit #nKopf{display:grid;grid-auto-rows:minmax(0,1fr)}
 #neu.n-breit .nb,#neu.n-breit .nb.erst{padding:16px 22px 20px;gap:12px;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}#neu.n-breit .nb.an{border-color:transparent}
@@ -234,5 +236,7 @@ body.nzieht,body.nzieht *{cursor:grabbing!important;user-select:none!important}#
 .n-breit #nTa{zoom:var(--z);padding:14px 20px 16px;overflow-y:auto}
 .n-breit #nKa .scope{border-top:1px solid var(--line)}
 .n-breit #nWarn{flex:none}
+.n-mittel .nz .r,.n-breit .nz .r{min-width:117px}
+#neu.n-links #nCiL>.nurB{display:none!important}#neu.n-links #nKopf{display:block;flex:none}.n-links .nruh{padding:14px 20px 10px}.n-links .nruh span{font-size:26px}.n-links .nli{padding-bottom:10px}
 /* Nur zwei Farben: auch Verweise und „sicher“ bleiben neutral */
 #rinfo a{color:inherit!important}#rinfo dd[style*="--open"]{color:var(--ink)!important}

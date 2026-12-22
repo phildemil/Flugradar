@@ -419,7 +419,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='2.38 · 22.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='2.39 · 22.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -528,10 +528,23 @@ function addTrail(){
  for(const [h,tr] of TRAIL){while(tr.length&&t-tr[0][2]>(TRK.has(h)?8*60:25)*60000)tr.shift();if(!tr.length)TRAIL.delete(h)}
 }
 // Verfolgte Innsbruck-Flüge vom Worker einmischen: Position (auch am Boden des Abflughafens), bekannte Strecke und – einmal pro Minute – die ganze Spur
+// Kommt eine ältere Antwort nach einer neueren (andere Cloudflare-Stelle), behält jeder Flieger seinen frischeren Standort
+function neverBack(j){
+ const g=nn(j.generated),o=LIVE.gen;if(!g||!o||!LIVE.ac||Math.abs(g-o)>300)return;
+ const G=Math.max(g,o),L=j.aircraft||(j.aircraft=[]),m=new Map();for(const a of L){a.seen=(a.seen||0)+G-g;m.set(a.hex,a)}
+ for(const a of LIVE.ac){
+  if(!a.hex||a.lat==null)continue;const t=(a.seen||0)+G-o,n=m.get(a.hex);
+  if(n){if(t<n.seen-1)Object.assign(n,{lat:a.lat,lon:a.lon,alt:a.alt,gs:a.gs,trk:a.trk,vr:a.vr,ground:a.ground,seen:t})}
+  else if(g<o-3&&t<120)L.push({...a,seen:t});
+ }
+ j.generated=G;
+}
 const TRKL=new Map();   // vom Worker verfolgt und im Endanflug verstummt: hex → geschätzte Landung
 function trkMerge(j){
  if(!j.trk)return;
- const G=nn(j.generated)||Math.floor(Date.now()/1000),L=j.aircraft||(j.aircraft=[]),ix=new Map(L.map((a,i)=>[a.hex,i]));
+ let G=nn(j.generated)||Math.floor(Date.now()/1000);const L=j.aircraft||(j.aircraft=[]),nt=Math.max(0,...j.trk.map(t=>t.at||0));
+ if(nt>G&&nt<G+300){for(const a of L)a.seen=(a.seen||0)+nt-G;G=j.generated=nt}   // verfolgte Positionen sind oft frischer als der Rest: gemeinsamer Zeitstempel ist der neueste
+ const ix=new Map(L.map((a,i)=>[a.hex,i]));
  for(const t of j.trk){
   if(t.kn&&t.kn[0]==='A'&&!t.ground&&t.alt<4500&&!(t.vr>200)&&G-t.at>60){const d=dist(t.lat,t.lon,apt.lat,apt.lon);if(d<8)TRKL.set(t.hex,{at:(t.at+d/(Math.max(t.gs||0,90)*1.852/3600))*1000,reg:t.reg})}
   const seen=Math.max(0,G-t.at),i=ix.get(t.hex),{tr,at,...a}=t;a.seen=seen;
@@ -1365,7 +1378,7 @@ async function loadLive(){
   if(!q.pts)AREA.ac=[];
   if(j.trk&&/[&]tr=1/.test(q.s))trkAt=Date.now();
   if(AREA.ac.length&&Date.now()-AREA.got<120000){const have=new Set((j.aircraft||[]).map(a=>a.hex));j.aircraft=[...(j.aircraft||[]),...AREA.ac.filter(a=>a.hex&&!have.has(a.hex))]}
-  trkMerge(j);
+  trkMerge(j);neverBack(j);
   if(!(j.aircraft||[]).length&&SRC.pos==='auto'&&!(j.board&&(j.board.arrivals||[]).length))throw new Error('leer');
   const routes=new Map(baseAc.filter(a=>a.cs&&a.route).map(a=>[a.cs,a.route]));
   for(const a of j.aircraft||[]){const e=ADB.m.get(a.cs);const fix=routes.get(a.cs)||(e&&e.r)||null;a.route=a.kn&&a.kn[1]?(a.kn[0]==='A'?[a.kn[1],apt.icao]:[apt.icao,a.kn[1]]):a.rt&&(a.rt[2]>1||!fix)?[a.rt[0],a.rt[1]]:fix}   // vom Netz in den letzten 7 Tagen beobachtete Strecke, sonst GitHub-Datei oder adsbdb
@@ -1887,12 +1900,24 @@ function label(x,y,anc,txt,force){
  const lead=c.dy?`<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${lx.toFixed(1)}" y2="${ly.toFixed(1)}" stroke="var(--mapink)" stroke-width="1" opacity=".45"/>`:'';
  return `${lead}<rect x="${r[0].toFixed(1)}" y="${(r[1]-1).toFixed(1)}" width="${w.toFixed(1)}" height="19" fill="transparent"/><text x="${(r[0]+3).toFixed(1)}" y="${(r[1]+14).toFixed(1)}" font-size="${force?14:13}" font-weight="700" fill="var(--mapink)" stroke="var(--land)" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke" class="lab">${esc(txt)}</text>`;
 }
-// Weiches Gleiten: zwischen zwei Datenständen rechnen wir die Position aus Tempo und Kurs weiter (max. 25 s)
+// Weiches Gleiten: zwischen zwei Datenständen rechnen wir die Position aus Tempo und Kurs weiter (höchstens 60 s, nahe Innsbruck 25 s).
+// Weicht der neue Stand ab, fährt der Flieger etwas schneller oder langsamer, bis es passt – er springt nicht und fliegt nie rückwärts.
+const posAge=p=>Math.max(0,Date.now()/1000-((p.ghost?data.generated:p.genAt||data.generated)-(p.seen||0)));   // Alter der Position in Sekunden
+const GLA=new Map();
 function livePos(p){
  if(p.ghost||p.ground||p.trk==null||!(p.gs>30)||!data)return[p.lat,p.lon];
- const dt=Math.min(25,Math.max(0,Date.now()/1000-(data.generated-(p.seen||0))));
- const dkm=p.gs*1.852*dt/3600,t=p.trk*R,la=p.lat;
- return[la+dkm*Math.cos(t)/111.2,p.lon+dkm*Math.sin(t)/(111.2*Math.cos(la*R))];
+ const n=Date.now(),v=p.gs*1.852/3600,w=v*Math.min(p.d<15?25:60,posAge(p)),t=p.trk*R,s=Math.sin(t),c=Math.cos(t),cl=Math.cos(p.lat*R)*111.2;
+ const la=p.lat+w*c/111.2,lo=p.lon+w*s/cl,o=GLA.get(p.hex);
+ if(!o||n-o.n>4000||dist(o.la,o.lo,la,lo)>25){GLA.set(p.hex,{la,lo,n});return[la,lo]}
+ const dt=(n-o.n)/1000;if(dt<=0)return[o.la,o.lo];
+ const x=(lo-o.lo)*cl,y=(la-o.la)*111.2,l=x*s+y*c,q=x*c-y*s,a=Math.max(v*dt*.3,v*dt+(l-v*dt)*(1-Math.exp(-dt/5))),b=q*(1-Math.exp(-dt/3));
+ o.la+=(a*c-b*s)/111.2;o.lo+=(a*s+b*c)/cl;o.n=n;return[o.la,o.lo];
+}
+// Spurpunkte, die schon vor dem gezeichneten Flieger liegen, weglassen: sonst läuft die Linie über ihn hinaus und zurück
+function trailBis(p,la,lo){
+ const tr=TRAIL.get(p.hex)||[];if(p.trk==null||p.ground)return tr;let n=tr.length;const s=Math.sin(p.trk*R),c=Math.cos(p.trk*R),k=Math.cos(la*R);
+ while(n>0){const x=(tr[n-1][1]-lo)*k*111.2,y=(tr[n-1][0]-la)*111.2;if(x*s+y*c>0&&Math.hypot(x,y)<15)n--;else break}
+ return n<tr.length?tr.slice(0,n):tr;
 }
 setInterval(()=>{const bx=$('#scopeBox');if(!document.hidden&&bx.clientWidth&&!bx.classList.contains('drag'))renderScope()},1000);
 let rafPending=false;
@@ -1982,7 +2007,7 @@ function renderScope0(){
   items.sort((a,b)=>(b.k==='oth')-(a.k==='oth'));
   for(const {p,k,x,y,out} of items)if(k==='arr'&&!out&&!p.ground&&st.sel===p.hex)h+=`<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${ax.toFixed(1)}" y2="${ay.toFixed(1)}" stroke="var(--arr)" stroke-width="1.6" stroke-dasharray="3 4" stroke-linecap="round" opacity=".85"/>`;
   for(const {p,k,x,y,out} of items){
-   const tr=TRAIL.get(p.hex);const full=TRK.has(p.hex);if((out&&!full)||!tr||tr.length<2||(p.ground&&!full))continue;
+   const tr=trailBis(p,...livePos(p));const full=TRK.has(p.hex);if((out&&!full)||!tr||tr.length<2||(p.ground&&!full))continue;
    const d=tr.map(([la,lo])=>{const [kx,ky]=km(la,lo);return px(kx).toFixed(1)+' '+py(ky).toFixed(1)}).join(' L')+(full&&!out?` L${x.toFixed(1)} ${y.toFixed(1)}`:'');   // Spur bis zum Flieger durchziehen
    h+=`<path d="M${d}" fill="none" stroke="${COL[k]}" stroke-width="${st.sel===p.hex?3:2.2}" stroke-linejoin="round" stroke-linecap="round" opacity="${st.sel===p.hex?.9:TRK.has(p.hex)&&k!=='oth'?.65:.4}"/>`;
   }

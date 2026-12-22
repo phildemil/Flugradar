@@ -20,18 +20,20 @@ function dDaten(){                                                      // Flieg
   const tr=(TRAIL.get(p.hex)||[]).map(t=>{const[a,b]=km(t[0],t[1]);return[a,-b,t[3]==null?(p.alt||0)*.3048:t[3]*.3048,t[2]]});
   if(k==='dep'){const c=tr[0];if(!c||Math.hypot(c[0],c[1])>2)tr.unshift([0,0,581,c?c[3]-Math.min(8,Math.hypot(c[0],c[1])/6)*60000:now-60000])}
   if(!f)DR.F.set(p.hex,f={hex:p.hex});
-  Object.assign(f,{p,k,m:m==null?null:m,tr,name:nKurz(p.fl.place)+' '+p.fl.flights[0],kz:nKurz(p.fl.place),nr:p.fl.flights[0],ort:nOrt(p.fl.place),land:e&&e.da?e.at:0,ph:k==='dep'?nPhase(p.fl):null,zeit:k==='arr'?(w?w.zeit:fTime(p.fl)):fTime(p.fl),am:p.ground});
+  Object.assign(f,{p,k,m:m==null?null:m,tr,tr0:tr,name:nKurz(p.fl.place)+' '+p.fl.flights[0],kz:nKurz(p.fl.place),nr:p.fl.flights[0],ort:nOrt(p.fl.place),land:e&&e.da?e.at:0,ph:k==='dep'?nPhase(p.fl):null,zeit:k==='arr'?(w?w.zeit:fTime(p.fl)):fTime(p.fl),am:p.ground});
  }
  for(const a of data&&data.board&&data.board.arrivals||[]){              // Signal schon weg, aber eben gelandet
   const w=nAnk(a),h=a.zu&&a.zu.hex||(LANDED[akey(a)]||{}).hex;if(!w.da||!h||now-w.zeit>180000||now<w.zeit||da.has(h))continue;da.add(h);const alt=DR.F.get(h)||{hex:h},b=PISTE[0],c=PISTE[1],p=alt.p&&alt.p.fl===a?alt.p:{hex:h,fl:a,trk:260,gs:0,vr:0,alt:1907};
-  DR.F.set(h,Object.assign(alt,{p,k:'arr',m:0,tr:[],name:nKurz(a.place)+' '+a.flights[0],kz:nKurz(a.place),nr:a.flights[0],ort:nOrt(a.place),zeit:w.zeit,land:w.zeit,am:false,fest:[c[0]+(b[0]-c[0])*.7,c[1]+(b[1]-c[1])*.7]}));
+  DR.F.set(h,Object.assign(alt,{p,k:'arr',m:0,tr:[],tr0:[],name:nKurz(a.place)+' '+a.flights[0],kz:nKurz(a.place),nr:a.flights[0],ort:nOrt(a.place),zeit:w.zeit,land:w.zeit,am:false,fest:[c[0]+(b[0]-c[0])*.7,c[1]+(b[1]-c[1])*.7]}));
  }
  for(const h of DR.F.keys())if(!da.has(h))DR.F.delete(h);
 }
 function dStand(f){                                                     // Ort jetzt, fortgeschrieben mit Kurs, Tempo und Steigrate
  if(f.fest&&f.land){const[x,s]=km(...f.fest);f.x=x;f.y=-s;f.h=581;f.zx=Math.sin(f.p.trk*R);f.zy=Math.cos(f.p.trk*R);return}
- const [la,lo]=livePos(f.p),e=f.k==='arr'&&nEnd(f.p),[x,s]=km(la,lo),dt=Math.min(25,Math.max(0,Date.now()/1000-(data.generated-(f.p.seen||0))));f.x=x;f.y=-s;f.h=f.am?0:Math.max(600,((f.p.alt||0)+(f.p.vr||0)/60*dt)*.3048);
- if(e)f.h=581+(nM(f.p.alt)-581)*e.u;f.land=e&&e.da?e.at:0;f.fest=null;
+ const [la,lo]=livePos(f.p),e=f.k==='arr'&&nEnd(f.p),[x,s]=km(la,lo),dt=Math.min(40,posAge(f.p)),n=Date.now();f.x=x;f.y=-s;let h=f.am?0:Math.max(600,((f.p.alt||0)+(f.p.vr||0)/60*dt)*.3048);if(e)h=581+(nM(f.p.alt)-581)*e.u;
+ f.h=f.hz&&n-f.hz<4000&&!f.am&&!(e&&e.da)&&Math.abs(h-f.h)<2500?f.h+(h-f.h)*(1-Math.exp((f.hz-n)/2500)):h;f.hz=n;   // Höhe ruhig nachführen
+ const w=f.p.trk==null||f.am?0:1,zs=Math.sin((f.p.trk||0)*R),zc=Math.cos((f.p.trk||0)*R);let i=f.tr0.length;while(w&&i&&(f.tr0[i-1][0]-x)*zs+(f.tr0[i-1][1]+s)*zc>0&&Math.hypot(f.tr0[i-1][0]-x,f.tr0[i-1][1]+s)<15)i--;f.tr=i<f.tr0.length?f.tr0.slice(0,i):f.tr0;   // Spur endet am Flieger
+ f.land=e&&e.da?e.at:0;f.fest=null;
  f.zx=Math.sin((f.p.trk||0)*R);f.zy=Math.cos((f.p.trk||0)*R);
 }
 const dHoehe=(f,m)=>{const T=Math.min(24,f.m||0);return m>=T?f.h:581+(f.h-581)*(m/Math.max(T,.1))**.95};   // erwartete Höhe m Minuten vor der Landung: gleich hoch bis etwa 24 Minuten davor, dann Sinkflug
