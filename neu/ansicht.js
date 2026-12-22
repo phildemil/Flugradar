@@ -70,7 +70,8 @@ function zuSetzen(){
   if(f.kind==='arr'){if(z.land)LANDED[akey(f)]={day:b.day,hex:z.hex,reg:z.reg,at:z.land*1000}}else{f.knownHex=z.hex;f.knownSure=z.how!=='est';if(z.ziel)DLAND[id]={at:z.ziel*1000,hex:z.hex}}
   if(ZU.p[z.hex]!==id)continue;let p=by.get(z.hex);
   if(!p){                                                               // gerade kein Signal: letzte bekannte Stelle blass zeigen, höchstens 15 Minuten
-   const t=ZUR.find(t=>t.hex===z.hex);if(!t||data.generated-t.at>15*60||z.land||f.kind==='dep'&&!(z.weg&&t.at>z.weg-180))continue;   // vor dem Start ist die letzte Stelle noch die vom Herflugconst {tr,...a}=t;
+   const t=ZUR.find(t=>t.hex===z.hex);if(!t||data.generated-t.at>15*60||z.land||f.kind==='dep'&&!(z.weg&&t.at>z.weg-180))continue;   // vor dem Start ist die letzte Stelle noch die vom Herflug
+   const {tr,...a}=t;
    p={...a,d:dist(a.lat,a.lon,apt.lat,apt.lon),seen:Math.round(data.generated-t.at),toward:false,bd:null,r:null,rawR:null,maybe:null,guess:false,hint:null,ghost:true,lostAt:t.at,lastSeen:t.at,genAt:t.at,c:{k:f.kind}};planes.push(p);
   }
   if(f.kind==='dep'&&z.ziel){const l=!p.ground&&placeLL(f.place);p.ghost=false;if(!p.ground)Object.assign(p,{ground:true,alt:0,gs:0,vr:0});if(l){p.lat=l[0];p.lon=l[1];p.d=dist(l[0],l[1],apt.lat,apt.lon)}}   // am Ziel gelandet: steht dort, auch wenn das Signal kurz vorher abgerissen ist
