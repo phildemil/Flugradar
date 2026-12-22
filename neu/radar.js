@@ -15,7 +15,7 @@ function dFarben(){const c=getComputedStyle($('#nDrei')),v=n=>c.getPropertyValue
 function dDaten(){                                                      // Flieger mit Spur in km (Ost, Nord), Höhe in Metern
  const now=Date.now(),da=new Set();
  for(const p of planes){
-  const k=kindOf(p);if(k==='oth'||p.ghost||p.ground&&(p.d<15||k==='arr'))continue;const e=k==='arr'?nEnd(p):null;if(e&&e.da&&now-e.at>180000)continue;
+  const k=kindOf(p);if(k==='oth'||p.ghost||p.ground&&p.d<15)continue;const e=k==='arr'?nEnd(p):null;if(e&&e.da&&now-e.at>180000)continue;
   const w=k==='arr'?nAnk(p.fl):null,m=k==='arr'?(p.ground?w&&w.m:nEta(p)):Math.max(0,(now-fTime(p.fl))/60000);let f=DR.F.get(p.hex);da.add(p.hex);
   const tr=(TRAIL.get(p.hex)||[]).map(t=>{const[a,b]=km(t[0],t[1]);return[a,-b,t[3]==null?(p.alt||0)*.3048:t[3]*.3048,t[2]]});
   if(k==='dep'){const c=tr[0];if(!c||Math.hypot(c[0],c[1])>2)tr.unshift([0,0,581,c?c[3]-Math.min(8,Math.hypot(c[0],c[1])/6)*60000:now-60000])}
@@ -54,10 +54,10 @@ function dSchild(g,L,BX,opt={}){
  // Viele Flieger: nur die vier wichtigsten (als Nächstes am Landen, gerade gestartet) mit zweiter Zeile, die anderen nur mit Nummer; die Maus zeigt alles
  const wi=f=>f.hex===DR.hov?-9:f.land||f.am?50:f.k==='arr'?f.m??90:20+Math.min(60,f.m||0),R=[...L].sort((x,y)=>wi(x.f)-wi(y.f)),viel=L.length>5;
  for(const q of R){
-  const kurz=viel&&R.indexOf(q)>3&&q.f.hex!==DR.hov,f=q.f,b=f.name,a=kurz?'':dWort(f)+(opt.drei&&opt.drei(f)?', ':''),c=!kurz&&opt.drei?opt.drei(f):'',F1=`600 ${14.5*s}px Barlow,sans-serif`,F2=`400 ${13*s}px Barlow,sans-serif`;g.font=F1;let w=g.measureText(b).width;g.font=F2;const wa=g.measureText(a).width,wz=wa+g.measureText(c).width;w=Math.max(w,wz);
+  const kurz=(viel&&R.indexOf(q)>3||q.f.am&&q.f.k==='arr')&&q.f.hex!==DR.hov,f=q.f,b=f.name,a=kurz?'':dWort(f)+(opt.drei&&opt.drei(f)?', ':''),c=!kurz&&opt.drei?opt.drei(f):'',F1=`600 ${14.5*s}px Barlow,sans-serif`,F2=`400 ${13*s}px Barlow,sans-serif`;g.font=F1;let w=g.measureText(b).width;g.font=F2;const wa=g.measureText(a).width,wz=wa+g.measureText(c).width;w=Math.max(w,wz);
   const h=(kurz?19:36)*s,K=[[17,kurz?5:-3,1],[-17,kurz?5:-3,-1],[17,22,1],[-17,22,-1],[0,-34,0],[0,32,0],[42,-40,1],[-42,-40,-1],[42,46,1],[-42,46,-1],[64,8,1],[-64,8,-1],[84,60,1],[-84,60,-1],[130,20,1],[-130,20,-1]].map(([x,y,d],i)=>{const X=q.x+x*s,Y=q.y+y*s,l=d>0?X:d<0?X-w:X-w/2;return{i,X,Y,d,l,r:[l-4*s,Y-14*s,l+w+4*s,Y-14*s+h]}});
   const frei=k=>k.r[0]>6&&k.r[2]<(opt.W||DR.W)-6&&k.r[1]>(opt.oben||4)&&k.r[3]<DR.H-4&&!BX.some(b=>!(k.r[2]<b[0]||k.r[0]>b[2]||k.r[3]<b[1]||k.r[1]>b[3]));
-  const k=f.sk!=null&&frei(K[f.sk])?K[f.sk]:K.find(frei);if(!k){f.sk=null;continue}f.sk=k.i;BX.push(k.r);
+  const sei=Math.sign(L.reduce((a,o)=>o!==q&&Math.hypot(o.x-q.x,o.y-q.y)<60*s?a+q.x-o.x:a,0)),ko=k=>k.i+(sei&&k.d!==sei?7:0),fr=K.filter(frei).sort((a,b)=>ko(a)-ko(b)),k=f.sk!=null&&frei(K[f.sk])&&ko(K[f.sk])<ko(fr[0])+4?K[f.sk]:fr[0];if(!k){f.sk=null;continue}f.sk=k.i;BX.push(k.r);
   if(k.i>5){g.strokeStyle=dDeck(DR.C.mute,.45);g.lineWidth=s;dLinie(g,[[q.x+k.d*11*s,q.y+Math.sign(k.Y-q.y)*5*s],[k.X-k.d*4*s,k.Y+(k.Y<q.y?6:-3)*s]]);g.stroke()}
   const y2=k.Y+17*s,x2=k.d>0?k.l:k.d<0?k.l+w-wz:q.x-wz/2;dT(g,b,k.d<0?k.l+w:k.d>0?k.l:q.x,k.Y,kurz?13:14.5,{w:kurz?500:600,c:kurz?DR.C.mute:DR.C.ink,an:k.d>0?'left':k.d<0?'right':'center',hb:3});if(a)dT(g,a,x2,y2,13,{hb:3,c:f.k==='arr'&&!f.land?DR.C.ink:DR.C.mute});if(c)dT(g,c,x2+wa,y2,13,{hb:3,c:DR.C.mute});
  }
@@ -131,7 +131,10 @@ function d3D(g,t){
   }
  }
  const da=inn[2]>K.nah;if(da)for(const i of[0]){const u=(t/5200+i)%1;g.strokeStyle=dDeck(C.ink,.28*(1-u));g.lineWidth=s;g.beginPath();g.ellipse(inn[0],inn[1],(26+90*u)*s,(26+90*u)*s*Math.sin(DR.ti*R),0,0,7);g.stroke()}
- if(da)dInn(g,inn[0],inn[1]+21*s);for(const q of L)dModell(g,q.x,q.y,q.dx,q.dy,C[q.f.k],q.f.am?1.9:2.3);
+ if(da)dInn(g,inn[0],inn[1]+21*s);
+ // Stehen zwei am selben Fleck, rücken sie nebeneinander. Wer noch am Startflughafen ist, bleibt blass
+ for(let n=0;n<4;n++)for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const a=L[i],b=L[j],l=Math.abs(b.x-a.x),m=20*s;if(Math.abs(b.y-a.y)>12*s||l>=m)continue;const w=(m-l)/2+.1,v=b.x>=a.x?1:-1;a.x-=v*w;b.x+=v*w}
+ for(const q of L)dModell(g,q.x,q.y,q.dx,q.dy,q.f.am&&q.f.k==='arr'?dDeck(C.arr,.6):C[q.f.k],q.f.am?1.9:2.3);
  const BX=da?[[inn[0]-24*s,inn[1]+4*s,inn[0]+24*s,inn[1]+36*s]]:[];DR.hit=L;dSchild(g,L.filter(q=>q.x>0&&q.x<DR.W&&q.y>0&&q.y<DR.H),BX,{drei:f=>f.am||f.land?dUnter(f):dM(f.h)});dNamen(g,DR.namen||[],BX);
 }
 // ----- Mitte so legen, dass dort Platz ist, wo die Flieger sind -----
