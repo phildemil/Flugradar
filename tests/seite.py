@@ -59,11 +59,12 @@ Object.defineProperty(navigator,'serviceWorker',{value:{register:async()=>reg,re
 # Gelbe Ansicht: nichts über dem Rand, kein Text ragt aus seinem Kasten oder über den Nachbarn
 GELB_OK = r"""(()=>{const F=[],n=e=>(e.className||e.tagName)+' „'+(e.textContent||'').trim().slice(0,24)+'“',t=e=>{const g=document.createRange();g.selectNodeContents(e);return g.getBoundingClientRect()};
 for(const e of document.querySelectorAll('#app *,.nfe:not([hidden]) *,#settings.on *')){if(e.closest('svg,canvas,.scope')||!e.getClientRects().length)continue;const r=e.getBoundingClientRect();if(r.right>innerWidth+1||r.left<-1)F.push('über den Rand: '+n(e));if(e.children.length||!e.textContent.trim())continue;
- const a=t(e),k=(e.closest('.anh,.zl,.tl,button,dd,dt,section,header')||e).getBoundingClientRect(),s=e.nextElementSibling;if(a.right>k.right+1||a.left<k.left-1)F.push('ragt hinaus: '+n(e));if(!s||!s.getClientRects().length)continue;const u=t(s);if(u.width&&!(a.right<=u.left+1||a.left>=u.right-1||a.bottom<=u.top+6||a.top>=u.bottom-6)&&getComputedStyle(e).display!=='inline'&&e.tagName!=='B'||u.width&&e.className==='o'&&a.right>u.left&&Math.abs(a.top-u.top)<4&&a.left<u.left)F.push('übereinander: '+n(e)+' / '+n(s))}
+ const a=t(e),k=(e.closest('.anh,.zl,.tl,button,dd,dt,section,header')||e).getBoundingClientRect(),s=e.nextElementSibling;if(a.right>k.right+1||a.left<k.left-1)F.push('ragt hinaus: '+n(e));if(!s||!s.getClientRects().length)continue;const u=t(s);if(u.width&&!(a.right<=u.left+1||a.left>=u.right-1||Math.min(a.bottom,u.bottom)-Math.max(a.top,u.top)<.4*Math.min(a.height,u.height))&&getComputedStyle(e).display!=='inline'&&e.tagName!=='B'||u.width&&e.className==='o'&&a.right>u.left&&Math.abs(a.top-u.top)<4&&a.left<u.left)F.push('übereinander: '+n(e)+' / '+n(s))}
 const Z=[...document.querySelectorAll('.t-ci #band .gitter button,.t-ci #band .li:not(.alt) button,.t-ci #tag button')].filter(b=>b.getClientRects().length).map(b=>b.dataset.mehr);if(new Set(Z).size!==Z.length)F.push('ein Check-in steht doppelt da');return [...new Set(F)].slice(0,6)})()"""
 
 
 def gelb(pg, name):
+    pg.evaluate('document.fonts.ready.then(()=>1)')
     pruefe(name, not pg.fehler, pg.fehler[:2]); pg.fehler.clear(); r = pg.evaluate(GELB_OK); pruefe(name, not r, r)
     if BILDER: BILDER.mkdir(parents=True, exist_ok=True); pg.screenshot(path=str(BILDER / (name.replace(' ', '_') + '.png')))
 
