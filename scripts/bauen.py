@@ -39,7 +39,7 @@ ZIEL.mkdir(parents=True, exist_ok=True)
 (ZIEL / 'index.html').write_text(seite, encoding='utf-8', newline='\n')
 (ZIEL / 'fassung.json').write_text(json.dumps({'bau': bau}), encoding='utf-8')
 (ZIEL / 'neu.html').write_text('<!DOCTYPE html><meta charset="utf-8"><title>Bandplan</title><meta name="robots" content="noindex"><meta http-equiv="refresh" content="0;url=./"><p><a href="./">Bandplan ist umgezogen</a></p>\n', encoding='utf-8')   # alte Lesezeichen
-for n in ('geo.json', 'robots.txt', 'sw.js'):
+for n in ('geo.json', 'robots.txt', 'sw.js', 'rules.json', 'symbol.png', 'symbol-klein.png'):   # rules.json liest auch der Server (Meldungen)
     shutil.copy(WURZEL / n, ZIEL / n)
 shutil.copytree(WURZEL / 'fonts', ZIEL / 'fonts', dirs_exist_ok=True)
 print(f'gebaut: {len(seite) // 1024} KB, Bau {bau}')

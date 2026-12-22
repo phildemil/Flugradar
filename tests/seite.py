@@ -45,6 +45,16 @@ def oeffne(b, fall, groesse, server='gut', ls=None, extra=''):
     return c, pg
 
 
+# Check-in-Tafel: jeder Check-in genau einmal, alles im Bild, alle Zeilen gleich hoch
+TAFEL_OK = r"""(()=>{const Z=[...document.querySelectorAll('#nTf li')],F=[],n=Z.map(z=>z.children[1].textContent);if(!Z.length)F.push('leer');if(new Set(n).size!==n.length)F.push('doppelt');
+const h=Z.map(z=>z.getBoundingClientRect());if(Math.max(...h.map(r=>r.height))-Math.min(...h.map(r=>r.height))>1)F.push('verschieden hoch');if(h.some(r=>r.bottom>innerHeight||r.right>innerWidth))F.push('nicht alles im Bild');
+for(const z of Z)for(const e of z.children){const g=document.createRange();g.selectNodeContents(e);const r=g.getBoundingClientRect(),x=e.nextElementSibling;if(r.right>(x?x.getBoundingClientRect().left:z.getBoundingClientRect().right)+1)F.push('ragt hinaus: '+e.textContent)}return F.slice(0,5)})()"""
+# Browser mit Meldungen, nachgestellt: merkt sich, was an den Server geht und was die Seite selbst zeigt
+PUSH = """window.geschickt=[];window.gezeigt=[];window.weg=0;window.Notification=class{static permission='granted';static async requestPermission(){return 'granted'}};let abo=null;
+const reg={showNotification:async t=>{gezeigt.push(t)},pushManager:{getSubscription:async()=>abo,subscribe:async()=>abo={endpoint:'https://fcm.googleapis.com/x',toJSON(){return{endpoint:this.endpoint,keys:{}}},unsubscribe:async()=>{abo=null;weg++}}}};
+Object.defineProperty(navigator,'serviceWorker',{value:{register:async()=>reg,ready:Promise.resolve(reg)}});const altF=window.fetch;window.fetch=(u,o)=>{if(String(u).endsWith('/push')&&o&&o.method==='POST')geschickt.push(JSON.parse(o.body));return altF(u,o)}"""
+
+
 def lauf(pg, ms): pg.clock.run_for(ms); pg.wait_for_timeout(50)
 
 
@@ -112,7 +122,13 @@ with sync_playwright() as p:
                 oben = "['#nRad .nko .numsch','#nKopf .nrd','#nStift'].map(q=>Math.round(document.querySelector(q).getBoundingClientRect().top))"
                 klick(pg, '#nStift'); o = pg.evaluate(oben); pruefe(n, len(set(o)) == 1, f'beim Bearbeiten nicht auf einer Höhe {o}'); blick(pg, n + ' Fenster anpassen')
                 klick(pg, '[data-aus=tag]'); klick(pg, '[data-her=tag]'); klick(pg, '[data-fertig]'); blick(pg, n + ' danach')
+                klick(pg, '.nrd[data-n=ein]'); klick(pg, '[data-w=tafel][data-v="1"]'); blick(pg, n + ' Tafel'); t = pg.evaluate(TAFEL_OK); pruefe(n, not t, f'Tafel: {t}'); klick(pg, '[data-tafel]'); pruefe(n, pg.is_visible('#nRad') and not pg.is_visible('#nTf'), 'Tafel lässt sich nicht schließen')
             fremd = {a for a in pg.abrufe if not any(x in a for x in ('http://app/', 'flugradar.phildemil.workers.dev', 'api.open-meteo.com'))}; pruefe(n, not fremd, f'unerwartete Abrufe {fremd}'); c.close()
+
+    print('Meldungen'); c, pg = oeffne(b, 'wt_1704', 'Handy', extra=PUSH); klick(pg, '.nnav [data-n=ein]'); pruefe('Meldungen', not pg.is_visible('[data-w=mel_zu]'), 'ausgeschaltet: keine weiteren Knöpfe'); klick(pg, '[data-w=mel_wie][data-v=heute]', 500); klick(pg, '[data-w=mel_land][data-v="1"]', 500); blick(pg, 'Meldungen an')
+    G = pg.evaluate('geschickt'); pruefe('Meldungen', len(G) == 2 and G[0]['test'] == 1 and G[1]['test'] == 0 and G[1]['land'] == 1 and G[1]['zu'] == 10 and G[1]['tag'] == '2026-12-21' and G[1]['abo']['endpoint'] == 'https://fcm.googleapis.com/x', f'Anmeldung falsch: {G}')
+    pruefe('Meldungen', pg.evaluate('gezeigt') == [], 'der Server schickt, die Seite darf nicht doppelt melden'); klick(pg, '[data-w=mel_wie][data-v=aus]', 500); pruefe('Meldungen', pg.evaluate('geschickt').pop().get('aus') == 1 and pg.evaluate('weg') == 1, 'Abmeldung fehlt'); c.close()
+    c, pg = oeffne(b, 'wt_1704', 'Handy', ls={'melden': dict(wie='immer', auf=1, zu=20, land=10)}, extra=PUSH.replace('pushManager:', 'ohne:')); lauf(pg, 35000); G = pg.evaluate('gezeigt'); pruefe('Meldungen ohne Push', any(x.startswith('LGW schließt in 1') for x in G) and len(G) == len(set(G)), f'die offene Seite meldet nicht selbst: {G}'); c.close()
 
     print('Zuordnung ohne Signal'); c, pg = oeffne(b, 'wt_1704', 'Handy'); lauf(pg, 1000)
     pg.evaluate("Date.now=(o=>()=>o()+200000)(Date.now)"); lauf(pg, 20000); blick(pg, 'Flieger ohne Signal'); c.close()

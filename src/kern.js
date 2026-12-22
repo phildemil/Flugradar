@@ -1,6 +1,6 @@
 // ================= Kern: Daten holen, Zeiten rechnen, flache Karte =================
 // Der Server liefert alles fertig: Flugtafel, Flieger mit Spur und die Zuordnung Flugzeug ↔ Flug. Hier wird nur gerechnet, was angezeigt wird.
-const FASSUNG='3.3 · 22.12.2026';                                       // bei jeder Änderung erhöhen
+const FASSUNG='3.4 · 23.12.2026';                                       // bei jeder Änderung erhöhen
 const SERVER='https://flugradar.phildemil.workers.dev';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -299,31 +299,42 @@ zZeiten().addEventListener('click',async e=>{
 $('#sbody').addEventListener('change',async e=>{if(e.target.dataset.k!=='rel')return;const b=e.target;if(!await zSpeichern(zLesen(),b.checked?'Zählt wieder.':'Ausgeblendet.')&&b.isConnected)b.checked=!b.checked});
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(codeFertig)codeFertig(false);else zZeiten().classList.remove('on')});
 
-// ---------- Benachrichtigungen: kommen verlässlich, solange Bandplan offen ist (auch im Hintergrund) ----------
-const NT={on:store.get('notify',false),done:store.get('notified',{}),err:''};
-let NT_MIN=store.get('neuVor',10);
+// ---------- Meldungen: der Server schickt sie, also auch wenn Bandplan zu ist. Kann der Browser das nicht, meldet die offene Seite selbst ----------
+const MEL={wie:'aus',tag:'',auf:1,zu:10,land:0,push:false,...store.get('melden',{})},NT={done:store.get('notified',{}),err:''};
 const ntPerm=()=>'Notification' in window?Notification.permission:'unsupported';
-async function ntReg(){if(!('serviceWorker' in navigator))return null;try{return await navigator.serviceWorker.register('sw.js')}catch(e){return null}}
-async function ntShow(title,body,tag){
- const o={body,tag,renotify:true,vibrate:[300,120,300],requireInteraction:true,lang:'de'};
- try{const r=await ntReg();if(r){await navigator.serviceWorker.ready;await r.showNotification(title,o);return}}catch(e){}
- try{new Notification(title,o)}catch(e){NT.err='Meldung konnte nicht angezeigt werden'}
+const melAn=()=>ntPerm()==='granted'&&(MEL.wie==='immer'||MEL.wie==='heute'&&MEL.tag===viennaDay());
+async function ntReg(){if(!('serviceWorker' in navigator))return null;try{await navigator.serviceWorker.register('sw.js');return await navigator.serviceWorker.ready}catch(e){return null}}
+async function ntShow(titel,body,tag){
+ const o={body,tag,renotify:true,vibrate:[300,120,300],lang:'de',icon:'symbol.png',badge:'symbol-klein.png'},r=await ntReg();
+ try{if(r)await r.showNotification(titel,o);else new Notification(titel,o)}catch(e){NT.err='Meldung konnte nicht angezeigt werden'}
 }
 async function ntErlaubt(){                                             // fragt den Browser, falls nötig
- NT.err='';if(ntPerm()==='unsupported')NT.err='Dieser Browser kann keine Benachrichtigungen';else if((ntPerm()==='granted'?'granted':await Notification.requestPermission())!=='granted')NT.err='Nicht erlaubt. In den Website-Einstellungen erlauben.';else ntReg();
+ if(ntPerm()==='unsupported')NT.err='Dieser Browser kann keine Meldungen zeigen.';else if((ntPerm()==='granted'?'granted':await Notification.requestPermission())!=='granted')NT.err='Nicht erlaubt. In den Website-Einstellungen des Browsers erlauben.';
  return !NT.err;
 }
-async function ntToggle(on){NT.err='';NT.on=on&&await ntErlaubt();store.set('notify',NT.on);if(NT.on)ntCheck()}
-function ntCheck(){
- if(!NT.on||ntPerm()!=='granted'||!data||!data.board)return;const now=Date.now();let neu=false;
- for(const [k,t] of Object.entries(NT.done))if(now-t>24*3600e3){delete NT.done[k];neu=true}
- for(const f of deps()){
-  const c=ciOf(f),rest=c.close-now,id=(f.flights[0]||'')+'@'+f.time+'@'+(data.board.day||'');if(rest<=0||rest>NT_MIN*60000||NT.done[id]||/annul|gestrichen|cancel/i.test(f.info||''))continue;
-  NT.done[id]=now;neu=true;ntShow(`Annahme schließt: ${f.flights[0]} ${f.place}`,`Letzte Annahme ${hmMs(c.close)}, noch ${Math.max(1,Math.round(rest/60000))} min. ${f.airline||''}`.trim(),id);
- }
- if(neu)store.set('notified',NT.done);
+async function melSenden(test){                                         // meldet dieses Gerät beim Server an, mit neuen Wünschen oder wieder ab
+ const an=melAn(),r=await ntReg();if(!r||!r.pushManager){if(an)throw new Error('kein Push');return}
+ let a=await r.pushManager.getSubscription();const schick=o=>holeJson(SERVER+'/push',15000,{method:'POST',body:JSON.stringify({abo:a,...o})});
+ if(!an){if(a){await schick({aus:1}).catch(()=>{});await a.unsubscribe()}return}
+ if(!a)a=await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:(await holeJson(SERVER+'/push')).key});
+ await schick({auf:MEL.auf,zu:MEL.zu,land:MEL.land,tag:MEL.wie==='heute'?MEL.tag:'',test:test?1:0});
 }
-if(NT.on&&ntPerm()==='granted')ntReg();
+async function melStell(k,v){
+ NT.err='';if(k==='wie'){if(v!=='aus'&&!await ntErlaubt())v='aus';MEL.wie=v;MEL.tag=viennaDay()}else if(k)MEL[k]=+v;
+ try{await melSenden(k==='wie');MEL.push=melAn()}catch(e){MEL.push=false}
+ store.set('melden',MEL);
+}
+function meldeSelbst(id,titel,text){if(NT.done[id])return;NT.done[id]=Date.now();store.set('notified',NT.done);ntShow(titel,text,id)}
+function ntCheck(){
+ if(!melAn()||MEL.push||!data||!data.board)return;const now=Date.now(),tag='@'+(data.board.day||'');
+ for(const [k,t] of Object.entries(NT.done))if(now-t>24*3600e3)delete NT.done[k];
+ for(const f of deps()){
+  if(/annul|gestrichen|cancel/i.test(f.info||''))continue;const c=ciOf(f),n=f.flights[0]||'',id=n+'@'+f.time+tag,rest=c.close-now;
+  if(MEL.auf&&now>=c.open&&now-c.open<5*60000)meldeSelbst('auf:'+id,`${nKurz(f.place)} ist offen`,`${n}, bis ${hmMs(c.close)}`);
+  if(MEL.zu&&rest>0&&rest<=MEL.zu*60000)meldeSelbst('zu:'+id,`${nKurz(f.place)} schließt in ${Math.max(1,Math.round(rest/60000))} min`,`${n}, bis ${hmMs(c.close)}`);
+ }
+}
+if(MEL.wie!=='aus'&&ntPerm()==='granted')setTimeout(()=>melStell(),3000);   // die Zustelladresse kann sich ändern: bei jedem Öffnen kurz auffrischen
 
 // ---------- Hinweis, wenn etwas nicht aktuell ist ----------
 function warnen(){

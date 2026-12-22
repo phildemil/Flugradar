@@ -1,6 +1,6 @@
 // ================= Ansicht: alles, was man sieht und antippt =================
 // Farbregel: Orange kommt, Blau geht. Farbig ist nur, was gerade läuft – alles andere bleibt grau.
-const N={zu:{},oben:store.get('neuOben',false),ticker:store.get('neuTicker',true),dyn:store.get('neuDyn',true),anp:false,talBis:0,tab:'ci',bild:store.get('neuArt','2d'),radar:store.get('neuRadar2')||(r=>r==='beide'&&store.get('neuTalAuto',true)?'auto':r)(store.get('neuRadar','beide')),fl:store.get('neuFl','arr'),liste:store.get('neuListe','ci'),thema:store.get('neuThema','auto'),wach:store.get('neuWach',false),vorLand:store.get('neuVorLand',0),gross:store.get('neuGross',30),
+const N={zu:{},oben:store.get('neuOben',false),ticker:store.get('neuTicker',true),dyn:store.get('neuDyn',true),anp:false,talBis:0,tab:'ci',bild:store.get('neuArt','2d'),radar:store.get('neuRadar2')||(r=>r==='beide'&&store.get('neuTalAuto',true)?'auto':r)(store.get('neuRadar','beide')),fl:store.get('neuFl','arr'),liste:store.get('neuListe','ci'),thema:store.get('neuThema','auto'),wach:store.get('neuWach',false),tafel:/[?&]tafel/.test(location.search)||store.get('neuTafel',false),gross:store.get('neuGross',30),
  auf:null,mini:null,fr:{ci:false,arr:false,dep:false},html:{},mapInit:false,form:'schmal',wetter:null};
 if(!['auto','beide','tal','karte'].includes(N.radar)){N.bild=N.radar;N.radar='karte'}if(N.bild!=='3d')N.bild='2d';   // gemerkt in einer älteren Version
 if(innerWidth<900&&!store.get('neuHandyAuto',false)){store.set('neuHandyAuto',true);N.radar='auto';store.set('neuRadar2','auto')}   // am Handy gibt es „Auto“ erst seit 2.42: einmal darauf umstellen
@@ -178,8 +178,13 @@ function nZeile(x,art){                                                // art: '
  const gm=t=>{const m=nBis(t);return m<1?'jetzt':`${m}<i>min</i>`};
  const r=art==='zu'?[gm(c.close),'bis '+hmMs(c.close)]:art==='auf'?[gm(c.open),'ab '+hmMs(c.open)]:aus?['gestrichen','']:nFrei(f)?['weg',hmMs(fTime(f))]:zu?['zu','seit '+hmMs(c.close)]:c.s==='todo'?['ab '+hmMs(c.open),'bis '+hmMs(c.close)]:m>59?['bis '+hmMs(c.close),'noch '+nMin(m)]:[nMin(m),'bis '+hmMs(c.close)];
  const abf=neu?(nNeu(f)?'Abflug jetzt '+hmMs(fTime(f)):'Abflug verspätet'):weit?nAbT(f):'',tal=w&&w.lauf&&/^(bei|über) /.test(w.wo);
- const h=`<div class="nz ${s}${N.auf===id?' auf':''}"${s==='offen'||art==='zu'?` style="--voll:${nVollP(c)}"`:''}>${nCodeHtml(f.place)}<span class="t"><span class="t1"><b>${esc(f.flights[0])}</b>${zu?(nFrei(f)&&nSicht(f)&&!f.p.ground?nSym(f,'dep'):''):nSym(a)}</span>${zu||!w?'':`<span class="w${w.lauf?'':' still'}">${tk(tal?`Flieger ${w.wo}, landet ${hmMs(w.zeit)}`:nFl(w,nEng(f,w)))}</span>`}${abf&&!zu?`<span class="ab${neu?' neu':''}">${tk(abf)}</span>`:''}</span><span class="r"><b class="z">${r[0]}</b>${esc(r[1])}</span>${nVoll(`data-auf="${esc(id)}"`,`${f.flights[0]} ${f.place}, ${r.filter(Boolean).join(' ').replace('<i>',' ').replace('</i>','')}, mehr Infos`,N.auf===id)}</div>`;
+ const h=`<div class="nz ${s}${N.auf===id?' auf':''}"${s==='offen'||art==='zu'?` style="--voll:${nVollP(c)}"`:''}>${nCodeHtml(f.place)}<span class="t"><span class="t1"><b>${esc(f.flights[0])}</b>${zu?(nFrei(f)&&nSicht(f)&&!f.p.ground?nSym(f,'dep'):''):nSym(a)}</span>${zu||!w?'':`<span class="w${w.lauf?'':' still'}">${N.dicht?esc(nKommt(a,w)):tk(tal?`Flieger ${w.wo}, landet ${hmMs(w.zeit)}`:nFl(w,nEng(f,w)))}</span>`}${abf&&!zu?`<span class="ab${neu?' neu':''}">${tk(abf)}</span>`:''}</span><span class="r"><b class="z">${r[0]}</b>${esc(r[1])}</span>${nVoll(`data-auf="${esc(id)}"`,`${f.flights[0]} ${f.place}, ${r.filter(Boolean).join(' ').replace('<i>',' ').replace('</i>','')}, mehr Infos`,N.auf===id)}</div>`;
  return h+nMini(zu?f:a)+(N.auf===id?nDetail(f,a,c):'');
+}
+// Der passende Flieger in zwei, drei Wörtern, für enge Zeilen und die Tafel
+function nKommt(a,w){
+ if(!w)return '';if(w.aus)return 'Flieger gestrichen';if(w.da)return 'Flieger da';const p=nPhase(a);
+ return p&&p.t==='im Landeanflug'?p.t:/^landet \d/.test(w.t)?'landet '+hmMs(w.zeit):w.t;
 }
 // Alles Weitere zu einem Flug, erst beim Antippen
 function nDetail(f,a,c){
@@ -214,8 +219,9 @@ function nListe(){
  const S=nStand(),{L,off,bald}=S,O=nOben(S),now=Date.now(),zeigen=x=>!O.includes(x),alt=L.filter(x=>nZu(x)&&zeigen(x)).map(x=>[nFrei(x.f)?fTime(x.f):x.c.close+9e8,x]).sort((a,b)=>b[0]-a[0]).map(x=>x[1]);   // wer noch da ist zuerst, dann der zuletzt Abgeflogene
  // Was oben in den Blöcken steht, kommt hier nur aufgeklappt noch einmal, sonst nicht
  const auf=O.filter(x=>N.auf===fid(x.f)).map(nDetailBlock).join('');
- if(N.liste==='reihe')return auf+nReihe(L);
+ if(N.liste==='reihe'){N.dicht=false;$('#nListe').classList.remove('dicht');return auf+nReihe(L)}
  const G=nLuecken(L).filter(g=>g[1]>now);const gr=(t,M,art,k='')=>M.length?`<h3 class="ngr">${t}${k?`<small>${k}</small>`:''}</h3>`+(art===null?'':M.map(x=>nZeile(x,art)).join('')):'',Z=off.filter(zeigen),P=bald.filter(zeigen),eilt=Z.filter(x=>nBis(x.c.close)<=N.gross),off2=Z.filter(x=>!eilt.includes(x)),gleich=P.filter(x=>nBis(x.c.open)<=NBALD),erkl='Balken voll = Check-in zu';
+ N.dicht=N.form==='schmal'&&off.length>5;$('#nListe').classList.toggle('dicht',N.dicht);   // Handy an vollen Tagen: niedrigere Zeilen, damit alle Offenen auf einen Blick passen
  let h=auf+gr('Schließt bald',eilt,'zu',erkl)+gr('Öffnet gleich',gleich,'auf')+gr('Jetzt offen',off2,'',eilt.length?'':erkl)+gr('Später',P.filter(x=>!gleich.includes(x)),null);
  for(const x of bald){const g=G.find(g=>g[1]===x.c.open&&g[0]>now);if(g){h+=`<p class="npa">${hmMs(g[0])} bis ${hmMs(g[1])} nichts offen</p>`;G.splice(G.indexOf(g),1)}if(zeigen(x)&&!gleich.includes(x))h+=nZeile(x)}
  return h+(alt.length?`<button class="nmehr" data-fr="ci">${N.fr.ci?'Frühere ausblenden':alt.length===1?'1 früheren anzeigen':alt.length+' frühere anzeigen'}</button>${N.fr.ci?alt.map(x=>nZeile(x)).join(''):''}`:'');
@@ -482,6 +488,21 @@ function nTag(){
 <div class="dic" title="So viele Check-ins sind gleichzeitig offen">${S.filter(s=>s.n).map(s=>`<span class="${s.b<=now?'alt':s.a<=now?'jetzt':''}" style="left:${pc(s.a)};width:${((s.b-s.a)/(t1-t0)*100).toFixed(2)}%;--v:${(s.n/max).toFixed(2)}">${px(s.b)-px(s.a)>13?s.n:''}</span>`).join('')}</div>
 <div class="zln${zh<28?' eng':''}" style="--zh:${zh}px;height:calc(${Z.length}*var(--zh))">${zeil}</div>${da?`<i class="jl" style="left:${pc(now)}"></i>`:''}</div>`;
 }
+// ---------- Check-in-Tafel: alle Check-ins des Tages auf einem Bild, für ein Display an der Wand ----------
+// Jede Zeile sieht gleich aus und bleibt den ganzen Tag an ihrem Platz (sortiert nach dem Öffnen). Nichts bewegt sich, nur die Farbe zeigt, was offen ist.
+function nTafel(){
+ const B=data&&data.board,now=Date.now();if(!B)return `<div class="ko"><h2 class="z">Check-in</h2></div><p class="nkeine">${loadErr?'Flugtafel nicht erreichbar':'Lade Flüge …'}</p>`;
+ const L=nStand().L.sort((x,y)=>x.c.open-y.c.open||x.c.close-y.c.close||x.c.std-y.c.std),n=Math.max(1,L.length),gz=Math.max(1,Math.min(innerWidth/1920,innerHeight/1080)),W=innerWidth-56,H=innerHeight-92*gz,zahl=L.filter(x=>!nAus(x.f)&&x.c.open<=now&&x.c.close>now).length;
+ // So viele Spalten, dass die Schrift am größten wird. 1 em = 10 px bei normaler Größe
+ const [em,sp]=[1,2,3,4].map(c=>[Math.min((H-14)/(Math.ceil(n/c)*5.1+3.2),(W-(c-1)*28)/c/55,19*gz),c]).sort((p,q)=>q[0]-p[0]||p[1]-q[1])[0],je=Math.ceil(n/sp),ho=Math.min((H-14)/em/je-3.2/je-.3,6.4);
+ const zeile=({f,c,a})=>{
+  const w=nAnk(a),aus=nAus(f),zu=c.close<=now,of=!aus&&!zu&&c.open<=now,gl=of&&nBis(c.close)<=10,spaet=!aus&&!zu&&(nNeu(f)?'Abflug '+hmMs(fTime(f)):/verspätet|delayed/i.test(f.info||'')?'verspätet':''),k=aus?'gestrichen':zu?'fertig':spaet||nKommt(a,w);
+  return `<li class="${aus?'aus':zu?'fe':gl?'gl':of?'of':''}"><b class="z o">${esc(nKurz(f.place))}</b><span class="n">${esc(f.flights[0])}</span><span>${hmMs(c.open)}</span><b>${hmMs(c.close)}</b><span class="k${spaet||k==='im Landeanflug'?' w':''}">${esc(k)}</span></li>`};
+ const teile=Array.from({length:sp},(_,i)=>L.slice(i*je,(i+1)*je)).filter(t=>t.length);
+ const tag=new Intl.DateTimeFormat('de-AT',{timeZone:'Europe/Vienna',weekday:'long',day:'numeric',month:'long'}).format(new Date(tOf('12:00'))),alt=$('#staleBoard').textContent;
+ return `<div class="ko" style="zoom:${gz.toFixed(3)}"><h2 class="z">Check-in</h2><span class="tag">${esc(tag)}</span>${alt?`<span class="alt">${esc(alt)}</span>`:`<span class="leg"><i class="of"></i>${zahl} offen</span><span class="leg"><i class="gl"></i>schließt gleich</span><span class="leg"><i></i>kommt noch</span>`}<b class="z uhr">${hmMs(now)}</b><button class="zu" data-tafel="aus" title="Zurück zur normalen Ansicht" aria-label="Zurück zur normalen Ansicht">${NKREUZ}</button></div>`+
+  (L.length?`<div class="sp" style="font-size:${em.toFixed(2)}px;--ho:${ho.toFixed(2)}em;grid-template-columns:repeat(${teile.length},minmax(0,1fr))">${teile.map(t=>`<div><p><span>Flug</span><span>ab</span><span>bis</span></p><ol>${t.map(zeile).join('')}</ol></div>`).join('')}</div>`:'<p class="nkeine">Heute kein Check-in</p>');
+}
 // ---------- Uhr und Wetter (nur am Computer) ----------
 const NWMO={0:'klar',1:'klar',2:'leicht bewölkt',3:'bewölkt',45:'Nebel',48:'Nebel',51:'Nieseln',53:'Nieseln',55:'Nieseln',56:'Eisregen',57:'Eisregen',61:'Regen',63:'Regen',65:'starker Regen',66:'Eisregen',67:'Eisregen',71:'Schnee',73:'Schnee',75:'starker Schnee',77:'Schnee',80:'Regen',81:'Regen',82:'starker Regen',85:'Schnee',86:'starker Schnee',95:'Gewitter',96:'Gewitter',99:'Gewitter'};
 const NNASS=c=>c>=45?(NWMO[c]||'').replace('starker ',''):'';
@@ -510,21 +531,21 @@ const nWahl=(k,v,o)=>`<div class="nwa" role="group">${o.map(([w,t])=>`<button da
 function nEinst(){
  const bx=$('#nEin');if(bx.hidden)return;
  const ab=(t,x)=>`<section><h3>${t}</h3>${x}</section>`,fe=(t,k,x)=>`<div class="fe"><span>${t}${k?`<small>${k}</small>`:''}</span>${x}</div>`,we=(n,t,k)=>`<button class="we" data-e="${n}"><span>${t}<small>${k}</small></span><i aria-hidden="true"></i></button>`;
- const nt=NT.err||(ntPerm()==='denied'?'Vom Browser gesperrt. In den Website-Einstellungen erlauben.':'Nur solange Bandplan offen ist'),ci=NT.on&&ntPerm()==='granted'?NT_MIN:0,la=ntPerm()==='granted'?N.vorLand:0;
+ const mel=melAn(),nt=NT.err||(ntPerm()==='denied'?'Vom Browser gesperrt. In den Website-Einstellungen erlauben.':mel&&!MEL.push?'Dieser Browser meldet nur, solange Bandplan offen ist.':'Kommen auch, wenn Bandplan zu ist. „Heute“ endet um Mitternacht.');
  const y=bx.querySelector('.blatt').scrollTop;
  bx.querySelector('.blatt').innerHTML=`<div class="ko"><h2 class="z">Einstellungen</h2><button class="zu" data-e="zu" aria-label="Schließen">${NKREUZ}</button></div>`+
  ab('Check-in',we('zeiten','Zeiten pro Airline','Wann öffnet und schließt es, welche Airlines zählen')+fe('Groß anzeigen, wenn er bald schließt','',nWahl('gross',N.gross,[[15,'15 min'],[30,'30 min'],[45,'45 min'],[60,'60 min']]))+fe('Liste zeigt','',nWahl('liste',N.liste,[['ci','Check-ins'],['reihe','Alles der Reihe nach']])))+
- ab('Erinnern',`<small>${esc(nt)}</small>`+fe('Bevor ein Check-in schließt','',nWahl('vorZu',ci,[[0,'Aus'],[5,'5 min'],[10,'10 min'],[15,'15 min'],[20,'20 min']]))+fe('Bevor ein Flieger landet','',nWahl('vorLand',la,[[0,'Aus'],[5,'5 min'],[10,'10 min'],[15,'15 min'],[20,'20 min']])))+
+ ab('Meldungen',`<small>${esc(nt)}</small>`+fe('Meldungen schicken','',nWahl('mel_wie',mel?MEL.wie:'aus',[['aus','Aus'],['heute','Heute'],['immer','Immer']]))+(mel?fe('Check-in öffnet','',nWahl('mel_auf',MEL.auf,[[1,'An'],[0,'Aus']]))+fe('Bevor ein Check-in schließt','',nWahl('mel_zu',MEL.zu,[[0,'Aus'],[5,'5 min'],[10,'10 min'],[15,'15 min'],[20,'20 min']]))+fe('Flieger landet','Wenn er am Boden ist oder so lange vorher',nWahl('mel_land',MEL.land,[[0,'Aus'],[1,'Gelandet'],[5,'5 min'],[10,'10 min'],[15,'15 min']])):''))+
  ab('Radar',fe('Karte zeigt rundherum','',nWahl('umkreis',st.range,[[50,'50 km'],[100,'100 km'],[200,'200 km'],[1000,'Europa']]))+fe('Flieger auf der Karte','',nWahl('andere',st.others?1:0,[[0,'Nur Innsbruck'],[1,'Alle']]))+we('vor','Inntal-Vorführung','Eine Landung und ein Start im Zeitraffer'))+
  ab('Anzeige',fe('Farben','',nWahl('thema',N.thema,[['auto','Wie Gerät'],['hell','Hell'],['dunkel','Dunkel']]))+('wakeLock' in navigator?fe('Bildschirm','Bleibt an, solange Bandplan offen ist',nWahl('wach',N.wach?1:0,[[0,'Normal'],[1,'Immer an']])):'')+(N.form!=='schmal'&&document.fullscreenEnabled?fe('Fenster','',nWahl('voll',document.fullscreenElement?1:0,[[0,'Normal'],[1,'Vollbild']])):''))+
- (N.form!=='schmal'?ab('Fenster am Computer',`<small>Verschieben, Größe ändern und ausblenden: mit dem Stift rechts oben.</small>`+fe('Laufschrift „Als Nächstes“','',nWahl('ticker',N.ticker?1:0,[[1,'An'],[0,'Aus']]))+fe('Größe der Fenster','',nWahl('dyn',N.dyn?1:0,[[1,'Passt sich an'],[0,'Bleibt fest']]))+fe('Anordnung','',nWahl('anord',nOb()&&N.art!=='eigen'?'oben':N.art,[['standard','Standard'],['unter','Tag ganz unten'],...(N.form==='breit'?[['oben','Check-ins groß oben']]:[]),...(N.art==='eigen'?[['eigen','Eigene']]:[])]))+`<div class="fe"><span>Sichtbar</span><div class="nwa viel" role="group">${fAlle().map(p=>`<button data-w="fenster" data-v="${p}" aria-pressed="${!N.zu[p]}">${FEN[p][1]}</button>`).join('')}</div></div>`):'')+
+ (N.form!=='schmal'?ab('Ansicht am Computer',fe('Check-in-Tafel','Alle Check-ins des Tages auf einem Bild, ohne Bewegung. Für ein Display: Adresse mit ?tafel am Ende öffnen',nWahl('tafel',N.tafel?1:0,[[1,'An'],[0,'Aus']])))+ab('Fenster am Computer',`<small>Verschieben, Größe ändern und ausblenden: mit dem Stift rechts oben.</small>`+fe('Laufschrift „Als Nächstes“','',nWahl('ticker',N.ticker?1:0,[[1,'An'],[0,'Aus']]))+fe('Größe der Fenster','',nWahl('dyn',N.dyn?1:0,[[1,'Passt sich an'],[0,'Bleibt fest']]))+fe('Anordnung','',nWahl('anord',nOb()&&N.art!=='eigen'?'oben':N.art,[['standard','Standard'],['unter','Tag ganz unten'],...(N.form==='breit'?[['oben','Check-ins groß oben']]:[]),...(N.art==='eigen'?[['eigen','Eigene']]:[])]))+`<div class="fe"><span>Sichtbar</span><div class="nwa viel" role="group">${fAlle().map(p=>`<button data-w="fenster" data-v="${p}" aria-pressed="${!N.zu[p]}">${FEN[p][1]}</button>`).join('')}</div></div>`):'')+
  ab('Daten',we('quellen','Datenquellen','Woher Flieger und Flugtafel kommen, Zustand gerade'))+NUEBER;
  bx.querySelector('.blatt').scrollTop=y;
 }
 // Name und Wohnort: Offenlegung nach § 25 Mediengesetz für kleine private Websites
 const nLink=(u,t)=>`<a href="${u}" target="_blank" rel="noopener">${t}</a>`;
 const NUEBER=`<div class="cr"><p><b>Bandplan</b> ${FASSUNG}<br>Philipp Pfitscher, Innsbruck. Privates Hobbyprojekt, nicht kommerziell, kein Angebot des Flughafens oder einer Airline. Alle Angaben ohne Gewähr.</p>
-<p><b>Datenschutz:</b> Keine Cookies, keine Besuchsmessung. Einstellungen bleiben auf diesem Gerät, die Check-in-Zeiten liegen zusätzlich auf dem Server von Bandplan. Wie bei jedem Aufruf im Internet sehen die beteiligten Dienste deine IP-Adresse: GitHub (Website), Cloudflare (Server), am Computer Open-Meteo (Wetter) und adsb.lol, falls der Server ausfällt. Tritt ein Fehler auf, geht nur der Fehlertext an den Server.</p>
+<p><b>Datenschutz:</b> Keine Cookies, keine Besuchsmessung. Einstellungen bleiben auf diesem Gerät, die Check-in-Zeiten liegen zusätzlich auf dem Server von Bandplan. Wie bei jedem Aufruf im Internet sehen die beteiligten Dienste deine IP-Adresse: GitHub (Website), Cloudflare (Server), am Computer Open-Meteo (Wetter) und adsb.lol, falls der Server ausfällt. Tritt ein Fehler auf, geht nur der Fehlertext an den Server. Schaltest du Meldungen ein, merkt sich der Server die Zustelladresse deines Browsers, bis du sie ausschaltest („Heute“: bis Mitternacht). Zugestellt werden sie verschlüsselt über den Dienst des Browsers, bei Chrome Google.</p>
 <p><b>Quellen:</b> Flugtafel ${nLink('https://www.innsbruck-airport.com/','Flughafen Innsbruck')}. Flugzeugpositionen ${nLink('https://flyitalyadsb.com/','FlyItalyADSB')} (${nLink('https://creativecommons.org/licenses/by-sa/4.0/','CC BY-SA 4.0')}) und ${nLink('https://adsb.lol/','adsb.lol')} (${nLink('https://opendatacommons.org/licenses/odbl/1-0/','ODbL 1.0')}). Zeiten an anderen Flughäfen: deren öffentliche Flugtafeln (Wien, London Gatwick, Amsterdam Schiphol, Düsseldorf, Brüssel, Rotterdam, Hamburg, Helsinki, Stockholm, Göteborg), sonst ${nLink('https://aerodatabox.com/','AeroDataBox')}. Wetter ${nLink('https://open-meteo.com/','Open-Meteo')} (CC BY 4.0). Karte ${nLink('https://www.naturalearthdata.com/','Natural Earth')} (gemeinfrei). Schrift ${nLink('fonts/OFL-Barlow.txt','Barlow')} (SIL Open Font License).</p></div>`;
 // ---------- Datenquellen: welches Radarnetz, und wie es den Quellen gerade geht ----------
 const NNETZ={auto:'Beide Radarnetze zusammen. Fällt eines aus, läuft das andere allein weiter.',fia:'Unser Hauptnetz allein, zum Testen.',lol:'Das Zusatznetz allein, zum Testen. Es sperrt uns manchmal für eine Minute.'};
@@ -549,11 +570,11 @@ async function nWaehle(k,v){
  else if(k==='fenster'){N.zu[v]?fHer(v):fAus(v);return}
  else if(k==='gross'){N.gross=+v;store.set('neuGross',N.gross)}
  else if(k==='netz'){NETZ.wahl=v;store.set('srcpos',v);LIVE.ac=null;LIVE.weiter=0;laden().then(nQuellen);nQuellen();return}
- else if(k==='vorZu'){v=+v;if(v){NT_MIN=v;store.set('neuVor',v)}await ntToggle(!!v)}
- else if(k==='vorLand'){v=+v;N.vorLand=v&&await ntErlaubt()?v:0;store.set('neuVorLand',N.vorLand)}
+ else if(k.startsWith('mel_'))await melStell(k.slice(4),v);
  else if(k==='umkreis'){st.range=+v;store.set('range',st.range);if(N.mapInit)setRange(st.range);syncLeise()}
  else if(k==='andere'){st.others=v==='1';store.set('others2',st.others);syncLeise()}
  else if(k==='thema'){N.thema=v;store.set('neuThema',v);nThema()}
+ else if(k==='tafel'){nTafelAn(v==='1');if(v==='1')nEinAuf(false);return}
  else if(k==='wach'){N.wach=v==='1';store.set('neuWach',N.wach);nWach()}
  else if(k==='voll'){try{if(v==='1')await document.documentElement.requestFullscreen();else if(document.fullscreenElement)await document.exitFullscreen()}catch(e){}}
  nEinst();render();
@@ -566,13 +587,13 @@ function nThema(){
  document.documentElement.style.colorScheme=N.thema==='auto'?'light dark':N.thema==='dunkel'?'dark':'light';
 }
 let nLock=null;
-async function nWach(){try{if(N.wach&&!document.hidden&&navigator.wakeLock){if(!nLock||nLock.released)nLock=await navigator.wakeLock.request('screen')}else if(nLock){const l=nLock;nLock=null;await l.release()}}catch(e){}}
+async function nWach(){try{if((N.wach||N.tafel)&&!document.hidden&&navigator.wakeLock){if(!nLock||nLock.released)nLock=await navigator.wakeLock.request('screen')}else if(nLock){const l=nLock;nLock=null;await l.release()}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){nWach();nWetterHolen()}});
 document.addEventListener('fullscreenchange',()=>nEinst());
-// Erinnerung vor der Landung – je Flug einmal
+// Landung melden, nur wenn der Server es nicht tut – je Flug einmal
 function nLandCheck(){
- if(!N.vorLand||ntPerm()!=='granted'||!data||!data.board)return;
- for(const a of data.board.arrivals||[]){const w=nAnk(a);if(!w||w.da||w.aus||w.m==null||w.m>N.vorLand)continue;const id='land:'+a.flights[0]+'@'+a.time+'@'+(data.board.day||'');if(NT.done[id])continue;NT.done[id]=Date.now();store.set('notified',NT.done);ntShow(`${w.m<1?'Landet jetzt':'Landet in '+nMin(w.m)}: ${nKurz(a.place)} ${a.flights[0]}`,[w.t,w.wo].filter(Boolean).join(', '),id)}
+ if(!melAn()||MEL.push||!MEL.land||!data||!data.board)return;
+ for(const a of data.board.arrivals||[]){const w=nAnk(a),g=MEL.land===1;if(!w||w.aus||(g?!w.da||Date.now()-w.zeit>15*60000:w.da||w.m==null||w.m>MEL.land))continue;meldeSelbst('land:'+a.flights[0]+'@'+a.time+'@'+(data.board.day||''),g?`${nKurz(a.place)} ist gelandet`:w.m<1?`${nKurz(a.place)} landet jetzt`:`${nKurz(a.place)} landet in ${nMin(w.m)}`,`${a.flights[0]} um ${hmMs(w.zeit)}`)}
 }
 // ---------- Zeichnen und Bedienen ----------
 // ---------- Computer: jedes Fenster frei verschieben und in der Größe ziehen ----------
@@ -668,6 +689,7 @@ function nLeiste(){
  const L=$('#nZu'),gr=N.form!=='schmal',zu=gr?fAlle().filter(p=>N.zu[p]):[],rad=gr&&!!N.zu[nOb()?'kopf':'liste'];L.hidden=!gr||!N.anp&&!rad;if(L.hidden){L.innerHTML='';return}
  L.innerHTML=(N.anp?'<b>Fenster anpassen</b><span class="hilfe">Verschieben an den sechs Punkten, Größe am Strich dazwischen, ausblenden mit dem X.</span>':'')+(zu.length?`<span>Ausgeblendet</span>${zu.map(p=>`<button data-her="${p}" title="${FEN[p][1]} wieder anzeigen"><i aria-hidden="true">+</i>${FEN[p][1]}</button>`).join('')}`:'')+(N.anp?'<button class="fertig" data-fertig>Fertig</button>':`<button class="nrd" data-n="ein" aria-label="Einstellungen">${NRAD}</button>`);
 }
+function nTafelAn(an){if(an&&N.anp)nAnpassen(false);N.tafel=an;store.set('neuTafel',an);if(!an&&/[?&]tafel/.test(location.search))history.replaceState(null,'',location.pathname);N.html={};nWach();render();nEinst()}
 function nAnpassen(an){if(N.anp===an||N.form==='schmal')return;N.anp=an;$('#nStift').setAttribute('aria-pressed',String(an));nBau();render()}
 // ---------- Automatik: das Inntal erscheint nur, wenn dort bald ein Flieger zu sehen ist, und die Fenster teilen sich den Platz neu ----------
 const nSanft='cubic-bezier(.3,.7,.2,1)';
@@ -818,7 +840,8 @@ const nSperr=(k='.nart')=>{const n=$(k),b=$('#scopeBox');if(!n||!n.offsetWidth||
 function nTalWeg(){const e=$('#nTal'),h=getComputedStyle(e).height;e.style.overflow='hidden';const a=e.animate([{height:h,opacity:1},{height:'0px',paddingTop:0,paddingBottom:0,opacity:0}],{duration:700,easing:nSanft,fill:'forwards'});setTimeout(()=>{nZeichne();a.cancel();e.style.overflow=''},690)}
 function nTalKommt(){N.kommt=false;const e=$('#nTal'),h=getComputedStyle(e).height;e.style.overflow='hidden';e.animate([{height:'0px',paddingTop:0,paddingBottom:0,opacity:0},{height:h,opacity:1}],{duration:700,easing:nSanft}).finished.catch(()=>{}).then(()=>{e.style.overflow=''})}
 function nZeichne(){
- sicher('Aufteilung',nForm);const F=N.form,gr=F!=='schmal';document.body.dataset.form=F;
+ sicher('Aufteilung',nForm);const F=N.form,gr=F!=='schmal',taf=N.tafel&&gr;document.body.dataset.form=F;$('#nTf').hidden=!taf;$('#nGr').hidden=taf;$('#nStift').hidden=taf;
+ if(taf){sicher('Hinweis',warnen);$('#nZu').hidden=true;return sicher('Tafel',()=>nSet('nTf',nTafel()))}
  document.querySelectorAll('.nnav button').forEach(b=>b.dataset.n===N.tab?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
  document.querySelectorAll('[data-radar]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.radar===(N.radar==='auto'||!gr&&N.radar==='beide'?'auto':N.radar==='beide'&&N.hoch?'beide':N.sicht))));document.querySelectorAll('.nart [data-art]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.art===N.bild)));
  document.querySelectorAll('[data-fl]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.fl===N.fl)));
@@ -864,7 +887,7 @@ $('#neu').addEventListener('click',e=>{
  if(x=t('.nart [data-art]')){N.bild=x.dataset.art;store.set('neuArt',N.bild);return render()}
  if(x=t('[data-radar]')){N.radar=x.dataset.radar;N.tipp=0;store.set('neuRadar2',N.form==='schmal'&&N.radar==='tal'?'auto':N.radar);if(N.radar!=='karte'){st.sel=null;st.selF=null}return render()}
  if(t('[data-fertig]'))return nAnpassen(false);
- if(t('#nStift'))return nAnpassen(!N.anp);
+ if(t('#nStift'))return nAnpassen(!N.anp);if(t('[data-tafel]'))return nTafelAn(false);
  if(x=t('[data-aus]'))return fAus(x.dataset.aus);
  if(x=t('[data-her]'))return fHer(x.dataset.her);
  if(x=t('[data-fl]')){N.fl=x.dataset.fl;store.set('neuFl',N.fl);N.auf=N.mini=null;return render()}

@@ -3,7 +3,7 @@
 //   Tracker (gibt es genau einmal)   holt Flugtafel, Radar und die Zeiten der Partnerflughäfen, ordnet Flugzeug und Flug zu, merkt sich alles
 //   Worker (jede Anfrage)            liefert der App den fertigen Stand, fragt für die Karte zusätzlich die Flieger im Umkreis ab
 //
-// Adressen: GET /state, GET/POST /settings, POST /code, POST /fehler, GET /stand (Zustand und Protokolle zur Fehlersuche, ohne Schiphol-Daten)
+// Adressen: GET /state, GET/POST /settings, GET/POST /push (Meldungen aufs Handy), POST /code, POST /fehler, GET /stand (Zustand und Protokolle zur Fehlersuche, ohne Schiphol-Daten)
 // Quellen: FlyItalyADSB (CC BY-SA 4.0), adsb.lol (ODbL 1.0), Flughafen Innsbruck, Listen der Partnerflughäfen, AeroDataBox.
 // Schlüssel stehen nur als Secrets bei Cloudflare, nie hier.
 
@@ -703,11 +703,12 @@ export class Tracker {
     if (!(await this.s.storage.getAlarm()) || s - T.at > 600) await this.s.storage.setAlarm(now + 500);
     if (u.pathname === '/settings') return json(...await (req.method === 'POST' ? this.stelle(req) : [(await this.L.get('s')) || {}]));
     if (u.pathname === '/code') return json(...await this.code(await req.json().catch(() => ({}))));
+    if (u.pathname === '/push') return json(...await (req.method === 'POST' ? this.abo(await req.json().catch(() => ({}))) : this.pushSchluessel().then(v => [{ key: v.pub }])));
     if (u.pathname === '/fehler') { await this.fehler(await req.text()); return new Response(null, { status: 204, headers: CORS }); }
     const snap = await this.L.get('snap');
     if (u.pathname === '/stand') {
       const obs = await this.L.get('obs');
-      return json({ jetzt: wien(now), stand: this.stand(snap), zuordnung: (T.z && T.z.log) || [], sicht: await this.L.get('sicht'), starts: { bound: obs.bound || {}, deps: Object.fromEntries(Object.entries(obs.deps || {}).filter(([, v]) => v.ap !== 'AMS')), log: obs.log || [] }, rufzeichen: await this.L.get('cslog'), fehler: await this.L.get('fehler') });
+      return json({ jetzt: wien(now), stand: this.stand(snap), zuordnung: (T.z && T.z.log) || [], sicht: await this.L.get('sicht'), starts: { bound: obs.bound || {}, deps: Object.fromEntries(Object.entries(obs.deps || {}).filter(([, v]) => v.ap !== 'AMS')), log: obs.log || [] }, rufzeichen: await this.L.get('cslog'), meldungen: await this.L.get('push').then(P => ({ geraete: Object.keys(P.a || {}).length, letzte: P.letzte || null, fehler: P.fehler || null })), fehler: await this.L.get('fehler') });
     }
     const full = u.searchParams.get('tr') === '1', trk = Object.values(T.t).filter(x => s - x.a.at < 1500).map(x => ({ ...x.a, kn: x.kn, ...(full ? { tr: x.p } : {}) }));
     return json({ at: T.at, trk, zu: zuAus(T.z, now, T.b), pt: partnerZeiten(T.b, snap, now), b: T.b || null, stand: this.stand(snap) });
@@ -749,6 +750,49 @@ export class Tracker {
     await this.L.put('fehler', F);
   }
 
+  // ---- Meldungen aufs Handy: Geräte an- und abmelden, zur richtigen Zeit schicken. Gespeichert ist nur die Zustelladresse des Browsers ----
+  async pushSchluessel() {   // eigenes Schlüsselpaar des Servers, entsteht beim ersten Mal und bleibt
+    const P = await this.L.get('push'); if (P.v) return P.v;
+    const k = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']), v = { pub: b64u(await crypto.subtle.exportKey('raw', k.publicKey)), priv: await crypto.subtle.exportKey('jwk', k.privateKey) };
+    if (!P.v) { P.v = v; await this.L.put('push', P); } return P.v;
+  }
+  async abo(j) {
+    const x = aboPruefen(j), P = await this.L.get('push'), A = P.a || (P.a = {}), now = Date.now(); if (!x) return [{ error: 'Dieser Browser wird nicht unterstützt' }, 400];
+    const id = b64u(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(x.e))).slice(0, 16), alt = A[id];
+    if (j.aus) { delete A[id]; await this.L.put('push', P); return [{ ok: true }]; }
+    if (!alt && Object.keys(A).length >= 40) return [{ error: 'Zu viele Geräte angemeldet' }, 429];
+    A[id] = { ...x, seit: alt ? alt.seit : now, g: alt ? alt.g : {}, gd: alt ? alt.gd : '', f: 0, probe: alt ? alt.probe : 0 };
+    if (j.test && now - (A[id].probe || 0) > 15000) { A[id].probe = now; await this.schicke(id, { t: 'Meldungen sind an', b: x.tag ? 'Bis heute um Mitternacht' : 'Jeden Tag', g: 'an' }); }
+    await this.L.put('push', P); await this.s.storage.setAlarm(Date.now() + 500); return A[id] ? [{ ok: true }] : [{ error: 'Der Browser nimmt keine Meldungen an' }, 502];
+  }
+  async schicke(id, m) {   // true = zugestellt. Gibt es das Gerät nicht mehr, wird es vergessen
+    const P = await this.L.get('push'), x = P.a[id], v = await this.pushSchluessel(); let e;
+    try { const r = await pushSenden(x, m, v); if (r.ok) { x.f = 0; P.letzte = wien(Date.now()); return true; } e = 'HTTP ' + r.status; if (r.status === 404 || r.status === 410) x.f = 99; } catch (q) { e = kurzFehler(q); }
+    P.fehler = wien(Date.now()) + ' ' + e; if (++x.f > 30) delete P.a[id]; return false;
+  }
+  async regeln(now) {   // Check-in-Zeiten je Airline: dieselbe Datei wie in der App
+    const c = this.c; if (c.regeln && now - c.regelnAt < 3600000) return c.regeln;
+    const R = await holeJson(SEITE + '/Flugradar/rules.json?x=' + now).catch(() => null); if (R && R.default) { c.regeln = R; c.regelnAt = now; await this.L.put('regeln', R); }
+    if (!c.regeln) { const alt = await this.L.get('regeln'); if (alt.default) { c.regeln = alt; c.regelnAt = now - 3300000; } } return c.regeln;
+  }
+  // Schickt, was jetzt fällig ist, und sagt, in wie vielen ms das Nächste ansteht
+  async melden(now) {
+    const P = await this.L.get('push'), d = wien(now).slice(0, 10), b = this.T.b, A = P.a || {}; let neu = false;
+    for (const [id, x] of Object.entries(A)) { if (x.tag && x.tag < d) { delete A[id]; neu = true; } else if (x.gd !== d) { x.g = {}; x.gd = d; neu = true; } }
+    const R = Object.keys(A).length && b && b.day === d ? await this.regeln(now) : null; if (!R) { if (neu) await this.L.put('push', P); return Infinity; }
+    const E = meldungen(b, this.T, R, (await this.L.get('s')).rules || {}, now); let naechste = Infinity;
+    await Promise.all(Object.entries(A).map(async ([id, x]) => {
+      const dran = { auf: [], zu: [], land: [] };
+      for (const e of E) {
+        const von = e.k === 'auf' ? (x.auf ? e.t : null) : e.k === 'zu' ? (x.zu ? e.t - x.zu * 60000 : null) : !x.land ? null : x.land === 1 ? (e.da ? e.t : null) : e.da ? null : e.t - x.land * 60000;
+        const ende = e.k === 'zu' || e.k === 'land' && !e.da ? e.t : e.t + (e.k === 'auf' ? 5 : 15) * 60000; if (von == null || x.g[e.id] || ende <= now || (e.k === 'auf' || e.da) && von < x.seit - 60000) continue;   // was vor dem Einschalten war, wird nicht nachgereicht
+        if (von <= now) dran[e.k].push(e); else naechste = Math.min(naechste, von - now);
+      }
+      for (const [k, L] of Object.entries(dran)) if (L.length && A[id] && await this.schicke(id, meldText(k, L, now, x))) { for (const e of L) x.g[e.id] = 1; neu = true; } else if (L.length) neu = true;
+    }));
+    if (neu) await this.L.put('push', P); return naechste;
+  }
+
   // ---- Flugtafel: eine Abfrage für alle Geräte, alle 2 min, rund um Start und Landung jede Minute, nachts nicht ----
   async tafel(now) {
     const T = this.T, hr = wienStd(now); if (hr < 5 || hr >= 23) return;
@@ -775,6 +819,7 @@ export class Tracker {
   async alarm() {
     let next = 60000; const T = this.T;
     try { next = await this.tick(); } catch (e) { T.err = kurzFehler(e); console.error('tick', e.stack || e); }
+    next = Math.min(next, Math.max(1000, await this.melden(Date.now()).catch(e => { console.error('melden', e.stack || e); return Infinity; })));
     const now = Date.now(), c = this.c;
     if (now - c.rundeAt > RUNDE && !(c.rundeLauf && now - c.rundeAt < 600000)) { c.rundeAt = now; c.rundeLauf = this.runde().catch(e => console.error('runde', e.stack || e)).finally(() => { c.rundeLauf = null; }); this.s.waitUntil(c.rundeLauf); }   // läuft nebenher, die Verfolgung wartet nicht darauf
     await this.s.storage.setAlarm(Date.now() + next);
@@ -830,6 +875,62 @@ export class Tracker {
     if (neu.length) { const S = await this.L.get('sicht'); S.L = (S.L || []).concat(neu).slice(-400); await this.L.put('sicht', S); }
   }
 }
+// ---- Web Push (RFC 8291 und 8292): verschlüsselt für genau diesen Browser, zugestellt vom Dienst des Browsers (Chrome: Google). Kein Konto nötig ----
+const PUSH_ZIEL = /^(fcm\.googleapis\.com|([a-z0-9-]+\.)*push\.services\.mozilla\.com|([a-z0-9-]+\.)*push\.apple\.com|([a-z0-9-]+\.)*notify\.windows\.com)$/;
+const b64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), unb64 = s => Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const bytes = (...L) => { const A = L.map(x => typeof x === 'string' ? new TextEncoder().encode(x) : new Uint8Array(x)), o = new Uint8Array(A.reduce((n, a) => n + a.length, 0)); let i = 0; for (const a of A) { o.set(a, i); i += a.length; } return o; };
+function aboPruefen(j) {   // nur bekannte Zustelldienste, nur Schlüssel in der richtigen Länge
+  try {
+    const a = j.abo, u = new URL(a.endpoint), n = (v, L) => (L.includes(v) ? v : 0); if (u.protocol !== 'https:' || u.port || !PUSH_ZIEL.test(u.hostname) || a.endpoint.length > 1000) return null;
+    if (unb64(a.keys.p256dh).length !== 65 || unb64(a.keys.auth).length !== 16) return null;
+    return { e: a.endpoint, k: a.keys.p256dh, s: a.keys.auth, auf: j.auf ? 1 : 0, zu: n(j.zu, [5, 10, 15, 20]), land: n(j.land, [1, 5, 10, 15]), tag: /^\d{4}-\d{2}-\d{2}$/.test(j.tag) ? j.tag : '' };
+  } catch (e) { return null; }
+}
+async function pushPaket(x, text) {
+  const K = { name: 'ECDH', namedCurve: 'P-256' }, S = crypto.subtle, ua = unb64(x.k), salz = crypto.getRandomValues(new Uint8Array(16)), eig = await S.generateKey(K, true, ['deriveBits']), pub = await S.exportKey('raw', eig.publicKey);
+  const hkdf = async (salt, ikm, info, n) => S.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info }, await S.importKey('raw', ikm, 'HKDF', false, ['deriveBits']), n * 8);
+  const ikm = await hkdf(unb64(x.s), await S.deriveBits({ name: 'ECDH', public: await S.importKey('raw', ua, K, false, []) }, eig.privateKey, 256), bytes('WebPush: info\0', ua, pub), 32);
+  const cek = await hkdf(salz, ikm, bytes('Content-Encoding: aes128gcm\0'), 16), iv = await hkdf(salz, ikm, bytes('Content-Encoding: nonce\0'), 12);
+  const inhalt = await S.encrypt({ name: 'AES-GCM', iv }, await S.importKey('raw', cek, 'AES-GCM', false, ['encrypt']), bytes(text, [2]));
+  return bytes(salz, [0, 0, 16, 0, 65], pub, inhalt);
+}
+async function pushSenden(x, m, v) {
+  const kopf = b64u(bytes('{"typ":"JWT","alg":"ES256"}')) + '.' + b64u(bytes(JSON.stringify({ aud: new URL(x.e).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: SEITE + '/Flugradar/' })));
+  const K = { name: 'ECDSA', namedCurve: 'P-256' }, sig = b64u(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, await crypto.subtle.importKey('jwk', v.priv, K, false, ['sign']), bytes(kopf)));
+  return fetch(x.e, { method: 'POST', body: await pushPaket(x, JSON.stringify(m)), headers: { 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '900', Urgency: 'high', Authorization: `vapid t=${kopf}.${sig}, k=${v.pub}` }, signal: AbortSignal.timeout(8000) });
+}
+// Alles, was heute eine Meldung wert ist: {k: auf | zu | land, id, t: Zeitpunkt, f: Flug, ...}. Check-in-Zeiten wie ciOf in der App
+function meldungen(b, T, R, S, now) {
+  const E = [], V = z => viennaMs(b.day, z), al = f => (/^([A-Z0-9]{2})\s/.exec(f.flights[0] || '') || [])[1] || '', ci = new Map();
+  for (const f of b.departures || []) {
+    const c = al(f), w = k => { for (const o of [(R.flights || {})[(f.flights[0] || '').replace(/\s+/g, ' ')], ((S.airlines || {})[c]), R.airlines[c], R.default]) if (o && o[k] != null) return o[k]; };
+    const std = V(f.time), auf = Math.max(std - w('open') * 60000, V(R.airportOpensAt)), zu = std - w('close') * 60000, id = zuId('D', f); ci.set(id, zu);
+    if (zuWeg(f) || (S.hidden || []).includes(c) || (S.removed || {})[c] >= b.day) continue;
+    E.push({ k: 'auf', id: 'auf:' + id, t: auf, zu, f }, { k: 'zu', id: 'zu:' + id, t: zu, f });
+  }
+  const paar = new Map([...zuPaare(b, x => V(x.time))].filter(([, x]) => x.sicher).map(([d, x]) => [x.a, d]));
+  for (const f of b.arrivals || []) {
+    if (zuWeg(f)) continue; const d = paar.get(f), id = zuId('A', f), l = landung(f, T, V, now); if (l) E.push({ k: 'land', id: (l.da ? 'da:' : 'land:') + id, ...l, f, ...(d ? { d, zu: ci.get(zuId('D', d)) } : {}) });
+  }
+  return E;
+}
+// Landung {t, da}: laut Tafel oder Signal gelandet, sonst Tafelzeit und Schätzung aus Strecke und Tempo wie arrEta in der App. Ohne Signal und ohne Meldung der Tafel: nichts
+function landung(f, T, V, now) {
+  const inf = f.info || '', z = /(\d{1,2}:\d{2})/.exec(inf), o = T.z && T.z.m[zuId('A', f)], a = o && (T.t[o.hex] || {}).a;
+  if (o && o.land) return { t: o.land * 1000, da: true }; if (/gelandet/i.test(inf)) return z ? { t: V(z[1]), da: true } : null;
+  const t = V(z ? z[1] : f.time); if (!a || a.ground || now / 1000 - a.at > 300) return z ? { t, da: false } : null;
+  const d = distKm(a.lat, a.lon, APT.lat, APT.lon), gs = d > 200 && a.alt != null && a.alt < 25000 ? Math.max(a.gs, /^(AT4|AT7|DH8|SF34|SB20|D328)/.test(a.type || '') ? 270 : 430) : a.gs, be = (t - now) / 60000;
+  const e = gs > 60 ? d / (gs * 1.852) * 60 + Math.min(12, d / 12 + Math.min(4, d / 4)) : null; return { t: e == null || be >= d / 10 && be <= e + 15 ? t : now + e * 60000, da: false };
+}
+// Kurz und klar. Mehreres zur gleichen Zeit kommt in einer Meldung; je Art steht nur die neueste am Handy
+function meldText(k, L, now, x) {
+  const o = f => PLACE_IATA[String(f.place || '').toLowerCase().trim()] || f.place, n = f => f.flights[0], z = ms => wien(ms).slice(11, 16), min = e => Math.max(1, Math.round((e.t - now) / 60000)) + ' min', eins = L.length === 1 && L[0], orte = L.map(e => o(e.f)).join(', '); L.sort((p, q) => p.t - q.t);
+  const zeilen = g => L.map(e => o(e.f) + ' ' + g(e)).join('\n'), weiter = e => (e.d ? `, weiter als ${n(e.d)}` + (e.zu > now ? `, Check-in bis ${z(e.zu)}` : '') : '');
+  if (k === 'auf') return { g: k, t: eins ? `${orte} ist offen` : `Offen: ${orte}`, b: eins ? `${n(eins.f)}, bis ${z(eins.zu)}` : zeilen(e => `${n(e.f)} bis ${z(e.zu)}`) };
+  if (k === 'zu') return { g: k, t: eins ? `${orte} schließt in ${min(eins)}` : `Schließt bald: ${orte}`, b: eins ? `${n(eins.f)}, bis ${z(eins.t)}` : zeilen(e => `${n(e.f)} bis ${z(e.t)}`) };
+  if (x.land === 1) return { g: k, t: eins ? `${orte} ist gelandet` : `Gelandet: ${orte}`, b: eins ? `${n(eins.f)} um ${z(eins.t)}${weiter(eins)}` : zeilen(e => `${n(e.f)} um ${z(e.t)}`) };
+  return { g: k, t: eins ? `${orte} landet in ${min(eins)}` : `Landen bald: ${orte}`, b: eins ? `${n(eins.f)} um ${z(eins.t)}${weiter(eins)}` : zeilen(e => `${n(e.f)} um ${z(e.t)}`) };
+}
 const hexVon = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''), zufall = n => hexVon(crypto.getRandomValues(new Uint8Array(n)));
 
 // ---- Einstellungen auf erlaubte Werte begrenzen ----
@@ -857,12 +958,12 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { headers: CORS });
     if (p === '/robots.txt') return new Response('User-agent: *\nDisallow: /\n');
     if (post) {
-      if (request.headers.get('Origin') !== SEITE || !['/settings', '/code', '/fehler'].includes(p)) return json({ error: 'nicht erlaubt' }, 403);
+      if (request.headers.get('Origin') !== SEITE || !['/settings', '/push', '/code', '/fehler'].includes(p)) return json({ error: 'nicht erlaubt' }, 403);
       const body = await request.text(); if (body.length > 20000) return json({ error: 'zu groß' }, 413);
       return tracker(env, p, { method: 'POST', body, headers: { Authorization: request.headers.get('Authorization') || '' } });
     }
     if (request.method !== 'GET') return json({ error: 'nicht erlaubt' }, 405);
-    if (p === '/settings' || p === '/stand') return tracker(env, p);
+    if (['/settings', '/push', '/stand'].includes(p)) return tracker(env, p);
     if (p !== '/state') return json({ ok: true, info: 'Bandplan, privates Projekt: ' + SEITE + '/Flugradar/' });
     // net=fia oder net=lol: nur dieses eine Radarnetz zeigen (zum Vergleichen)
     const full = url.searchParams.get('tr') === '1', net = { fia: 'FlyItalyADSB', lol: 'adsb.lol' }[url.searchParams.get('net')] || null, now = Date.now(), nets = {};

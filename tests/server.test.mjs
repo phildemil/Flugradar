@@ -16,7 +16,8 @@ const zeile = ([nr, ort, typ, zeit, info]) => `<div class="flights-line"><span c
 const TAFEL = `<html><body><select class="flight_plan_day"><option value="2026-12-21" selected>heute</option><option value="2026-12-22">morgen</option></select><div class="flights-overview" data-updated="1"><div class="flights-lines arrivals">${AN.map(zeile).join('')}</div><div class="flights-lines departures">${AB.map(zeile).join('')}</div></div></body></html>`;
 const flieger = (hex, flight, r, t, lat, lon, alt, gs, track, rate) => ({ hex, flight, r, t, lat, lon, alt_baro: alt, gs, track, baro_rate: rate, seen_pos: 2, seen: 1 });
 const HIMMEL = [flieger('400a01', 'EZY58JX', 'G-EZAA', 'A320', 47.392, 11.775, 9900, 262, 235, -900), flieger('440a04', 'AUA107', 'OE-LWA', 'E195', 48.12, 15.9, 21000, 400, 262, 1500)];
-const netz = { tafelAus: false, wienAus: false, anfragen: [], github: 0 };
+const REGELN = JSON.parse(fs.readFileSync(new URL('../rules.json', import.meta.url), 'utf8'));
+const netz = { push: [], push404: false, tafelAus: false, wienAus: false, anfragen: [], github: 0 };
 
 function internet(req) {
   const u = new URL(req.url), J = (o, s = 200, h = {}) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json', ...h } }); netz.anfragen.push(u.host + u.pathname);
@@ -31,6 +32,8 @@ function internet(req) {
   if (u.host === 'www.gatwickairport.com') return new Response('<tr class="flight-line" id="EZY8699_2026-12-21_D"><td></td><td>14:10</td><td>Innsbruck</td><td>Departed 14:21</td></tr>');
   if (u.host === 'www.dus.com') return J({ data: { flights: [] } });
   if (u.host === 'digitalservices-webapi.brusselsairport.be') return J({ flights: [] });
+  if (u.host === 'fcm.googleapis.com') return netz.push404 ? new Response(null, { status: 410 }) : req.arrayBuffer().then(b => { netz.push.push({ url: req.url, kopf: Object.fromEntries(req.headers), body: Buffer.from(b) }); return new Response(null, { status: 201 }); });
+  if (u.pathname === '/Flugradar/rules.json') return J(REGELN);
   if (u.host === 'phildemil.github.io') return J({ board: { fetched: jetzt(), day: '2026-12-21', updated: null, arrivals: [{ time: '18:10', status: '', flights: ['OS 0107'], airline: '', type: 'E195', place: 'Wien', info: 'über GitHub', past: false }], departures: [] } });
   if (u.host === 'api.github.com') { netz.github++; return new Response(null, { status: 204 }); }
   netz.unbekannt = (netz.unbekannt || []).concat(u.host); return new Response('', { status: 404 });
@@ -105,4 +108,48 @@ test('fällt ein Partnerflughafen aus, bleibt sein letzter Stand', async () => {
 test('antwortet der Flughafen nicht, kommt die Tafel über GitHub, danach wieder direkt', async () => {
   netz.tafelAus = true; const j = await bis(async () => { const { j } = await hol('/state'); return j.board.via === 'github' && j; }); assert.ok(j); assert.equal(j.board.arrivals[0].info, 'über GitHub'); assert.equal(netz.github, 1);
   netz.tafelAus = false; assert.ok(await bis(async () => (await hol('/state')).j.board.via === 'direkt'));
+});
+// ---- Meldungen aufs Handy: hier spielt der Test den Browser, entschlüsselt die Nachricht und prüft die Unterschrift des Servers ----
+const S = crypto.subtle, u8 = s => new Uint8Array(Buffer.from(s, 'base64url')), b64 = b => Buffer.from(b).toString('base64url'), te = s => new TextEncoder().encode(s);
+async function geraet(name) {
+  const k = await S.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']), auth = crypto.getRandomValues(new Uint8Array(16)), pub = new Uint8Array(await S.exportKey('raw', k.publicKey));
+  return { k, auth, pub, abo: { endpoint: 'https://fcm.googleapis.com/fcm/send/' + name, keys: { p256dh: b64(pub), auth: b64(auth) } } };
+}
+async function auspacken(g, body) {
+  const hkdf = async (salt, ikm, info, n) => new Uint8Array(await S.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info }, await S.importKey('raw', ikm, 'HKDF', false, ['deriveBits']), n * 8));
+  const salz = body.subarray(0, 16), as = body.subarray(21, 86), geheim = await S.deriveBits({ name: 'ECDH', public: await S.importKey('raw', as, { name: 'ECDH', namedCurve: 'P-256' }, false, []) }, g.k.privateKey, 256);
+  assert.equal(body.readUInt32BE(16), 4096); assert.equal(body[20], 65);
+  const ikm = await hkdf(g.auth, geheim, Buffer.concat([te('WebPush: info\0'), g.pub, as]), 32), cek = await hkdf(salz, ikm, te('Content-Encoding: aes128gcm\0'), 16), iv = await hkdf(salz, ikm, te('Content-Encoding: nonce\0'), 12);
+  const klar = Buffer.from(await S.decrypt({ name: 'AES-GCM', iv }, await S.importKey('raw', cek, 'AES-GCM', false, ['decrypt']), body.subarray(86))); assert.equal(klar.at(-1), 2); return JSON.parse(klar.subarray(0, -1).toString());
+}
+test('Meldungen: anmelden, verschlüsselt und unterschrieben zustellen, jede nur einmal, abmelden', async () => {
+  const g = await geraet('handy1'), { key } = (await hol('/push')).j, meine = () => netz.push.filter(x => x.url === g.abo.endpoint); assert.equal(u8(key).length, 65);
+  assert.equal((await post('/push', { abo: g.abo, zu: 20, land: 10, tag: '2026-12-21', test: 1 })).s, 200);
+  await bis(async () => meine().length >= 3); await warte(2500); const L = meine(), M = await Promise.all(L.map(x => auspacken(g, x.body))), t = Object.fromEntries(M.map(m => [m.g, m]));
+  assert.deepEqual(M.map(m => m.g).sort(), ['an', 'land', 'zu'], JSON.stringify(M));
+  assert.deepEqual(t.an, { t: 'Meldungen sind an', b: 'Bis heute um Mitternacht', g: 'an' }); assert.match(t.zu.t, /^LGW schließt in 1[4-6] min$/); assert.equal(t.zu.b, 'U2 8700, bis 17:20');
+  assert.match(t.land.t, /^LGW landet in [678] min$/); assert.match(t.land.b, /^U2 8699 um 17:1[123], weiter als U2 8700, Check-in bis 17:20$/);
+  const [, jwt, k] = /^vapid t=([^,]+), k=(.+)$/.exec(L[0].kopf.authorization), [h, p, sig] = jwt.split('.'), P = JSON.parse(Buffer.from(p, 'base64url')); assert.equal(k, key); assert.equal(P.aud, 'https://fcm.googleapis.com'); assert.ok(P.exp - jetzt() < 86400 && P.exp > jetzt());
+  assert.ok(await S.verify({ name: 'ECDSA', hash: 'SHA-256' }, await S.importKey('raw', u8(key), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']), u8(sig), te(h + '.' + p)), 'Unterschrift stimmt nicht');
+  assert.equal(L[0].kopf['content-encoding'], 'aes128gcm'); assert.equal(L[0].kopf.urgency, 'high');
+  const st = await hol('/stand'); assert.equal(st.j.meldungen.geraete, 1); assert.ok(!JSON.stringify(st.j).includes('handy1'), 'die Zustelladresse bleibt am Server');
+  await post('/push', { abo: g.abo, aus: 1 }); assert.equal((await hol('/stand')).j.meldungen.geraete, 0);
+});
+test('Meldungen: nur bekannte Zustelldienste, verschwundene und abgelaufene Geräte werden vergessen', async () => {
+  const g = await geraet('handy2'), falsch = e => ({ abo: { ...g.abo, endpoint: e } });
+  for (const e of ['https://boese.example/x', 'http://fcm.googleapis.com/x', 'https://fcm.googleapis.com.boese.example/x', 'https://fcm.googleapis.com:8080/x', 'kaputt']) assert.equal((await post('/push', falsch(e))).s, 400, e);
+  assert.equal((await post('/push', { abo: { ...g.abo, keys: { p256dh: 'AAAA', auth: 'AAAA' } } })).s, 400); assert.equal((await post('/push', { abo: g.abo }, { Origin: 'https://boese.example' })).s, 403);
+  netz.push404 = true; assert.equal((await post('/push', { abo: g.abo, zu: 10, test: 1 })).s, 502); netz.push404 = false; assert.equal((await hol('/stand')).j.meldungen.geraete, 0);
+  await post('/push', { abo: g.abo, zu: 10, tag: '2026-12-20' }); assert.ok(await bis(async () => (await hol('/stand')).j.meldungen.geraete === 0), 'von gestern: muss weg sein');
+});
+test('Meldungen: Check-in-Zeiten, Einstellungen und Texte', async () => {
+  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bp-')), 'w.mjs'); fs.writeFileSync(f, fs.readFileSync(new URL('../worker/worker.js', import.meta.url), 'utf8').replace('export class Tracker', 'class Tracker').replace('export default {', 'const HAUPT = {') + '\nexport { meldungen, meldText };');
+  const { meldungen, meldText } = await import(f), F = (n, time, place, info = '') => ({ flights: [n], time, place, info }), T = { t: {}, z: { m: { 'arr:OS 0678@13:35': { land: Date.parse('2026-12-21T13:31:00+01:00') / 1000 } } } }, um = h => Date.parse(`2026-12-21T${h}:00+01:00`);
+  const b = { day: '2026-12-21', departures: [F('OS 0677', '14:35', 'Warschau'), F('LS 1842', '13:05', 'Bristol', 'Neue Zeit 15:00'), F('U2 8694', '06:30', 'London LGW'), F('EW 1', '12:00', 'Hamburg', 'annulliert'), F('SK 7944', '13:05', 'Stockholm')], arrivals: [F('OS 0678', '13:35', 'Warschau'), F('LS 1841', '11:50', 'Bristol')] };
+  const E = meldungen(b, T, REGELN, { airlines: { SK: { close: 50 } }, hidden: ['LS'] }, um('13:32')), e = id => E.find(x => x.id === id), z = id => new Date(e(id).t).toLocaleTimeString('de-AT', { timeZone: 'Europe/Vienna' }).slice(0, 5);
+  assert.equal(z('auf:dep:OS 0677@14:35'), '12:35'); assert.equal(z('zu:dep:OS 0677@14:35'), '14:05'); assert.equal(z('auf:dep:U2 8694@06:30'), '05:00', 'nicht vor 5 Uhr'); assert.equal(z('zu:dep:SK 7944@13:05'), '12:15', 'eigene Zeit aus den Einstellungen');
+  assert.ok(!E.some(x => /LS 1842|EW 1/.test(x.id)), 'ausgeblendet oder gestrichen'); assert.equal(e('land:arr:LS 1841@11:50'), undefined, 'ohne Signal keine Landung ankündigen'); assert.equal(e('da:arr:OS 0678@13:35').da, true);
+  const x = { land: 1 }; assert.deepEqual(meldText('land', [e('da:arr:OS 0678@13:35')], um('13:32'), x), { g: 'land', t: 'WAW ist gelandet', b: 'OS 0678 um 13:31, weiter als OS 0677, Check-in bis 14:05' });
+  assert.deepEqual(meldText('auf', [e('auf:dep:OS 0677@14:35')], um('12:35'), x), { g: 'auf', t: 'WAW ist offen', b: 'OS 0677, bis 14:05' });
+  assert.deepEqual(meldText('auf', [e('auf:dep:OS 0677@14:35'), e('auf:dep:SK 7944@13:05')], um('12:35'), x), { g: 'auf', t: 'Offen: WAW, ARN', b: 'ARN SK 7944 bis 12:15\nWAW OS 0677 bis 14:05' });
 });
