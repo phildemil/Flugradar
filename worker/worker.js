@@ -245,7 +245,8 @@ async function lgwAb() {
   }
   return out;
 }
-// Schiphol (AMS): offizielle Flight API. Bedingung: höchstens 24 h speichern
+// Schiphol (AMS): offizielle Flight API. Bedingungen: höchstens 24 h speichern, nicht an andere weitergeben. Deshalb hilft sie nur intern bei der Zuordnung,
+// ihre Zeiten verlassen den Server nicht (siehe partnerZeiten und /stand)
 let AMS_TOK = { t: '', exp: 0 };
 async function amsToken(env) {
   if (AMS_TOK.t && Date.now() < AMS_TOK.exp - 60000) return AMS_TOK.t;
@@ -632,7 +633,7 @@ function zuordnen(z, q) {
 // Zeiten in der Zukunft sind Vorhersagen und zählen nicht. Pushback: bis zum Abheben vergehen etwa 12 Minuten.
 function partnerZeiten(b, snap, now) {
   const out = {}, da = t => t && Date.parse(t) <= now + 60000 ? Date.parse(t) : null; if (!b || !b.day || !snap) return out;
-  const finde = (f, L, t, passt) => { for (const n of f.flights || []) { const k = flugKey(n), e = k && (L || []).find(x => x.key === k && da(x[t]) && passt(x, da(x[t]))); if (e) return e; } return null; };
+  const finde = (f, L, t, passt) => { for (const n of f.flights || []) { const k = flugKey(n), e = k && (L || []).find(x => x.key === k && (x.ap !== 'AMS' || x.src) && da(x[t]) && passt(x, da(x[t]))); if (e) return e; } return null; };
   for (const f of b.arrivals || []) { const e = finde(f, snap.flights, 'dep', (x, t) => wien(t).slice(0, 10) === b.day); if (e) out[zuId('A', f)] = [Math.round(da(e.dep) / 1000) + (e.depKind === 'Pushback' ? 720 : 0)]; }
   for (const f of b.departures || []) { const m = /(\d{1,2}:\d{2})/.exec(f.info || ''), T = viennaMs(b.day, m ? m[1] : f.time), e = finde(f, snap.arrivals, 'land', x => { const v = Date.parse(x.sched) - T; return v > -40 * 60000 && v < 6 * 3600e3; }); if (e) out[zuId('D', f)] = [Math.round(da(e.land) / 1000), ...(e.kind === 'Gate' ? [1] : [])]; }
   return out;

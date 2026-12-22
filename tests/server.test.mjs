@@ -68,6 +68,12 @@ test('Flugzeug und Flug werden zugeordnet, Umlauf und Zeiten der Partnerflughäf
 test('nur bekannte Adressen werden abgefragt, und nur Partner, die heute auf der Tafel stehen', () => {
   assert.equal(netz.unbekannt, undefined); assert.ok(!netz.anfragen.some(a => /hamburg|finavia|swedavia|rotterdam|schiphol/.test(a)));
 });
+test('Zeiten von Schiphol verlassen den Server nicht (Nutzungsbedingungen)', async () => {
+  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bp-')), 'w.mjs'); fs.writeFileSync(f, fs.readFileSync(new URL('../worker/worker.js', import.meta.url), 'utf8').replace('export class Tracker', 'class Tracker').replace('export default {', 'const HAUPT = {') + '\nexport { partnerZeiten };');
+  const { partnerZeiten } = await import(f), b = { day: '2026-12-21', arrivals: [{ flights: ['HV 6601'], time: '08:25', place: 'Amsterdam' }, { flights: ['OS 0105'], time: '14:00', place: 'Wien' }], departures: [] };
+  const L = [{ ap: 'AMS', key: 'HV6601', sched: '2026-12-21T07:05:00+01:00', dep: '2026-12-21T07:14:00+01:00', depKind: 'Pushback' }, { ap: 'VIE', key: 'OS105', sched: '2026-12-21T13:05:00+01:00', dep: '2026-12-21T13:12:00+01:00', depKind: 'Start' }];
+  assert.deepEqual(Object.keys(partnerZeiten(b, { flights: L, arrivals: [] }, START)), ['arr:OS 0105@14:00']);
+});
 test('in Cloudflare KV wird nichts mehr geschrieben', async () => { assert.deepEqual((await basis.list()).keys.map(k => k.name), ['board_url']); });
 test('andere Websites dürfen den Server im Browser nicht benutzen', async () => {
   const r = await hol('/state'); assert.equal(r.h.get('access-control-allow-origin'), SEITE);
