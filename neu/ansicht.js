@@ -399,6 +399,7 @@ $('#neu').addEventListener('click',e=>{
  const t=s=>e.target.closest(s);let x;
  if(x=t('#nTal [data-hex]')){const p=planes.find(p=>p.hex===x.dataset.hex);if(p)nKarte(p);return}
  if(x=t('[data-mini]')){N.mini=N.mini===x.dataset.mini?null:x.dataset.mini;render();const m=$('#neu .nmi');if(m)m.scrollIntoView({block:'nearest'});return}
+ if(x=t('.gross')){const f=findFlight(x.dataset.flug);return f&&f.p?nKarte(f.p):undefined}
  if(x=t('[data-flug]'))return nZeige(x.dataset.flug);
  if(x=t('[data-det]')){const f=findFlight(x.dataset.det);return f&&f.kind==='dep'&&N.form!=='schmal'&&deps().includes(f)?nAufklappen(x.dataset.det):(N.auf=N.auf===x.dataset.det?null:x.dataset.det,render())}
  if(x=t('[data-auf]'))return nAufklappen(x.dataset.auf);
