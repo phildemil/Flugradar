@@ -793,11 +793,11 @@ export class Tracker {
     if (neu) await this.L.put('push', P); return naechste;
   }
 
-  // ---- Flugtafel: eine Abfrage für alle Geräte, alle 2 min, rund um Start und Landung jede Minute, nachts nicht ----
+  // ---- Flugtafel: eine Abfrage für alle Geräte, alle 2 min, rund um Start und Landung jede Minute. Nachts nur nach Mitternacht, bis der neue Tag da ist ----
   async tafel(now) {
-    const T = this.T, hr = wienStd(now); if (hr < 5 || hr >= 23) return;
+    const T = this.T, hr = wienStd(now), nacht = hr < 5 || hr >= 23; if (nacht && (hr >= 23 || T.b && T.b.day === wien(now).slice(0, 10))) return;
     const bald = b => ['arrivals', 'departures'].some(k => (b[k] || []).some(f => { if (/gelandet|gestartet|annul|gestrichen|cancel/i.test(f.info || '')) return false; const m = /(\d{1,2}:\d{2})/.exec(f.info || ''), t = viennaMs(b.day, m ? m[1] : f.time); return Math.abs(t - now) < 10 * 60000 || t < now && now - t < 90 * 60000; }));
-    if (now - (T.bAt || 0) < (T.b && T.b.day && bald(T.b) ? 55000 : 115000)) return;
+    if (now - (T.bAt || 0) < (nacht ? 290000 : T.b && T.b.day && bald(T.b) ? 55000 : 115000)) return;
     T.bAt = now; const e = [], b = await board(e, this.env), d = wien(now).slice(0, 10); T.bErr = e[0] || null; T.bN = { d, n: (T.bN && T.bN.d === d ? T.bN.n : 0) + 1 };
     if (b && (b.arrivals.length || b.departures.length)) T.b = b; else if (now / 1000 - ((T.b && T.b.fetched) || 0) > 360) await this.tafelErsatz(now);
   }
