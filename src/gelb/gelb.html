@@ -1,0 +1,25 @@
+<div id="app" class="schmal">
+ <header id="kopf">
+  <nav id="oben" aria-label="Bereiche"><button data-tab="alles">Alles</button><button data-tab="ci">Check-in</button><button data-tab="arr">Ankünfte</button><button data-tab="dep">Abflüge</button><button data-tab="radar">Radar</button></nav>
+  <h1 id="titel"></h1><span id="wann"></span>
+  <button class="rad" data-ein aria-label="Einstellungen" title="Einstellungen"></button><b id="uhr"></b>
+ </header>
+ <p id="staleBoard" role="status" hidden></p>
+ <main id="haupt">
+  <section id="band" aria-label="Jetzt am Band"></section>
+  <section id="tag" aria-label="Alle Check-ins des Tages"></section>
+  <section id="radar" aria-label="Radar">
+   <div class="nart" role="group" aria-label="Was der Radar zeigt"><button data-radar="auto" title="Das Inntal erscheint, sobald dort ein Flieger kommt">Auto</button><button data-radar="tal">Inntal</button><button data-radar="2d">2D</button><button data-radar="3d">3D</button></div>
+   <div id="talbox"><div id="talkopf"></div><div id="nTal"></div></div>
+   <div id="nMap"><div class="scope" id="scopeBox"><svg id="scope" aria-label="Karte, mit Mausrad oder zwei Fingern zoomen, ziehen zum Verschieben"></svg><div id="rinfo"></div>
+    <div class="mctl"><button id="zin" aria-label="Hineinzoomen" title="Hineinzoomen"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><button id="zout" aria-label="Herauszoomen" title="Herauszoomen"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button><button id="zhome" aria-label="Auf Innsbruck zentrieren" title="Auf Innsbruck zentrieren"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button></div></div>
+    <div id="nDrei"></div></div>
+   <div id="danach"></div>
+  </section>
+  <section id="arr" aria-label="Ankünfte"></section>
+  <section id="dep" aria-label="Abflüge"></section>
+ </main>
+ <nav id="unten" aria-label="Bereiche"><button data-tab="ci">Check-in</button><button data-tab="arr">Ankünfte</button><button data-tab="dep">Abflüge</button><button data-tab="radar">Radar</button><button class="rad" data-ein aria-label="Einstellungen"></button></nav>
+</div>
+<div id="mehr" class="nfe" role="dialog" aria-modal="true" aria-label="Mehr zum Flug" hidden><div class="blatt"></div></div>
+{{FENSTER}}<noscript>Bandplan braucht JavaScript.</noscript>

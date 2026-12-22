@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Browser-Test der fertigen Website: alle Bereiche auf vier Bildschirmgrößen, mit gespeicherten Beispieltagen statt echter Daten.
 Aufruf: python3 tests/seite.py <gebauter Ordner> [Bilderordner]. Bricht mit Fehler ab bei Skriptfehlern, Abgeschnittenem oder verbotenen Abrufen."""
-import datetime as dt, json, pathlib, sys
+import datetime as dt, json, math, pathlib, sys
 from playwright.sync_api import sync_playwright
 
 ORDNER, BILDER = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else None
 FAELLE = pathlib.Path(__file__).parent / 'faelle'
-HTML, GEO = (ORDNER / 'index.html').read_text(encoding='utf-8'), (ORDNER / 'geo.json').read_bytes()
+HTML, GEO = {o: (ORDNER / o / 'index.html').read_text(encoding='utf-8') for o in ('', 'gelb/')}, (ORDNER / 'geo.json').read_bytes()
 GROESSEN = {'Handy': (390, 844), 'Handy klein': (360, 700), 'Tablet': (820, 1100), 'Laptop': (1636, 925), 'Großer Schirm': (2632, 1299)}
 FEHLER = []
 RUHE = '*,*::before,*::after{animation:none!important;transition:none!important}'
@@ -16,8 +16,9 @@ document.querySelectorAll('#neu *,.nfe:not([hidden]) *,#settings.on *').forEach(
 if(r.right>W+1||r.left<-1)o.push('über den Rand: '+wo(e));if(!e.children.length&&e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).display!=='inline'&&getComputedStyle(e).overflow!=='visible')o.push('abgeschnitten: '+wo(e))});return [...new Set(o)].slice(0,5)}"""
 
 
-def oeffne(b, fall, groesse, server='gut', ls=None, extra=''):
+def oeffne(b, fall, groesse, server='gut', ls=None, extra='', seite='', aendern=None):
     F, vp = json.loads((FAELLE / f'{fall}.json').read_text()), GROESSEN[groesse]; T = F['t']
+    if aendern: aendern(F)
     c = b.new_context(viewport=dict(width=vp[0], height=vp[1]), timezone_id='Asia/Tokyo', color_scheme='dark' if groesse in ('Handy', 'Laptop') else 'light', has_touch=vp[0] < 900, reduced_motion='reduce')   # Tokio: Zeiten müssen trotzdem Wiener Zeit sein
     pg = c.new_page(); pg.fehler, pg.abrufe, pg.zustand = [], [], {'server': server}
     pg.on('pageerror', lambda e: pg.fehler.append(str(e)[:300])); pg.on('console', lambda m: m.type == 'error' and 'Failed to load' not in m.text and 'ERR_FAILED' not in m.text and pg.fehler.append(m.text[:300]))
@@ -30,7 +31,7 @@ def oeffne(b, fall, groesse, server='gut', ls=None, extra=''):
         js = lambda o, s=200: route.fulfill(status=s, content_type='application/json', headers={'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*'}, body=json.dumps(o))
         if u.startswith('http://app/'):
             n = u.split('?')[0][11:]
-            if n == '': return route.fulfill(status=200, content_type='text/html', body=HTML)
+            if n in HTML: return route.fulfill(status=200, content_type='text/html', body=HTML[n])
             if n == 'geo.json': return route.fulfill(status=200, content_type='application/json', body=GEO)
             if n == 'data/state.json': return js(dict(board={**F['board'], 'via': None}))
             if n.startswith('fonts/'): return route.fulfill(status=200, content_type='font/woff2', body=(ORDNER / n).read_bytes())
@@ -41,7 +42,7 @@ def oeffne(b, fall, groesse, server='gut', ls=None, extra=''):
         if '/state' in u: return js(dict(v=3, generated=T, source='FlyItalyADSB + adsb.lol', aircraft=[dict(hex='fremd1', cs='DLH9AB', reg='D-AIAB', type='A320', lat=47.6, lon=11.6, alt=34000, ground=False, gs=430, trk=170, vr=0, seen=3)], trk=[{k: v for k, v in x.items() if k != 'tr' or 'tr=1' in u} for x in F['trk']], zu=F['zu'], pt={}, board=F['board'], errors=[],
                                          nets={'FlyItalyADSB': dict(n=23, alter=6, pause=0), 'adsb.lol': dict(n=19, alter=20, pause=0)}, stand=dict(verfolgt=T - 6, gesucht=9, fehler=None, tafel=dict(weg='direkt'), partner=dict(um=T - 60, fehler=[]))))
         return js({})
-    pg.route('**/*', netz); pg.goto('http://app/'); pg.clock.pause_at(dt.datetime.fromtimestamp(T + 3, dt.timezone.utc)); pg.wait_for_timeout(150); lauf(pg, 3000); pg.add_style_tag(content=RUHE); lauf(pg, 2000)
+    pg.route('**/*', netz); pg.goto('http://app/' + seite); pg.clock.pause_at(dt.datetime.fromtimestamp(T + 3, dt.timezone.utc)); pg.wait_for_timeout(150); lauf(pg, 3000); pg.add_style_tag(content=RUHE); lauf(pg, 2000)
     return c, pg
 
 
@@ -53,6 +54,27 @@ for(const z of Z)for(const e of z.children){const g=document.createRange();g.sel
 PUSH = """window.geschickt=[];window.gezeigt=[];window.weg=0;window.Notification=class{static permission='granted';static async requestPermission(){return 'granted'}};let abo=null;
 const reg={showNotification:async t=>{gezeigt.push(t)},pushManager:{getSubscription:async()=>abo,subscribe:async()=>abo={endpoint:'https://fcm.googleapis.com/x',toJSON(){return{endpoint:this.endpoint,keys:{}}},unsubscribe:async()=>{abo=null;weg++}}}};
 Object.defineProperty(navigator,'serviceWorker',{value:{register:async()=>reg,ready:Promise.resolve(reg)}});const altF=window.fetch;window.fetch=(u,o)=>{if(String(u).endsWith('/push')&&o&&o.method==='POST')geschickt.push(JSON.parse(o.body));return altF(u,o)}"""
+
+
+# Gelbe Ansicht: nichts über dem Rand, kein Text ragt aus seinem Kasten oder über den Nachbarn
+GELB_OK = r"""(()=>{const F=[],n=e=>(e.className||e.tagName)+' „'+(e.textContent||'').trim().slice(0,24)+'“',t=e=>{const g=document.createRange();g.selectNodeContents(e);return g.getBoundingClientRect()};
+for(const e of document.querySelectorAll('#app *,.nfe:not([hidden]) *,#settings.on *')){if(e.closest('svg,canvas,.scope')||!e.getClientRects().length)continue;const r=e.getBoundingClientRect();if(r.right>innerWidth+1||r.left<-1)F.push('über den Rand: '+n(e));if(e.children.length||!e.textContent.trim())continue;
+ const a=t(e),k=(e.closest('.anh,.zl,.tl,button,dd,dt,section,header')||e).getBoundingClientRect(),s=e.nextElementSibling;if(a.right>k.right+1||a.left<k.left-1)F.push('ragt hinaus: '+n(e));if(!s||!s.getClientRects().length)continue;const u=t(s);if(u.width&&!(a.right<=u.left+1||a.left>=u.right-1||a.bottom<=u.top+6||a.top>=u.bottom-6)&&getComputedStyle(e).display!=='inline'&&e.tagName!=='B'||u.width&&e.className==='o'&&a.right>u.left&&Math.abs(a.top-u.top)<4&&a.left<u.left)F.push('übereinander: '+n(e)+' / '+n(s))}
+const Z=[...document.querySelectorAll('.t-ci #band .gitter button,.t-ci #band .li:not(.alt) button,.t-ci #tag button')].filter(b=>b.getClientRects().length).map(b=>b.dataset.mehr);if(new Set(Z).size!==Z.length)F.push('ein Check-in steht doppelt da');return [...new Set(F)].slice(0,6)})()"""
+
+
+def gelb(pg, name):
+    pruefe(name, not pg.fehler, pg.fehler[:2]); pg.fehler.clear(); r = pg.evaluate(GELB_OK); pruefe(name, not r, r)
+    if BILDER: BILDER.mkdir(parents=True, exist_ok=True); pg.screenshot(path=str(BILDER / (name.replace(' ', '_') + '.png')))
+
+
+# Ein Flieger zieht östlich von Kufstein Warteschleifen: 1 Minute gerade, 1 Minute Kurve
+def kreist(F):
+    x = next(t for t in F['trk'] if 'arr:BA 2622' in str(F['zu']['p'].get(t['hex']))); la, lo, k, P = 47.52, 12.12, 60.0, []
+    for i in range(40):
+        for _ in range(15): k += 3 if i * 15 % 120 >= 60 else 0; la += .115 * math.cos(math.radians(k)) / 111.2; lo += .115 * math.sin(math.radians(k)) / 75
+        P.append([la, lo, F['t'] - (39 - i) * 15, 9000])
+    x.update(lat=la, lon=lo, trk=k % 360, alt=9000, gs=224, vr=0, at=F['t'] - 3, ground=False, tr=[[48.6, 11.0, F['t'] - 1500, 20000], [48.1, 11.6, F['t'] - 1000, 14000]] + P)
 
 
 def lauf(pg, ms): pg.clock.run_for(ms); pg.wait_for_timeout(50)
@@ -118,6 +140,9 @@ with sync_playwright() as p:
             klick(pg, '.nnav [data-n=ein]') or klick(pg, '.nrd[data-n=ein]'); blick(pg, n + ' Einstellungen'); pruefe(n, 'Philipp Pfitscher' in pg.inner_text('#nEin') and 'ODbL' in pg.inner_text('#nEin'), 'Impressum oder Quellen fehlen')
             klick(pg, '[data-e=quellen]'); blick(pg, n + ' Datenquellen'); pg.keyboard.press('Escape'); klick(pg, '.nnav [data-n=ein]') or klick(pg, '.nrd[data-n=ein]'); klick(pg, '[data-e=zeiten]'); blick(pg, n + ' Zeiten'); klick(pg, '#sClose'); pruefe(n, not pg.is_visible('#settings'), 'Zeiten lassen sich nicht schließen')
             pg.keyboard.press('Escape')
+            if schmal:   # die Leiste unten bleibt stehen, das Zahnrad öffnet und schließt
+                klick(pg, '.nnav [data-n=ein]'); u = pg.evaluate("[document.querySelector('#nEin').getBoundingClientRect().bottom,document.querySelector('.nnav').getBoundingClientRect().top,getComputedStyle(document.querySelector('.nnav [aria-current]')).width,document.querySelector('.nnav [aria-current]').dataset.n]"); pruefe(n, abs(u[0] - u[1]) <= 1 and u[3] == 'ein', f'Leiste unten verdeckt oder Zahnrad nicht markiert {u}')
+                klick(pg, '.nnav [data-n=ein]'); pruefe(n, not pg.is_visible('#nEin'), 'das Zahnrad schließt die Einstellungen nicht'); klick(pg, '.nnav [data-n=ein]'); klick(pg, '[data-e=zeiten]'); klick(pg, '.nnav [data-n=ein]'); pruefe(n, not pg.is_visible('#settings') and not pg.is_visible('#nEin'), 'das Zahnrad schließt die Zeiten nicht')
             if not schmal:
                 oben = "['#nRad .nko .numsch','#nKopf .nrd','#nStift'].map(q=>Math.round(document.querySelector(q).getBoundingClientRect().top))"
                 klick(pg, '#nStift'); o = pg.evaluate(oben); pruefe(n, len(set(o)) == 1, f'beim Bearbeiten nicht auf einer Höhe {o}'); blick(pg, n + ' Fenster anpassen')
@@ -126,9 +151,24 @@ with sync_playwright() as p:
             fremd = {a for a in pg.abrufe if not any(x in a for x in ('http://app/', 'flugradar.phildemil.workers.dev', 'api.open-meteo.com'))}; pruefe(n, not fremd, f'unerwartete Abrufe {fremd}'); c.close()
 
     print('Meldungen'); c, pg = oeffne(b, 'wt_1704', 'Handy', extra=PUSH); klick(pg, '.nnav [data-n=ein]'); pruefe('Meldungen', not pg.is_visible('[data-w=mel_zu]'), 'ausgeschaltet: keine weiteren Knöpfe'); klick(pg, '[data-w=mel_wie][data-v=heute]', 500); klick(pg, '[data-w=mel_land][data-v="1"]', 500); blick(pg, 'Meldungen an')
-    G = pg.evaluate('geschickt'); pruefe('Meldungen', len(G) == 2 and G[0]['test'] == 1 and G[1]['test'] == 0 and G[1]['land'] == 1 and G[1]['zu'] == 10 and G[1]['tag'] == '2026-12-21' and G[1]['abo']['endpoint'] == 'https://fcm.googleapis.com/x', f'Anmeldung falsch: {G}')
+    G = pg.evaluate('geschickt'); pruefe('Meldungen', len(G) == 2 and G[0]['test'] == 1 and G[1]['test'] == 0 and G[1]['land'] == 1 and G[1]['zu'] == 10 and G[1]['tag'] == '2026-12-21' and G[1]['abo']['endpoint'] == 'https://fcm.googleapis.com/x' and G[1]['wo'] == '', f'Anmeldung falsch: {G}')
     pruefe('Meldungen', pg.evaluate('gezeigt') == [], 'der Server schickt, die Seite darf nicht doppelt melden'); klick(pg, '[data-w=mel_wie][data-v=aus]', 500); pruefe('Meldungen', pg.evaluate('geschickt').pop().get('aus') == 1 and pg.evaluate('weg') == 1, 'Abmeldung fehlt'); c.close()
     c, pg = oeffne(b, 'wt_1704', 'Handy', ls={'melden': dict(wie='immer', auf=1, zu=20, land=10)}, extra=PUSH.replace('pushManager:', 'ohne:')); lauf(pg, 35000); G = pg.evaluate('gezeigt'); pruefe('Meldungen ohne Push', any(x.startswith('LGW schließt in 1') for x in G) and len(G) == len(set(G)), f'die offene Seite meldet nicht selbst: {G}'); c.close()
+
+    for g, vp in GROESSEN.items():
+        for fall in ('wt_1704', 'sa_1220', 'wt_2056'):
+            n = f'Gelb {g} {fall}'; print(n); schmal = vp[0] < 900; c, pg = oeffne(b, fall, g, seite='gelb/')
+            for t in ('ci', 'arr', 'dep', 'radar') if schmal else ('alles', 'ci', 'arr', 'dep', 'radar'):
+                klick(pg, f'[data-tab={t}]', 2500); gelb(pg, f'{n} {t}')
+            for a in ('tal', '2d', '3d', 'auto'): klick(pg, f'[data-radar="{a}"]', 1500); gelb(pg, f'{n} Radar {a}')
+            klick(pg, '[data-tab=ci]' if schmal else '[data-tab=alles]'); klick(pg, '[data-fr=ci]'); gelb(pg, n + ' Fertige'); klick(pg, '[data-mehr]'); gelb(pg, n + ' mehr'); pruefe(n, pg.is_visible('#mehr dl'), 'Antippen zeigt nichts'); pg.keyboard.press('Escape'); pruefe(n, not pg.is_visible('#mehr'), 'Escape schließt nicht')
+            klick(pg, '#app [data-ein]'); gelb(pg, n + ' Einstellungen'); pruefe(n, 'Philipp Pfitscher' in pg.inner_text('#nEin') and 'ODbL' in pg.inner_text('#nEin'), 'Impressum oder Quellen fehlen'); klick(pg, '[data-e=zeiten]'); gelb(pg, n + ' Zeiten')
+            klick(pg, '#unten [data-ein]') if schmal else klick(pg, '#sClose'); pruefe(n, not pg.is_visible('#settings') and not pg.is_visible('#nEin'), 'Einstellungen gehen nicht zu')
+            fremd = {a for a in pg.abrufe if not any(x in a for x in ('http://app/', 'flugradar.phildemil.workers.dev', 'api.open-meteo.com'))}; pruefe(n, not fremd, f'unerwartete Abrufe {fremd}'); c.close()
+    c, pg = oeffne(b, 'wt_1704', 'Handy', seite='gelb/'); t = pg.inner_text('#band'); pruefe('Gelb', 'LGW\nU2 8700\nbis 17:20\nim Landeanflug' in t and 'ab 17:05' in t and 'kreist' not in t, 'Anhänger zeigen nicht das Richtige: ' + t[:200].replace('\n', ' ')); c.close()
+    c, pg = oeffne(b, 'wt_1704', 'Handy', seite='gelb/', extra=PUSH); klick(pg, '#unten [data-ein]'); klick(pg, '[data-w=mel_wie][data-v=heute]', 500); gelb(pg, 'Gelb Meldungen'); G = pg.evaluate('geschickt'); pruefe('Gelb Meldungen', len(G) == 1 and G[0]['wo'] == 'gelb/', f'Anmeldung falsch: {G}'); c.close()
+    print('Gelb: Warteschleife'); c, pg = oeffne(b, 'wt_1704', 'Laptop', seite='gelb/', aendern=kreist); t = pg.inner_text('#band') + pg.inner_text('#arr'); pruefe('Warteschleife', 'Flieger kreist' in t and 'kreist bei Kufstein' in t and pg.is_visible('#scopeBox'), 'wird nicht erkannt oder nicht auf der Karte gezeigt'); gelb(pg, 'Gelb Warteschleife'); c.close()
+    print('Gelb: Server fällt aus'); c, pg = oeffne(b, 'wt_1704', 'Handy', server='weg', seite='gelb/'); lauf(pg, 5000); t = pg.inner_text('#app'); pruefe('Gelb Server weg', 'U2 8700' in t and 'nicht erreichbar' in t, t[:200]); gelb(pg, 'Gelb Server weg'); c.close()
 
     print('Zuordnung ohne Signal'); c, pg = oeffne(b, 'wt_1704', 'Handy'); lauf(pg, 1000)
     pg.evaluate("Date.now=(o=>()=>o()+200000)(Date.now)"); lauf(pg, 20000); blick(pg, 'Flieger ohne Signal'); c.close()

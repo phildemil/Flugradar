@@ -1,6 +1,6 @@
 // ================= Kern: Daten holen, Zeiten rechnen, flache Karte =================
 // Der Server liefert alles fertig: Flugtafel, Flieger mit Spur und die Zuordnung Flugzeug ↔ Flug. Hier wird nur gerechnet, was angezeigt wird.
-const FASSUNG='3.4 · 23.12.2026';                                       // bei jeder Änderung erhöhen
+const FASSUNG='3.5 · 23.12.2026';                                       // bei jeder Änderung erhöhen
 const SERVER='https://flugradar.phildemil.workers.dev';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -317,7 +317,7 @@ async function melSenden(test){                                         // melde
  let a=await r.pushManager.getSubscription();const schick=o=>holeJson(SERVER+'/push',15000,{method:'POST',body:JSON.stringify({abo:a,...o})});
  if(!an){if(a){await schick({aus:1}).catch(()=>{});await a.unsubscribe()}return}
  if(!a)a=await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:(await holeJson(SERVER+'/push')).key});
- await schick({auf:MEL.auf,zu:MEL.zu,land:MEL.land,tag:MEL.wie==='heute'?MEL.tag:'',test:test?1:0});
+ await schick({auf:MEL.auf,zu:MEL.zu,land:MEL.land,tag:MEL.wie==='heute'?MEL.tag:'',wo:N.pfad||'',test:test?1:0});
 }
 async function melStell(k,v){
  NT.err='';if(k==='wie'){if(v!=='aus'&&!await ntErlaubt())v='aus';MEL.wie=v;MEL.tag=viennaDay()}else if(k)MEL[k]=+v;
@@ -352,6 +352,7 @@ const PLANE='M0 -6C1 -6 1.4 -5 1.4 -4L1.4 -1.2L6 1.6L6 3L1.4 1.8L1.1 4.4L2.6 5.6
 const view={cx:0,cy:0,u:1};   // Mitte in km (Ost/Süd positiv), u = km pro Bildschirmpixel
 let VW=400,VH=400,KM=null;    // Kartengröße in px, Geodaten in km
 const KARTE=$('#scopeBox');
+const MASS={k:1,lab:6.9,schrift:'Barlow,sans-serif',schmal:'"Barlow Condensed",sans-serif'};   // k = Vergrößerung der Karte am Bildschirm, lab = Breite eines Buchstabens; jede Ansicht hat ihre Schrift
 function km(lat,lon){const d=dist(apt.lat,apt.lon,lat,lon),b=bearing(apt.lat,apt.lon,lat,lon)*R;return[Math.sin(b)*d,-Math.cos(b)*d]}
 function buildKm(){
  if(!GEO||KM)return;
@@ -382,20 +383,20 @@ let BUBS=[];
 // Schlichte Beschriftung: nur die Flugnummer neben dem Flieger. Überlappt sie überall, bleibt sie weg
 // (außer beim ausgewählten Flieger). Die Beschriftung ist genauso anklickbar wie der Flieger.
 function label(x,y,anc,txt,force){
- const w=txt.length*6.9+6;
+ const w=txt.length*MASS.lab+6;
  // Plätze rund um den Flieger: rechts/links, dann darüber/darunter versetzt. Der ausgewählte Flieger
  // bekommt seine Beschriftung immer – notfalls am ersten Platz, auch wenn dort schon etwas steht.
  // Steht die Nummer versetzt, verbindet eine feine Linie sie mit ihrem Flieger.
  const op=anc==='end'?'start':'end';
  const cand=[[anc,0],[op,0],[anc,-17],[anc,17],[op,-17],[op,17],[anc,-34],[anc,34],[op,-34],[op,34]];
  const rect=([a,dy])=>{const bx=Math.max(4,Math.min(VW-w-4,a==='end'?x-16-w:x+16));return{r:[bx,y+dy-11,bx+w,y+dy+6],a,dy}};
- let c=cand.map(rect).find(({r})=>!BUBS.some(b=>!(r[2]<b[0]||r[0]>b[2]||r[3]<b[1]||r[1]>b[3])));
+ let c=cand.map(rect).find(({r})=>r[1]>=2&&r[3]<=VH-2&&!BUBS.some(b=>!(r[2]<b[0]||r[0]>b[2]||r[3]<b[1]||r[1]>b[3])));
  if(!c&&force)c=rect(cand[0]);
  if(!c)return '';
  const r=c.r;BUBS.push(r);
  const lx=c.a==='end'?r[2]-2:r[0]+2,ly=r[1]+8;
  const lead=c.dy?`<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${lx.toFixed(1)}" y2="${ly.toFixed(1)}" stroke="var(--mapink)" stroke-width="1" opacity=".45"/>`:'';
- return `${lead}<rect x="${r[0].toFixed(1)}" y="${(r[1]-1).toFixed(1)}" width="${w.toFixed(1)}" height="19" fill="transparent"/><text x="${(r[0]+3).toFixed(1)}" y="${(r[1]+14).toFixed(1)}" font-size="${force?14:13}" font-weight="700" fill="var(--mapink)" stroke="var(--land)" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke" class="lab">${esc(txt)}</text>`;
+ return `${lead}<rect x="${r[0].toFixed(1)}" y="${(r[1]-1).toFixed(1)}" width="${w.toFixed(1)}" height="19" fill="transparent" class="lbr"/><text x="${(r[0]+3).toFixed(1)}" y="${(r[1]+14).toFixed(1)}" font-size="${force?14:13}" font-weight="700" fill="var(--mapink)" stroke="var(--land)" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke" class="lab">${esc(txt)}</text>`;
 }
 // Weiches Gleiten: zwischen zwei Datenständen rechnen wir die Position aus Tempo und Kurs weiter (höchstens 60 s, nahe Innsbruck 25 s).
 // Weicht der neue Stand ab, fährt der Flieger etwas schneller oder langsamer, bis es passt – er springt nicht und fliegt nie rückwärts.
@@ -433,7 +434,7 @@ function renderScope(){
  }
  // Distanzringe um den Flughafen
  const ax=px(0),ay=py(0);
- const KN=[nSperr(),nSperr('.mctl')].filter(Boolean),li=KN[0]?KN[0][0]+4:20,RINGS=[[0,VH-44,li+210,VH],...KN];   // Maßstab und Knöpfe freihalten
+ const ks=nSperr(),KN=[ks,nSperr('.mctl')].filter(Boolean),li=ks?ks[0]+4:20,RINGS=[[0,VH-44,li+210,VH],...KN];   // Maßstab und Knöpfe freihalten
  for(const r of [25,50,100,200,400,800,1600]){
   const rp=r/view.u;if(rp<30||rp>Math.hypot(VW,VH))continue;
   h+=`<circle cx="${ax.toFixed(1)}" cy="${ay.toFixed(1)}" r="${rp.toFixed(1)}" fill="none" stroke="var(--geo)" stroke-width="1" stroke-dasharray="3 5"/>`;
@@ -491,16 +492,16 @@ function renderScope(){
   for(const {x,y} of items)BUBS.push([x-11,y-11,x+11,y+11]);           // Flieger selbst nicht überdecken
   for(const {p,k,x,y,out,dx,dy} of items){
    const sel=st.sel===p.hex,c=COL[k],rot=out?Math.atan2(dx,-dy)/R:(p.trk||0);
-   h+=`<g class="pt" data-hex="${esc(p.hex)}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" style="cursor:pointer"${p.ghost?' opacity=".45"':''}><circle r="18" fill="transparent"/>`;
+   h+=`<g class="pt ${k}" data-hex="${esc(p.hex)}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" style="cursor:pointer"${p.ghost?' opacity=".45"':''}><circle r="18" fill="transparent"/>`;
    if(sel)h+=`<circle r="17" fill="none" stroke="var(--mapink)" stroke-width="2" stroke-dasharray="5 3"/>`;
    if(!out&&k!=='oth'&&!p.ground&&p.trk!=null&&!((TRAIL.get(p.hex)||[]).length>=2))h+=`<path d="M0 10V42" stroke="${c}" stroke-width="3" stroke-linecap="round" opacity=".35" transform="rotate(${rot.toFixed(0)})"/>`;   // Schweif: woher er kommt
    h+=out?`<path d="M0 -9L7.5 6L-7.5 6Z" fill="${c}" stroke="var(--mapink)" stroke-width="1.4" stroke-linejoin="round" transform="rotate(${rot.toFixed(0)})"/>`
-         :`<path d="${PLANE}" fill="${c}" stroke="var(--bg)" stroke-width="1" stroke-linejoin="round" paint-order="stroke" transform="rotate(${rot.toFixed(0)}) scale(${k==='oth'?1.2:1.9})"/>`;
+         :`<path class="fp" d="${PLANE}" fill="${c}" stroke="var(--bg)" stroke-width="1" stroke-linejoin="round" paint-order="stroke" transform="rotate(${rot.toFixed(0)}) scale(${k==='oth'?1.2:1.9})"/>`;
    h+=`</g>`;
    if(k!=='oth'||sel){
     const l1=nName(p);
     const anc=x>VW*.6?'end':'start';
-    labels.push({sel,p,s:()=>`<g class="pt" data-hex="${esc(p.hex)}" style="cursor:pointer"${p.ghost?' opacity=".55"':''}>${label(x,y,anc,l1,sel)}</g>`});
+    labels.push({sel,p,s:()=>`<g class="pt ${k}" data-hex="${esc(p.hex)}" style="cursor:pointer"${p.ghost?' opacity=".55"':''}>${label(x,y,anc,l1,sel)}</g>`});
    }
   }
   // ausgewählter Flieger zuerst, damit seine Beschriftung sicher Platz bekommt
@@ -518,7 +519,7 @@ function zoomAt(f,sx,sy){
 }
 {
  const box=KARTE,pts=new Map();let moved=0,last=null;
- const pos=e=>{const r=box.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+ const pos=e=>{const r=box.getBoundingClientRect();return[(e.clientX-r.left)/MASS.k,(e.clientY-r.top)/MASS.k]};
  box.addEventListener('wheel',e=>{if(e.target.closest('#rinfo'))return;e.preventDefault();zoomAt(Math.exp(e.deltaY*.0015),VW/2,VH/2)},{passive:false}); // Mitte bleibt fix
  box.addEventListener('pointerdown',e=>{if(e.target.closest('.mctl,#rinfo'))return;box.setPointerCapture(e.pointerId);pts.set(e.pointerId,pos(e));moved=0;last=null;box.classList.add('drag')});
  box.addEventListener('pointermove',e=>{
@@ -590,7 +591,7 @@ function placeInfo(p){
  if(VW>=520)box.classList.add(x>VW/2?'sl':'sr');else box.classList.toggle('top',y>VH/2);
  if(!justSel)return;justSel=false;
  const sb=KARTE.getBoundingClientRect(),r=box.getBoundingClientRect(),pad=26;
- const L=r.left-sb.left-pad,Rr=r.right-sb.left+pad,T=r.top-sb.top-pad,B=r.bottom-sb.top+pad;
+ const L=(r.left-sb.left)/MASS.k-pad,Rr=(r.right-sb.left)/MASS.k+pad,T=(r.top-sb.top)/MASS.k-pad,B=(r.bottom-sb.top)/MASS.k+pad;
  if(x<L||x>Rr||y<T||y>B)return;                       // Flieger frei – Karte bleibt stehen
  if(VW>=520){const dx=box.classList.contains('sl')?Rr-x:L-x;view.cx-=dx*view.u}  // ein Stück zur Seite
  else{const dy=box.classList.contains('top')?B-y:T-y;view.cy-=dy*view.u}       // ein Stück nach oben/unten

@@ -267,3 +267,5 @@ body{--kante:color-mix(in srgb,var(--mute) 45%,var(--bg));--wahl:color-mix(in sr
 .btn,.nfe .los{box-sizing:border-box;height:44px;padding:0 16px;background:none;color:var(--ink);font:600 16px/1 Barlow,sans-serif;text-align:center}
 .btn.pri,.nfe .los,#neu #nZu .fertig{background:var(--wahl)}
 @media(hover:hover){#neu .numsch button:hover,#neu .mctl button:hover,#neu .nzen:hover,#neu .gross:hover,#neu #nStift:hover,#neu .nrd:hover,.nfe .nwa button:hover,.ko .zu:hover,#neu .nmehr:hover{color:var(--ink)}#neu .nkn:hover,#neu #nZu button:hover,#neu #rinfo .rbs button:hover{background:var(--wahl)}}
+/* Handy: die Leiste unten bleibt bei offenen Einstellungen stehen */
+body[data-form=schmal] .nfe:not(.mitte),body[data-form=schmal] #settings{bottom:var(--leiste,0)}body[data-form=schmal] .nfe:not(.mitte) .blatt{padding-bottom:20px}body[data-form=schmal] #settings .sbw{padding-bottom:12px!important}

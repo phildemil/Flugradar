@@ -3,21 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src '{{SKRIPTHASH}}'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://flugradar.phildemil.workers.dev https://api.adsb.lol https://api.open-meteo.com; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src '{{SKRIPTHASH}}'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://flugradar.phildemil.workers.dev https://api.adsb.lol https://api.open-meteo.com; worker-src 'self'; base-uri {{BASIS}}; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex,nofollow">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Bandplan">
-<meta name="application-name" content="Bandplan">
+<meta name="apple-mobile-web-app-title" content="{{NAME}}">
+<meta name="application-name" content="{{NAME}}">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#141516" media="(prefers-color-scheme: dark)">
-<title>Bandplan · INN</title>
+{{KOPF}}<title>{{TITEL}}</title>
 <style>
 {{STIL}}
 </style>
 </head>
-<body class="neu">
+<body class="{{KLASSE}}">
 {{INHALT}}
 <script>{{SKRIPT}}</script>
 </body>

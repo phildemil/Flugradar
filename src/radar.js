@@ -40,7 +40,7 @@ const dGross=s=>(s=s.replace(/^im /,''),s[0].toUpperCase()+s.slice(1));
 const dWort=f=>f.land?'Gelandet '+hmMs(f.land):f.k==='dep'?dGross(f.ph?f.ph.t:'unterwegs'):f.am?(f.p.gs>3?'rollt':'steht'):f.m==null?nBei(...livePos(f.p)):f.m<.02?'Jetzt':f.m<3?`${Math.floor(f.m)}:${String(Math.floor(f.m*60%60)).padStart(2,'0')} min`:nMin(f.m);
 const dUnter=f=>f.land?'aus '+f.ort:f.am&&f.k==='dep'?'in '+f.ort:f.am?'noch in '+f.ort:(f.k==='dep'?'gestartet ':'landet ')+hmMs(f.zeit);
 // Zeichenhelfer
-const dT=(g,s,x,y,sz,o={})=>{const C=DR.C;g.font=`${o.w||400} ${sz*DR.s}px ${o.z?'"Barlow Condensed"':'Barlow'},sans-serif`;g.textAlign=o.an||'left';g.lineJoin='round';if(o.halo!==0){g.lineWidth=(o.hb||4.5)*DR.s;g.strokeStyle=o.hc||C.bg;g.strokeText(s,x,y)}g.fillStyle=o.c||C.ink;g.fillText(s,x,y);return g.measureText(s).width};
+const dT=(g,s,x,y,sz,o={})=>{const C=DR.C;g.font=`${o.w||400} ${sz*DR.s}px ${o.z?MASS.schmal:MASS.schrift}`;g.textAlign=o.an||'left';g.lineJoin='round';if(o.halo!==0){g.lineWidth=(o.hb||4.5)*DR.s;g.strokeStyle=o.hc||C.bg;g.strokeText(s,x,y)}g.fillStyle=o.c||C.ink;g.fillText(s,x,y);return g.measureText(s).width};
 function dLinie(g,P){g.beginPath();P.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]))}
 function dSpur(g,P,col,b=2){                                          // nach hinten ausblendend
  if(P.length<2)return;const a=P[0],z=P[P.length-1],v=g.createLinearGradient(a[0],a[1],z[0]+.1,z[1]+.1);v.addColorStop(0,dDeck(col,.08));v.addColorStop(.6,dDeck(col,.6));v.addColorStop(1,col);
@@ -59,7 +59,7 @@ function dSchild(g,L,BX,drei){
  const R=[...L].sort((x,y)=>x.f.wi-y.f.wi||(x.f.hex<y.f.hex?-1:1)),viel=DR.viel=L.length>(DR.viel?4:5);
  for(const q of R){
   const f=q.f,eig=L.indexOf(q),kurz=(viel&&R.indexOf(q)>3||f.am&&f.k==='arr')&&f.hex!==DR.hov,c=drei(f),a=dWort(f)+(c?', ':'');
-  g.font=`${kurz?500:600} ${(kurz?13:14.5)*s}px Barlow,sans-serif`;const wb=g.measureText(f.name).width;g.font=`400 ${13*s}px Barlow,sans-serif`;const wa=g.measureText(a).width,wz=wa+g.measureText(c).width,wn=kurz?wb:Math.max(wb,wz);
+  g.font=`${kurz?500:600} ${(kurz?13:14.5)*s}px ${MASS.schrift}`;const wb=g.measureText(f.name).width;g.font=`400 ${13*s}px ${MASS.schrift}`;const wa=g.measureText(a).width,wz=wa+g.measureText(c).width,wn=kurz?wb:Math.max(wb,wz);
   if(!f.sw||wn>f.sw||wn<f.sw-14*s)f.sw=wn+3*s;const w=f.sw;                              // Breite zittert nicht mit jeder Sekunde mit
   const h=(kurz?19:36)*s,K=[[17,kurz?5:-3,1],[-17,kurz?5:-3,-1],[17,22,1],[-17,22,-1],[0,-34,0],[0,32,0],[42,-40,1],[-42,-40,-1],[42,46,1],[-42,46,-1],[64,8,1],[-64,8,-1],[84,60,1],[-84,60,-1],[130,20,1],[-130,20,-1]].map(([x,y,d],i)=>{const X=q.x+x*s,Y=q.y+y*s,l=d>0?X:d<0?X-w:X-w/2;return{i,x:x*s,y:y*s,d,r:[l-4*s,Y-14*s,l+w+4*s,Y-14*s+h]}});
   const frei=(k,z)=>k.r[0]-z>4&&k.r[2]+z<W-4&&k.r[1]-z>3&&k.r[3]+z<DR.H-3&&!BX.some(b=>stoss(k.r,b,z))&&!FB.some((b,i)=>i!==eig&&stoss(k.r,b,z));
@@ -107,7 +107,7 @@ function dModell(g,x,y,dx,dy,col,gr){
 function dNamen(g,L,BX){
  if(DR.sperr)BX.push(DR.sperr);const s=DR.s,t=performance.now(),M=DR.nz||(DR.nz=new Map());
  for(const n of L){
-  g.font=`400 ${n.sz*s}px Barlow,sans-serif`;const w=g.measureText(n.t).width,x0=n.an==='center'?n.x-w/2:n.x,b=[x0-5*s,n.y-n.sz*s,x0+w+5*s,n.y+5*s],k=N.bild+n.t;
+  g.font=`400 ${n.sz*s}px ${MASS.schrift}`;const w=g.measureText(n.t).width,x0=n.an==='center'?n.x-w/2:n.x,b=[x0-5*s,n.y-n.sz*s,x0+w+5*s,n.y+5*s],k=N.bild+n.t;
   const will=!(b[0]<2||b[2]>DR.W-2||b[1]<2||b[3]>DR.H-2||BX.some(q=>!(b[2]<q[0]||b[0]>q[2]||b[3]<q[1]||b[1]>q[3])));let m=M.get(k);
   if(!m||t-m.t>1500)M.set(k,m={an:will,a:will?1:0,seit:0});m.t=t;
   if(will===m.an)m.seit=0;else{m.seit=m.seit||t;if(t-m.seit>(m.an?150:900)){m.an=will;m.seit=0}}        // weg geht schnell, wieder da erst, wenn der Platz frei bleibt

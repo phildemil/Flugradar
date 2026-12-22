@@ -124,10 +124,10 @@ async function auspacken(g, body) {
 }
 test('Meldungen: anmelden, verschlüsselt und unterschrieben zustellen, jede nur einmal, abmelden', async () => {
   const g = await geraet('handy1'), { key } = (await hol('/push')).j, meine = () => netz.push.filter(x => x.url === g.abo.endpoint); assert.equal(u8(key).length, 65);
-  assert.equal((await post('/push', { abo: g.abo, zu: 20, land: 10, tag: '2026-12-21', test: 1 })).s, 200);
+  assert.equal((await post('/push', { abo: g.abo, zu: 20, land: 10, tag: '2026-12-21', wo: 'gelb/', test: 1 })).s, 200);
   await bis(async () => meine().length >= 3); await warte(2500); const L = meine(), M = await Promise.all(L.map(x => auspacken(g, x.body))), t = Object.fromEntries(M.map(m => [m.g, m]));
   assert.deepEqual(M.map(m => m.g).sort(), ['an', 'land', 'zu'], JSON.stringify(M));
-  assert.deepEqual(t.an, { t: 'Meldungen sind an', b: 'Bis heute um Mitternacht', g: 'an' }); assert.match(t.zu.t, /^LGW schließt in 1[4-6] min$/); assert.equal(t.zu.b, 'U2 8700, bis 17:20');
+  assert.deepEqual(t.an, { t: 'Meldungen sind an', b: 'Bis heute um Mitternacht', g: 'an', u: 'gelb/' }); assert.match(t.zu.t, /^LGW schließt in 1[4-6] min$/); assert.equal(t.zu.b, 'U2 8700, bis 17:20');
   assert.match(t.land.t, /^LGW landet in [678] min$/); assert.match(t.land.b, /^U2 8699 um 17:1[123], weiter als U2 8700, Check-in bis 17:20$/);
   const [, jwt, k] = /^vapid t=([^,]+), k=(.+)$/.exec(L[0].kopf.authorization), [h, p, sig] = jwt.split('.'), P = JSON.parse(Buffer.from(p, 'base64url')); assert.equal(k, key); assert.equal(P.aud, 'https://fcm.googleapis.com'); assert.ok(P.exp - jetzt() < 86400 && P.exp > jetzt());
   assert.ok(await S.verify({ name: 'ECDSA', hash: 'SHA-256' }, await S.importKey('raw', u8(key), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']), u8(sig), te(h + '.' + p)), 'Unterschrift stimmt nicht');

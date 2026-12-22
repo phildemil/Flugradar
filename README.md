@@ -19,8 +19,10 @@ auch wenn niemand die App offen hat. Der **Worker** beantwortet nur die Anfragen
 Alle Geräte bekommen dieselben fertigen Daten.
 
 - `src/kern.js` Daten holen, Zeiten, flache Karte, Einstellungen
-- `src/ansicht.js` alles Sichtbare, `src/radar.js` 3D-Karte und weitere Radaransichten
-- `src/grund.css`, `src/ansicht.css`, `src/ansicht.html`, `src/seite.html` Aussehen und Gerüst
+- `src/logik.js` was alle Ansichten gemeinsam haben: Zustand der Flüge, Inntal, Wetter, Meldungen; `src/radar.js` 3D-Karte; `src/start.js` Start und Selbst-Aktualisierung
+- **Original** (`/`): `src/ansicht.js`, `src/grund.css`, `src/ansicht.css`, `src/ansicht.html`
+- **Gelbe Variante** (`/gelb/`): `src/gelb/`, zum Vergleichen, mit demselben Server und derselben Logik. `/gelb/?tafel` zeigt am großen Schirm gleich alle Check-ins des Tages, `/?tafel` dasselbe im Original
+- `src/seite.html`, `src/fenster.html` Gerüst und Fenster beider Ansichten
 - `rules.json` Check-in-Zeiten je Airline (Minuten vor dem planmäßigen Abflug)
 
 ## Ändern und veröffentlichen
@@ -46,6 +48,6 @@ Beim nächsten Versuch in der App lässt sich ein neuer festlegen.
 - Start- und Landezeiten an anderen Flughäfen: deren öffentliche Flugtafeln, sonst [AeroDataBox](https://aerodatabox.com/)
 - Wetter: [Open-Meteo](https://open-meteo.com/) (CC BY 4.0)
 - Karte (`geo.json`, `src/geo_nah.json`, erzeugt mit `scripts/build_geo*.py`): [Natural Earth](https://www.naturalearthdata.com/) (gemeinfrei)
-- Schrift Barlow in `fonts/`: SIL Open Font License 1.1
+- Schriften Barlow und B612 in `fonts/`: SIL Open Font License 1.1
 
 Der Code ist öffentlich einsehbar, aber ohne Lizenz zur Weiterverwendung.

@@ -768,7 +768,7 @@ export class Tracker {
   }
   async schicke(id, m) {   // true = zugestellt. Gibt es das Gerät nicht mehr, wird es vergessen
     const P = await this.L.get('push'), x = P.a[id], v = await this.pushSchluessel(); let e;
-    try { const r = await pushSenden(x, m, v); if (r.ok) { x.f = 0; P.letzte = wien(Date.now()); return true; } e = 'HTTP ' + r.status; if (r.status === 404 || r.status === 410) x.f = 99; } catch (q) { e = kurzFehler(q); }
+    try { const r = await pushSenden(x, x.wo ? { ...m, u: x.wo } : m, v); if (r.ok) { x.f = 0; P.letzte = wien(Date.now()); return true; } e = 'HTTP ' + r.status; if (r.status === 404 || r.status === 410) x.f = 99; } catch (q) { e = kurzFehler(q); }
     P.fehler = wien(Date.now()) + ' ' + e; if (++x.f > 30) delete P.a[id]; return false;
   }
   async regeln(now) {   // Check-in-Zeiten je Airline: dieselbe Datei wie in der App
@@ -894,7 +894,7 @@ function aboPruefen(j) {   // nur bekannte Zustelldienste, nur Schlüssel in der
   try {
     const a = j.abo, u = new URL(a.endpoint), n = (v, L) => (L.includes(v) ? v : 0); if (u.protocol !== 'https:' || u.port || !PUSH_ZIEL.test(u.hostname) || a.endpoint.length > 1000) return null;
     if (unb64(a.keys.p256dh).length !== 65 || unb64(a.keys.auth).length !== 16) return null;
-    return { e: a.endpoint, k: a.keys.p256dh, s: a.keys.auth, auf: j.auf ? 1 : 0, zu: n(j.zu, [5, 10, 15, 20]), land: n(j.land, [1, 5, 10, 15]), tag: /^\d{4}-\d{2}-\d{2}$/.test(j.tag) ? j.tag : '' };
+    return { e: a.endpoint, k: a.keys.p256dh, s: a.keys.auth, auf: j.auf ? 1 : 0, zu: n(j.zu, [5, 10, 15, 20]), land: n(j.land, [1, 5, 10, 15]), tag: /^\d{4}-\d{2}-\d{2}$/.test(j.tag) ? j.tag : '', wo: j.wo === 'gelb/' ? 'gelb/' : '' };
   } catch (e) { return null; }
 }
 async function pushPaket(x, text) {
