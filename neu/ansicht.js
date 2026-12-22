@@ -228,8 +228,8 @@ function nTal(){
   if(q.k==='dep')pts.unshift([W/2,fl]);
   if(pts.length)s+=`<path d="${ln([...pts,[q.x,q.y]])}" fill="none" stroke="${col}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" opacity=".6"/>`;
   if(q.k==='arr')s+=`<path d="${ln(Array.from({length:21},(_,i)=>[X(q.km*(1-i/20)),Y(q.m+(581-q.m)*i/20)]))}" fill="none" stroke="${col}" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round"/>`;
-  // Nase zeigt nach Osten oder Westen, je nach echtem Kurs; leicht geneigt beim Steigen und Sinken
-  const ost=q.p.trk!=null?Math.sin(q.p.trk*R)>=0:(q.k==='arr')!==(q.km>0),nei=q.p.vr<-200?8:q.p.vr>200?-10:0;
+  // Nase zeigt nach Osten oder Westen, je nach echtem Kurs (fliegt er quer zum Tal: Ankunft zu INN hin, Abflug weg); leicht geneigt beim Steigen und Sinken
+  const quer=q.p.trk==null||Math.abs(Math.sin(q.p.trk*R))<.5,ost=quer?(q.k==='arr')!==(q.km>0):Math.sin(q.p.trk*R)>=0,nei=q.p.vr<-200?8:q.p.vr>200?-10:0;
   out+=`<g data-hex="${esc(q.p.hex)}" style="cursor:pointer"><path d="${NPL}" transform="translate(${q.x.toFixed(1)} ${q.y.toFixed(1)}) rotate(${ost?90+nei:-90-nei}) scale(${big})" fill="${col}" stroke="var(--bg)" stroke-width="1"/><circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="24" fill="transparent"/></g>`;
   // Beschriftung dort, wo Platz ist – sonst bleibt sie weg, die Liste nennt ihn trotzdem
   const e=q.k==='arr'?arrEta(q.p):null,t=q.k==='arr'?(e==null?nBei(...livePos(q.p)):nMin(Math.max(0,e))):'weg',n=nKurz(q.p.fl.place)+' '+q.p.fl.flights[0],w=Math.max(t.length*(eng?11:12.5),n.length*8.4),d=q.km>=0?1:-1;
