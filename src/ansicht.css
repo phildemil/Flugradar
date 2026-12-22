@@ -89,13 +89,12 @@ html,body.neu{overflow:hidden!important;margin:0}
 #nFa,#nFd{container-type:inline-size}@container (max-width:318px){#neu .fk .nmehr{font-size:14px}#neu .fk{gap:6px}#neu .nfz{grid-template-columns:66px minmax(0,1fr) 30px!important}.nfz .s{grid-column:2;grid-row:2}.nfz .rs{grid-column:3;grid-row:1/3}.nfz>.z{grid-row:1/3}}#neu .nfz.alt{color:var(--mute)}.nfz .rs{width:30px;min-height:1px}#neu .nfz .nrs{margin:-10px -4px -10px -4px}
 /* Radar */
 .nko{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:calc(env(safe-area-inset-top) + 14px) 20px 10px;flex:none}
-#nDrei{display:none;position:relative;flex:1 1 0;min-height:0;overflow:hidden;touch-action:none;user-select:none}#nDrei[data-art=ringe],#nDrei[data-art=lotse],#nDrei[data-art=hoehe]{touch-action:auto}#nDrei canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#nDrei{display:none;position:relative;flex:1 1 0;min-height:0;overflow:hidden;touch-action:none;user-select:none}#nDrei canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #nMap{display:none;position:relative;flex:1 1 auto;flex-direction:column;min-height:0}.n-karte #nMap,.n-drei #nMap{display:flex}.n-mittel #nMap,.n-breit #nMap{flex:1 1 0}
-/* Knöpfe auf der Karte: links bündig mit der Überschrift, rechts mit dem Rand. Wird das Fenster am Computer schmal, genügt das Mausrad */
+/* Knöpfe auf der Karte: links bündig mit der Überschrift, rechts mit dem Rand. */
 #neu{--rd:20px}#neu.n-mittel{--rd:28px}
 #neu .nart,#neu .mctl,#neu .nzen{position:absolute;top:12px;z-index:3}.n-breit .nart,.n-breit .mctl,.n-breit .nzen{zoom:var(--z)}
 #neu .nart{left:var(--rd);min-width:0}#neu .mctl{right:var(--rd);top:11px}#neu .nzen{right:var(--rd);display:none}#nDrei.hand .nzen{display:grid}
-@container (max-width:580px){#neu:not(.n-schmal) #zin,#neu:not(.n-schmal) #zout{display:none}}@container (max-width:410px){#neu:not(.n-schmal) .mctl,#neu:not(.n-schmal) .nzen{top:56px}}
 #neu:not(.n-hoch) .nurHoch{display:none}
 .n-drei #nDrei{display:block;min-height:320px}.n-mittel #nDrei,.n-breit #nDrei{min-height:0}.n-drei #nTal,.n-drei #nRl,#neu.n-drei #nKa{display:none!important}.n-drei.n-beide #nTal{display:block!important}
 .n-schmal .nurG{display:none}#nRad{container-type:inline-size}@container (max-width:460px){#neu:not(.n-schmal) #nRad .numsch button{padding:0 8px}}@container (max-width:380px){#neu:not(.n-schmal) #nRad h2{display:none!important}}
