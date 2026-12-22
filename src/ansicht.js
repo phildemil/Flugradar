@@ -142,7 +142,7 @@ const NRING='<svg aria-hidden="true" viewBox="-18 -18 36 36"><circle r="16" fill
 const nSicht=f=>{const p=nP(f);return !!p&&!p.ghost&&p.lat!=null};
 const nKlein=()=>N.form==='schmal'&&N.tab!=='ra';
 const nSym=(f,k='arr')=>{if(!nSicht(f))return '';const kl=nKlein(),id=fid(f),auf=kl&&N.mini===id;return `<button class="nrs ${k==='arr'&&f.p.ground&&!(f.p.gs>3)?'still':k}${auf?' offen':''}" ${kl?'data-mini':'data-flug'}="${esc(id)}"${kl?` aria-expanded="${auf}"`:''} aria-label="${esc(f.flights[0])} am Radar zeigen">${NRING.replace('DREH',k==='dep'?45:-45)}</button>`};
-const NGROSS='<svg aria-hidden="true" width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M2 8V2h6M14 2h6v6M20 14v6h-6M8 20H2v-6"/></svg>';
+const NGROSS='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>';
 // Kleiner Radar unter der Zeile: nur dieser eine Flieger, das Symbol in der Ecke öffnet die große Karte
 const nMini=f=>f&&nKlein()&&N.mini===fid(f)&&nSicht(f)?`<div class="nmi"><div class="mm" data-mmf="${esc(fid(f))}"></div><button class="gross" data-flug="${esc(fid(f))}" aria-label="Auf der großen Karte zeigen">${NGROSS}</button></div>`:'';
 const nVoll=(attr,txt,auf)=>`<button class="voll" ${attr} aria-label="${esc(txt)}"${auf==null?'':` aria-expanded="${auf}"`}></button>`;
@@ -505,7 +505,7 @@ function nInfo(){
  return `<div class="nin"><div class="o"><span>${d}</span><button class="nrd" data-n="ein" aria-label="Einstellungen">${NRAD}</button></div><b class="z uhr">${hmMs(Date.now())}</b><div class="wtr">${/^Stand/.test(u)?`<span>Flugtafel: ${u}</span>`:nWetter()}</div></div>`;
 }
 // ---------- Einstellungen ----------
-const NKREUZ='<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M3 3l16 16M19 3L3 19" stroke="currentColor" stroke-width="2.4"/></svg>';
+const NKREUZ='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg>';
 const nWahl=(k,v,o)=>`<div class="nwa" role="group">${o.map(([w,t])=>`<button data-w="${k}" data-v="${w}" aria-pressed="${String(w)===String(v)}">${t}</button>`).join('')}</div>`;
 function nEinst(){
  const bx=$('#nEin');if(bx.hidden)return;
@@ -879,7 +879,7 @@ $('#nEin').addEventListener('click',e=>{
  else if(k==='zeiten'){nEinAuf(false);openSettings()}
  else if(k==='quellen'){$('#nEin').hidden=true;$('#nQu').hidden=false;nQuellen();$('#nQu .zu').focus({preventScroll:true})}
 });
-document.querySelectorAll('.nfe .zu').forEach(b=>{b.innerHTML=NKREUZ});
+document.querySelectorAll('.ko .zu').forEach(b=>{b.innerHTML=NKREUZ});
 $('#nQu').addEventListener('click',e=>{const w=e.target.closest('[data-w]');if(w)return nWaehle(w.dataset.w,w.dataset.v);if(e.target.id==='nQu'||e.target.closest('.zu'))$('#nQu').hidden=true});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('#nEin').hidden&&$('#nQu').hidden)nAnpassen(false);nEinAuf(false);$('#nQu').hidden=true}});
 nThema();nWach();nForm();

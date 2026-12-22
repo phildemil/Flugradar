@@ -1,6 +1,6 @@
 // ================= Kern: Daten holen, Zeiten rechnen, flache Karte =================
 // Der Server liefert alles fertig: Flugtafel, Flieger mit Spur und die Zuordnung Flugzeug ↔ Flug. Hier wird nur gerechnet, was angezeigt wird.
-const FASSUNG='3.1 · 22.12.2026';                                       // bei jeder Änderung erhöhen
+const FASSUNG='3.2 · 22.12.2026';                                       // bei jeder Änderung erhöhen
 const SERVER='https://flugradar.phildemil.workers.dev';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -562,7 +562,7 @@ function renderInfo(){
  const f=p.fl,k=kindOf(p),mini=VW<520&&MINI===p.hex&&TRK.has(p.hex),how=f&&f.zu&&HOW_TXT[f.zu.how],e=k==='arr'&&etaTxt(p);if(MINI!==p.hex)MINI=null;
  const weg=f?(f.kind==='arr'?`${esc(f.place)} → INN`:`INN → ${esc(f.place)}`):p.rt?`Meist ${esc(p.rt[3]||p.rt[0])} → ${esc(p.rt[4]||p.rt[1])}`:'Strecke unbekannt';
  box.className='on'+(mini?' mini':'');
- box.innerHTML=`<h3><span>${esc(f?f.flights[0]:pName(p))}</span><button id="rclose" aria-label="Schließen">×</button></h3><div class="weg">${weg}</div>${p.ghost?`<p>Seit ${hm(p.lastSeen||p.lostAt)} kein Signal, ${p.alt>2500||p.d>60?'er ist weiter unterwegs':p.alt!=null&&p.alt<1500&&p.d<40?'vermutlich gelandet oder im Tal nicht zu empfangen':'Ursache unklar'}. Zu sehen ist die letzte bekannte Stelle.</p>`:''}<dl>
+ box.innerHTML=`<h3><span>${esc(f?f.flights[0]:pName(p))}</span><button id="rclose" aria-label="Schließen">${NKREUZ}</button></h3><div class="weg">${weg}</div>${p.ghost?`<p>Seit ${hm(p.lastSeen||p.lostAt)} kein Signal, ${p.alt>2500||p.d>60?'er ist weiter unterwegs':p.alt!=null&&p.alt<1500&&p.d<40?'vermutlich gelandet oder im Tal nicht zu empfangen':'Ursache unklar'}. Zu sehen ist die letzte bekannte Stelle.</p>`:''}<dl>
   ${f?`<dt>Tafel</dt><dd>${esc([f.time,f.info].filter(Boolean).join(' · '))}</dd>`:''}${how?`<dt>Erkannt</dt><dd>${esc(how)}</dd>`:''}
   <dt>Distanz</dt><dd>${nf(p.d)} km</dd>${e?`<dt>Landung</dt><dd>${esc(e.replace(/^(laut Radar )(.*)$/,'$2 $1').replace('Landung','jetzt').trim())}</dd>`:''}
   <dt>Höhe</dt><dd>${p.ground?'am Boden'+(p.d>15?', '+esc(groundTxt(p)):''):p.alt!=null?`${nf(p.alt*0.3048)} m`:'unbekannt'}${!p.ground&&Math.abs(p.vr||0)>300?(p.vr>0?' · steigt':' · sinkt'):''}${p.gs&&!p.ground?` · ${nf(p.gs*1.852)} km/h`:''}</dd>
@@ -632,12 +632,9 @@ function zeichneMini(el,f){
  const [anc,tx,ty]=cand.find(c=>!bad(box(c)))||cand[x<W-150?0:1];
  const lab=(t,yy,fs,fw,c)=>`<text x="${tx.toFixed(1)}" y="${yy.toFixed(1)}" text-anchor="${anc}" font-size="${fs}" font-weight="${fw}" fill="${c}" stroke="var(--panel)" stroke-width="3.5" paint-order="stroke" class="mapt">${esc(t)}</text>`;
  h+=lab(t1,ty,14,800,'var(--mapink)')+lab(t2,ty+16,12,600,'var(--mapink2)');
- // Signal rechts oben: grün = live, gelb = etwas älter, rot = Signal weg
- const age=p.ghost?Date.now()/1000-(p.lastSeen||0):Math.max(0,Date.now()/1000-data.generated)+(p.seen||0),sig=p.ghost||age>120?['#e5484d',`Signal weg · ${Math.max(1,Math.round(age/60))} min`]:age>45?['#e0a526',`vor ${Math.round(age)} s`]:['#30a46c','live'];
- const tw=sig[1].length*6.6+30,x0=W-tw-8;
- h+=`<g><rect x="${x0.toFixed(1)}" y="8" width="${tw.toFixed(1)}" height="22" rx="11" fill="var(--panel)" opacity=".92"/>
-  <circle cx="${(x0+12).toFixed(1)}" cy="19" r="4.5" fill="${sig[0]}"${sig[1]==='live'?' class="mmlive"':''}/>
-  <text x="${(x0+21).toFixed(1)}" y="23" font-size="12" font-weight="700" fill="var(--mapink)" class="mapt">${esc(sig[1])}</text></g>`;
+ // Rechts oben steht nur etwas, wenn das Signal alt ist
+ const age=p.ghost?Date.now()/1000-(p.lastSeen||0):Math.max(0,Date.now()/1000-data.generated)+(p.seen||0),sig=p.ghost||age>120?`Kein Signal seit ${Math.max(1,Math.round(age/60))} min`:age>45?`Stand vor ${Math.round(age)} s`:'';
+ if(sig)h+=`<text x="${W-12}" y="24" text-anchor="end" font-size="13" font-weight="600" fill="var(--mapink2)" stroke="var(--panel)" stroke-width="4" paint-order="stroke" class="mapt">${esc(sig)}</text>`;
  const alt=el.querySelector('svg');if(alt){alt.setAttribute('viewBox',`0 0 ${W} ${H}`);alt.innerHTML=h}else el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="Karte ${esc(f.flights[0])}">${h}</svg>`;
 }
 const zeichneMinis=()=>document.querySelectorAll('.mm[data-mmf]').forEach(el=>{const f=findFlight(el.dataset.mmf);if(f)zeichneMini(el,f)});

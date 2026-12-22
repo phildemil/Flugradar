@@ -48,6 +48,19 @@ def oeffne(b, fall, groesse, server='gut', ls=None, extra=''):
 def lauf(pg, ms): pg.clock.run_for(ms); pg.wait_for_timeout(50)
 
 
+# Alle Knöpfe sehen gleich aus: gleicher Rahmen, eckig, gleich hoch, Gewähltes gleich hinterlegt, Knöpfe am Radar bündig mit Überschrift und Rand
+STIL = r"""(()=>{const F=[],sicht=e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden',nam=e=>(e.id||e.className||e.tagName)+' „'+(e.textContent||e.getAttribute('aria-label')||'').trim().slice(0,18)+'“';
+const probe=(v,f)=>{const d=document.createElement('i');d.style[f]=`var(--${v})`;document.body.append(d);const c=getComputedStyle(d)[f];d.remove();return c},kante=probe('kante','color'),ink=probe('ink','color'),wahl=probe('wahl','backgroundColor'),kh=document.body.dataset.form==='schmal'?40:36;
+for(const e of document.querySelectorAll('button,input:not([type=checkbox]),.numsch,.nwa,.mctl')){if(!sicht(e))continue;const c=getComputedStyle(e);
+ if(['Top','Right','Bottom','Left'].every(x=>parseFloat(c['border'+x+'Width'])>0)){
+  if(c.borderTopLeftRadius!=='0px')F.push('rund: '+nam(e));if(![kante,ink].includes(c.borderTopColor))F.push('anderer Rahmen: '+nam(e)+' '+c.borderTopColor);
+  const fest=e.matches('.btn,.los,.nfe input')?44:e.closest('.nfe,#settings')?40:kh;if(Math.abs(e.offsetHeight-fest)>1)F.push(`Höhe ${e.offsetHeight} statt ${fest}: `+nam(e))}
+ if((e.getAttribute('aria-pressed')==='true'||e.getAttribute('aria-current')==='page')&&c.backgroundColor!==wahl)F.push('gewählt sieht anders aus: '+nam(e)+' '+c.backgroundColor)}
+const r=q=>{const e=[...document.querySelectorAll(q)].find(sicht);return e&&e.getBoundingClientRect()},u=r('#nRad h2'),l=r('.nart'),st=r('.fen.eck[data-p=radar]')&&r('#nStift'),K=[r('.mctl'),r('.nzen')].filter(Boolean);
+if(u&&l&&Math.abs(u.left-l.left)>1.5)F.push(`Umschalter nicht bündig: ${u.left} ${l.left}`);for(const k of K)if(st&&Math.abs(k.right-st.right)>1.5)F.push(`Knöpfe rechts nicht bündig: ${k.right} ${st.right}`);
+return [...new Set(F)].slice(0,6)})()"""
+
+
 def pruefe(name, ok, was=''):
     if not ok: FEHLER.append(f'{name}: {was}'); print('  FEHLER', name, was)
 
@@ -67,7 +80,7 @@ def tippe_flieger(pg):   # auf den ersten Flieger der flachen Karte tippen
 
 
 def blick(pg, name):
-    pruefe(name, not pg.fehler, pg.fehler[:2]); pg.fehler.clear(); r = pg.evaluate(RAND); pruefe(name, not r, r)
+    pruefe(name, not pg.fehler, pg.fehler[:2]); pg.fehler.clear(); r = pg.evaluate(RAND); pruefe(name, not r, r); r = pg.evaluate(STIL); pruefe(name, not r, r)
     if BILDER: BILDER.mkdir(parents=True, exist_ok=True); pg.screenshot(path=str(BILDER / (name.replace(' ', '_') + '.png')))
 
 
@@ -93,7 +106,7 @@ with sync_playwright() as p:
                 for a in ('ra', 'fl'): klick(pg, f'.nnav [data-n={a}]')
                 blick(pg, n + ' Ankünfte'); klick(pg, '#nFl [data-fl=dep]'); blick(pg, n + ' Abflüge')
             klick(pg, '.nnav [data-n=ein]') or klick(pg, '.nrd[data-n=ein]'); blick(pg, n + ' Einstellungen'); pruefe(n, 'Philipp Pfitscher' in pg.inner_text('#nEin') and 'ODbL' in pg.inner_text('#nEin'), 'Impressum oder Quellen fehlen')
-            klick(pg, '[data-e=quellen]'); blick(pg, n + ' Datenquellen'); pg.keyboard.press('Escape'); klick(pg, '.nnav [data-n=ein]') or klick(pg, '.nrd[data-n=ein]'); klick(pg, '[data-e=zeiten]'); blick(pg, n + ' Zeiten')
+            klick(pg, '[data-e=quellen]'); blick(pg, n + ' Datenquellen'); pg.keyboard.press('Escape'); klick(pg, '.nnav [data-n=ein]') or klick(pg, '.nrd[data-n=ein]'); klick(pg, '[data-e=zeiten]'); blick(pg, n + ' Zeiten'); klick(pg, '#sClose'); pruefe(n, not pg.is_visible('#settings'), 'Zeiten lassen sich nicht schließen')
             pg.keyboard.press('Escape')
             if not schmal: klick(pg, '#nStift'); blick(pg, n + ' Fenster anpassen'); klick(pg, '[data-aus=tag]'); klick(pg, '[data-her=tag]'); klick(pg, '[data-fertig]'); blick(pg, n + ' danach')
             fremd = {a for a in pg.abrufe if not any(x in a for x in ('http://app/', 'flugradar.phildemil.workers.dev', 'api.open-meteo.com'))}; pruefe(n, not fremd, f'unerwartete Abrufe {fremd}'); c.close()
