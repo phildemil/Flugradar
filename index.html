@@ -419,7 +419,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='2.21 · 22.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='2.22 · 22.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -1138,9 +1138,12 @@ const howOf=p=>{const f=p&&p.fl;if(!f)return null;if(p.cs&&csExact(p,f))return '
 const sure=p=>['cs','uml','land','pre','start','yaft','obs','kn'].includes(howOf(p));
 const HOW_TXT={kn:'✓ sicher – Rufzeichen fliegt diese Strecke regelmäßig, Zeit passt',obs:'✓ sicher – beim Start am Abflughafen beobachtet und der Flugnummer zugeordnet',yaft:'✓ sicher – Flugnummer und Kennung von YAFT',start:'✓ sicher – Start am Abflughafen passt zu Position und Flugzeit, einziges Flugzeug',cs:'✓ sicher – Flugnummer im Rufzeichen',uml:'✓ sicher – dasselbe Flugzeug, das hier gelandet ist',land:'✓ sicher – hier in INN gelandet',pre:'✓ sicher – Flugnummer und Kennung vom Abflughafen',uml2:'wahrscheinlich – hier gelandetes Flugzeug, Umlauf aber nicht eindeutig',est:'geschätzt – Airline, Typ, Richtung und Zeit passen'};
 const pLabel=p=>p.fl?p.fl.flights[0]+(p.guess?' ?':''):p.maybe?p.maybe.map(f=>f.flights[0]).join(' / ')+' ?':pName(p);
+// Kurz nach dem Start ist ein Flieger noch langsam. Weit weg und noch unter der Reiseflughöhe wird deshalb mit üblicher
+// Reisegeschwindigkeit gerechnet (Propeller 270 kt, sonst 430 kt), sonst käme die Landezeit viel zu spät heraus.
+const reise=p=>{const v=/^(AT4|AT7|DH8|SF34|SB20|D328)/.test(p.type||'')?270:430;return p.d>200&&p.alt!=null&&p.alt<25000&&p.gs<v?{...p,gs:v}:p};
 function arrEta(p){
  if(!p||!p.fl||p.ground||p.ghost)return null;
- const be=(fTime(p.fl)-Date.now())/60000,lb=p.d/10-ageMin(),m=etaNow(p);
+ const be=(fTime(p.fl)-Date.now())/60000,lb=p.d/10-ageMin(),m=etaNow(reise(p));
  if(be>=lb&&(m==null||be<=m+15))return be;
  return m;
 }
