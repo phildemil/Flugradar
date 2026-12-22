@@ -1,7 +1,7 @@
 // ================= Neue Ansicht (Testseite) =================
 // Benutzt dieselben Daten und dieselbe Zuordnung wie die App, zeigt sie nur anders.
 // Farbregel: Orange kommt, Blau geht. Farbig ist nur, was gerade läuft – alles andere bleibt grau.
-const N={zu:{},dyn:store.get('neuDyn',true),anp:false,talBis:0,tab:'ci',bild:store.get('neuArt','2d'),radar:store.get('neuRadar2')||(r=>r==='beide'&&store.get('neuTalAuto',true)?'auto':r)(store.get('neuRadar','beide')),fl:store.get('neuFl','arr'),liste:store.get('neuListe','ci'),thema:store.get('neuThema','auto'),wach:store.get('neuWach',false),vorLand:store.get('neuVorLand',0),gross:store.get('neuGross',30),
+const N={zu:{},ticker:store.get('neuTicker',true),dyn:store.get('neuDyn',true),anp:false,talBis:0,tab:'ci',bild:store.get('neuArt','2d'),radar:store.get('neuRadar2')||(r=>r==='beide'&&store.get('neuTalAuto',true)?'auto':r)(store.get('neuRadar','beide')),fl:store.get('neuFl','arr'),liste:store.get('neuListe','ci'),thema:store.get('neuThema','auto'),wach:store.get('neuWach',false),vorLand:store.get('neuVorLand',0),gross:store.get('neuGross',30),
  auf:null,mini:null,fr:{ci:false,arr:false,dep:false},html:{},mapInit:false,form:'schmal',wetter:null};
 if(!['auto','beide','tal','karte'].includes(N.radar)){N.bild=N.radar;N.radar='karte'}   // aus einer älteren Version
 st.rsrc='own';MM_NAH=true;
@@ -221,11 +221,22 @@ function nListe(){
  return h+(alt.length?`<button class="nmehr" data-fr="ci">${N.fr.ci?'Frühere ausblenden':alt.length===1?'1 früheren anzeigen':alt.length+' frühere anzeigen'}</button>${N.fr.ci?alt.map(nZeile).join(''):''}`:'');
 }
 // Alles der Reihe nach: öffnet, landet, schließt, fliegt – ein Ereignis pro Zeile
-function nReihe(L){
+function nEreignisse(L){
  const now=Date.now(),E=[],paar=new Map(L.filter(x=>x.a).map(x=>[x.a,x]));
  for(const x of L){const {f,c}=x;if(nAus(f))continue;if(c.open>now)E.push([c.open,'auf','öffnet',x]);if(c.close>now&&!nFrei(f))E.push([c.close,'zu','schließt',x]);if(!nFrei(f)&&fTime(f)>now)E.push([fTime(f),'dep','Abflug',x])}
  for(const a of data.board.arrivals||[]){const w=nAnk(a);if(!w.da&&!w.aus&&w.m!=null)E.push([w.zeit,w.lauf?'arr':'still','landet',paar.get(a)||{f:null,a}])}
- E.sort((a,b)=>a[0]-b[0]);let gez=false;
+ return E.sort((a,b)=>a[0]-b[0]);
+}
+// Laufschrift neben „Radar“: was als Nächstes passiert, dahinter die zwei danach
+function nLauf(){
+ const el=$('#nLauf');if(!el)return;const an=N.ticker&&N.form!=='schmal'&&!(N.form==='breit'&&N.sicht!=='karte')&&!N.anp&&data&&data.board&&!nGestern(),E=an?nEreignisse(nStand().L).filter(e=>e[0]>Date.now()-60000).slice(0,3):[];el.hidden=!E.length;if(!E.length)return;
+ const wann=t=>{const m=nBis(t);return m<1?'jetzt':m<60?'in '+m+' min':'um '+hmMs(t)},satz=([t,k,wort,x])=>{const a=x.a,f=x.f,nr=f?`${esc(nKurz(f.place))} ${esc(f.flights[0])}`:'';return wort==='landet'?`${nIc('arr',20,'',k)}Flieger aus ${esc(nOrt(a.place))} landet ${wann(t)}`:wort==='Abflug'?`${nIc('dep',20,'','dep')}${nr} fliegt ab ${wann(t)}`:`<i class="ma ${k}"></i>Check-in ${nr} ${wort} ${wann(t)}`};
+ const h=`<span class="k"><em>Als Nächstes</em>${E.map(e=>`<b>${satz(e)}</b>`).join('<u>danach</u>')}</span>`,s=el.firstElementChild,key=E.map(e=>e[1]+e[0]).join()+el.clientWidth;
+ if(N.laufH!==h||N.laufK!==key){N.laufH=h;s.innerHTML=h+h.replace('class="k"','class="k" aria-hidden="true"')}
+ if(N.laufK!==key){N.laufK=key;s.style.setProperty('--w',el.clientWidth+'px');s.style.setProperty('--d',Math.max(14,s.firstElementChild.offsetWidth/42).toFixed(1)+'s')}
+}
+function nReihe(L){
+ const now=Date.now(),E=nEreignisse(L);let gez=false;
  // Immer die Abflugnummer: so ist es überall derselbe Name für denselben Flieger
  return E.length?E.map(([t,k,wort,x])=>{const g=x.f||x.a,id=fid(g),de=id===N.auf&&!gez;if(de)gez=true;
   return `<div class="nev${de?' auf':''}${k==='zu'&&nBis(t)<=N.gross?' eilt':''}"><span class="z zt">${hmMs(t)}</span>${k==='auf'||k==='zu'?`<i class="ma ${k}"></i>`:wort==='landet'&&nSym(x.a)||nIc(k==='dep'?'dep':'arr',20,'',k)}<span class="tx"><b class="z">${esc(nKurz(g.place))}</b> ${wort}<small>${esc(g.flights[0])}</small></span><span class="r">${nMin(nBis(t))}</span>${nVoll(`data-auf="${esc(id)}"`,`${hmMs(t)} ${g.place} ${wort}, mehr Infos`,de)}</div>${wort==='landet'?nMini(x.a):''}${de?nDetail(x.f,x.a,x.c):''}`}).join(''):'<p class="nkeine">Heute kommt nichts mehr.</p>';
@@ -501,7 +512,7 @@ function nEinst(){
  ab('Erinnern',`<small>${esc(nt)}</small>`+fe('Bevor ein Check-in schließt','',nWahl('vorZu',ci,[[0,'Aus'],[5,'5 min'],[10,'10 min'],[15,'15 min'],[20,'20 min']]))+fe('Bevor ein Flieger landet','',nWahl('vorLand',la,[[0,'Aus'],[5,'5 min'],[10,'10 min'],[15,'15 min'],[20,'20 min']])))+
  ab('Radar',fe('Karte zeigt rundherum','',nWahl('umkreis',st.range,[[50,'50 km'],[100,'100 km'],[200,'200 km'],[1000,'Europa']]))+fe('Flieger auf der Karte','',nWahl('andere',st.others?1:0,[[0,'Nur Innsbruck'],[1,'Alle']]))+we('vor','Inntal-Vorführung','Eine Landung und ein Start im Zeitraffer'))+
  ab('Anzeige',fe('Farben','',nWahl('thema',N.thema,[['auto','Wie Gerät'],['hell','Hell'],['dunkel','Dunkel']]))+('wakeLock' in navigator?fe('Bildschirm','Bleibt an, solange Bandplan offen ist',nWahl('wach',N.wach?1:0,[[0,'Normal'],[1,'Immer an']])):'')+(N.form!=='schmal'&&document.fullscreenEnabled?fe('Fenster','',nWahl('voll',document.fullscreenElement?1:0,[[0,'Normal'],[1,'Vollbild']])):''))+
- (N.form!=='schmal'?ab('Fenster am Computer',we('anpassen','Fenster anpassen','Verschieben, Größe ändern, ausblenden')+fe('Größe der Fenster','',nWahl('dyn',N.dyn?1:0,[[1,'Passt sich an'],[0,'Bleibt fest']]))+fe('Anordnung','',nWahl('anord',N.art,[['standard','Standard'],['unter',N.form==='breit'?'Tafel unter Radar':'Tag ganz unten'],...(N.art==='eigen'?[['eigen','Eigene']]:[])]))+`<div class="fe"><span>Sichtbar</span><div class="nwa viel" role="group">${fAlle().map(p=>`<button data-w="fenster" data-v="${p}" aria-pressed="${!N.zu[p]}">${FEN[p][1]}</button>`).join('')}</div></div>`):'')+
+ (N.form!=='schmal'?ab('Fenster am Computer',`<small>Verschieben, Größe ändern und ausblenden: mit dem Stift rechts oben.</small>`+fe('Laufschrift „Als Nächstes“','',nWahl('ticker',N.ticker?1:0,[[1,'An'],[0,'Aus']]))+fe('Größe der Fenster','',nWahl('dyn',N.dyn?1:0,[[1,'Passt sich an'],[0,'Bleibt fest']]))+fe('Anordnung','',nWahl('anord',N.art,[['standard','Standard'],['unter',N.form==='breit'?'Tafel unter Radar':'Tag ganz unten'],...(N.art==='eigen'?[['eigen','Eigene']]:[])]))+`<div class="fe"><span>Sichtbar</span><div class="nwa viel" role="group">${fAlle().map(p=>`<button data-w="fenster" data-v="${p}" aria-pressed="${!N.zu[p]}">${FEN[p][1]}</button>`).join('')}</div></div>`):'')+
  ab('Daten',we('quellen','Datenquellen','Woher Flieger und Flugtafel kommen, Zustand gerade')+`<a class="we" href="./"><span>Zur bisherigen Ansicht<small>Die normale App, unverändert</small></span><i aria-hidden="true"></i></a>`)+
  `<div class="cr">${cr?cr.innerHTML.replace(/ id="[^"]*"/g,'').replace(/<details[\s\S]*<\/details>/,''):''}<br>Wetter: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0)</div>`;
  bx.querySelector('.blatt').scrollTop=y;
@@ -511,6 +522,7 @@ function nEinAuf(auf){const b=$('#nEin');if(auf){nVor=document.activeElement;b.h
 async function nWaehle(k,v){
  if(k==='liste'){N.liste=v;store.set('neuListe',v)}
  else if(k==='anord'){if(v!=='eigen'){store.del('neuAnord_'+N.form);store.del('neuTal_'+N.form);N.talH=0;if(v==='standard')store.del('neuFenster_'+N.form);else store.set('neuFenster_'+N.form,{b:fVor(v),art:v});nBau()}}
+ else if(k==='ticker'){N.ticker=v==='1';store.set('neuTicker',N.ticker)}
  else if(k==='dyn'){N.dyn=v==='1';store.set('neuDyn',N.dyn)}
  else if(k==='fenster'){N.zu[v]?fHer(v):fAus(v);return}
  else if(k==='gross'){N.gross=+v;store.set('neuGross',N.gross)}
@@ -631,7 +643,7 @@ function nLeiste(){
  const L=$('#nZu'),gr=N.form!=='schmal',zu=gr?fAlle().filter(p=>N.zu[p]):[],rad=gr&&!!N.zu[N.form==='breit'?'kopf':'liste'];L.hidden=!gr||!N.anp&&!rad;if(L.hidden){L.innerHTML='';return}
  L.innerHTML=(N.anp?'<b>Fenster anpassen</b><span class="hilfe">Verschieben an den sechs Punkten, Größe am Strich dazwischen, ausblenden mit dem X.</span>':'')+(zu.length?`<span>Ausgeblendet</span>${zu.map(p=>`<button data-her="${p}" title="${FEN[p][1]} wieder anzeigen"><i aria-hidden="true">+</i>${FEN[p][1]}</button>`).join('')}`:'')+(N.anp?'<button class="fertig" data-fertig>Fertig</button>':`<button class="nrd" data-n="ein" aria-label="Einstellungen">${NRAD}</button>`);
 }
-function nAnpassen(an){if(N.anp===an||N.form==='schmal')return;N.anp=an;nBau();render()}
+function nAnpassen(an){if(N.anp===an||N.form==='schmal')return;N.anp=an;$('#nStift').setAttribute('aria-pressed',String(an));nBau();render()}
 // ---------- Automatik: das Inntal erscheint nur, wenn dort bald ein Flieger zu sehen ist, und die Fenster teilen sich den Platz neu ----------
 const nSanft='cubic-bezier(.3,.7,.2,1)';
 function nTalAktiv(){
@@ -660,7 +672,7 @@ function fDyn(ziel,O){
  }
  let d=ziel==null?0:ziel-S[i];if(d>0)d=Math.min(d,S.reduce((a,v,x)=>a+(x===i?0:Math.max(0,v-M[x])),0));else d=Math.max(d,Math.min(0,M[i]-S[i]));
  if(d>0){const F=S.map((v,x)=>x===i?0:Math.max(0,v-M[x])),f=F.reduce((a,b)=>a+b,0)||1;S.forEach((v,x)=>{S[x]=x===i?v+d:v-d*F[x]/f})}else if(d<0){const f=ges-S[i];S.forEach((v,x)=>{S[x]=x===i?v+d:v-d*v/f})}
- const G=S.map(v=>(v/ges*100).toFixed(3));if(E.every((x,q)=>Math.abs(parseFloat(x.style.flexGrow)-G[q])<.05))return false;
+ N.fertig=S[i];const G=S.map(v=>(v/ges*100).toFixed(3));if(E.every((x,q)=>Math.abs(parseFloat(x.style.flexGrow)-G[q])<.05))return false;
  E.forEach((x,q)=>{x.style.flex=`${G[q]} 1 0px`});return true;
 }
 function nMitlauf(ms){N.laeuft=performance.now()+ms;                                                  // während sich Fenster bewegen, zeichnet die Karte mit
@@ -670,7 +682,7 @@ function nBau(){
  const G=$('#nGr'),E=Object.fromEntries(Object.entries(FEN).map(([k,v])=>[k,$(v[0])]));
  if(N.form==='schmal'){
   if(E.tag.parentElement!==$('#nRa')||E.radar.parentElement!==$('#nRa')||E.liste.parentElement!==$('#nCi')||E.abf.parentElement!==$('#nFl')){$('#nCi').append(E.kopf,E.liste);$('#nRa').append(E.radar,E.tag,$('#nFl'));$('#nFl').append(E.ank,E.abf);E.kopf.style.zoom=E.kopf.style.gridTemplateColumns=''}
-  G.replaceChildren();N.anp=false;nLeiste();return;
+  G.replaceChildren();N.anp=false;$('#nStift').setAttribute('aria-pressed','false');nLeiste();return;
  }
  N.bau=fLad();N.html={};N.bauFuer=innerWidth+'x'+innerHeight;
  const Y=['liste','ank','abf','tag'].map(k=>[E[k],E[k].scrollTop]).concat([[$('#nListe'),$('#nListe').scrollTop]]);
@@ -689,6 +701,7 @@ function nBau(){
   return e;
  };
  const w=bau(N.bau,1);for(const p in N.zu)$('#nSeiten').append(E[p]);if(N.form!=='breit'&&N.zu.liste)E.liste.prepend(E.kopf);G.replaceChildren(w);
+ {let e=N.bau;while(typeof e!=='string')e=e.d==='r'?e.k[e.k.length-1]:e.k[0];$(`#nGr .fen[data-p=${e}]`).classList.add('eck')}   // Fenster rechts oben: dort sitzt der Stift
  nLeiste();
 }
 // Kante ziehen: verschiebt nur die Grenze zwischen den beiden Nachbarn
@@ -751,22 +764,23 @@ function nForm(){
  if(f!=='schmal'){
   const O=fLage(N.bau,0,0,w,h-($('#nZu').offsetHeight||0)),basis=O.radar?O.radar[3]:0,braucht=(464+(f==='breit'?0:66))*N.z,auto=(N.radar==='beide'||N.radar==='auto')&&!N.anp,an=N.radar!=='auto'||nTalAktiv();let ziel=null;
   const allein=(($('#nGr .fen[data-p=radar]')||{}).parentElement||{classList:{contains(){}}}).classList.contains('c');if(N.radar==='karte'&&N.dyn&&!N.anp&&allein)ziel='frei';
-  if(auto&&N.dyn&&basis){                                               // Inntal da: der Radar wird hoch genug für beides. Sonst bekommt die Karte seinen Platz, und die anderen Fenster auch etwas davon
-   if(an)ziel=Math.max(basis,braucht);else if(allein)ziel='frei';
-  }
-  const moegl=Math.max(basis,Math.min(auto&&N.dyn?braucht:0,h-fMin(N.bau,1)+fMin('radar',1)));   // so hoch kann er werden
-  N.hoch=(auto?moegl:basis)>=(464+(f==='breit'?0:66)-(N.hoch?20:0))*N.z;
+  const moegl=Math.max(basis,Math.min(N.dyn&&!N.anp?braucht:0,h-fMin(N.bau,1)+fMin('radar',1)));   // so hoch kann er werden
+  N.hoch=moegl>=(464+(f==='breit'?0:66)-(N.hoch?20:0))*N.z;
+  // Inntal da: der Radar wird hoch genug für beides (geht das nicht, zeigt er nur das Inntal). Sonst bekommen die Karte und die anderen Fenster den Platz
+  if(auto&&N.dyn&&basis)ziel=an?(N.hoch?Math.max(basis,braucht):null):allein?'frei':null;
   const vor=N.sicht;N.sicht=N.radar==='beide'||N.radar==='auto'?(!an&&!N.anp?'karte':N.hoch?'beide':'tal'):N.radar;
   const neu=N.erst===f+N.radar&&vor!==N.sicht&&(vor==='beide'||N.sicht==='beide')&&auto&&!RUHIG.matches;N.erst=f+N.radar;
   if(N.geht){if(performance.now()<N.geht&&N.sicht==='karte')N.sicht='beide';else N.geht=0}else if(neu&&N.sicht==='karte'){N.geht=performance.now()+640;N.sicht='beide';nTalWeg()}
   if(neu&&N.sicht==='beide'&&!N.geht)N.kommt=true;
   const G=$('#nGr'),ruhe=N.masse!==w+'x'+h+N.anp||RUHIG.matches;N.masse=w+'x'+h+N.anp;if(!ruhe)G.classList.add('dyn');if(fDyn(ziel,O)&&!ruhe||neu)nMitlauf(780);else if(!(N.laeuft>performance.now()))G.classList.remove('dyn');   // nur bei gleicher Fenstergröße sanft
-  N.radH=Math.max(basis,an&&ziel||0)/N.z;
-  if(f==='breit'){const K=$('#nKopf'),b=K.parentElement.clientWidth,H=K.parentElement.clientHeight,m=Math.max(1,K.childElementCount),[zo,sp]=[4,3,2,1].filter(s=>s<=m).map(s=>[Math.min(b/(s*410),H/(Math.ceil(m/s)*272)),s]).sort((a,b)=>b[0]-a[0])[0]||[1,1];K.style.gridTemplateColumns=`repeat(${sp},minmax(0,1fr))`;K.style.zoom=Math.max(.4,zo).toFixed(3)}   // die großen Blöcke wachsen mit ihrem Fenster
+  N.radH=Math.max(basis,typeof ziel==='number'?Math.min(ziel,N.fertig||ziel):0)/N.z;
+  if(f==='breit'){const K=$('#nKopf'),b=K.parentElement.clientWidth,H=K.parentElement.clientHeight,m=Math.max(1,K.childElementCount),[zo,sp]=[4,3,2,1].filter(s=>s<=m).map(s=>[Math.min(b/(s*410),H/(Math.ceil(m/s)*272)),s]).sort((a,b)=>b[0]-a[0])[0]||[1,1];K.style.gridTemplateColumns=`repeat(${sp},minmax(0,1fr))`;K.style.zoom=Math.max(.4,zo).toFixed(3);N.kz=Math.max(.4,zo)}
+  $('#neu').style.setProperty('--sz',(f==='breit'?($('#nGr .eck')||{dataset:{}}).dataset.p==='kopf'?N.kz:N.z:1).toFixed(3));   // die großen Blöcke wachsen mit ihrem Fenster
  }else N.hoch=false;
  if(f==='schmal')N.sicht=N.radar==='karte'?'karte':'tal';N.beide=N.sicht==='beide'
  $('#neu').className=[f,N.tab,N.sicht==='tal'?'':N.bild==='2d'?'karte':'drei',N.hoch?'hoch':'',N.fl==='dep'?'fdep':'farr',f==='schmal'?'':N.beide?'beide':'eins',N.anp?'anp':'',quer?'quer':''].filter(Boolean).map(k=>'n-'+k).join(' ');
 }
+const nSperr=()=>{const n=$('.nart'),b=$('#scopeBox');if(!n||!n.offsetWidth||!b)return null;const q=n.getBoundingClientRect(),e=b.getBoundingClientRect();return q.bottom<e.top||q.top>e.bottom?null:[q.left-e.left-4,q.top-e.top-4,q.right-e.left+4,q.bottom-e.top+4]};   // Platz des Umschalters auf der Karte
 // Inntal auf- und zuklappen
 function nTalWeg(){const e=$('#nTal'),h=getComputedStyle(e).height;e.style.overflow='hidden';const a=e.animate([{height:h,opacity:1},{height:'0px',paddingTop:0,paddingBottom:0,opacity:0}],{duration:700,easing:nSanft,fill:'forwards'});setTimeout(()=>{nZeichne();a.cancel();e.style.overflow=''},690)}
 function nTalKommt(){N.kommt=false;const e=$('#nTal'),h=getComputedStyle(e).height;e.style.overflow='hidden';e.animate([{height:'0px',paddingTop:0,paddingBottom:0,opacity:0},{height:h,opacity:1}],{duration:700,easing:nSanft}).finished.catch(()=>{}).then(()=>{e.style.overflow=''})}
@@ -782,7 +796,7 @@ function nZeichne(){
   if(N.sicht!=='karte'){if(data&&!N.geht)nTal();if(N.kommt)nTalKommt();if(!gr)nSet('nRl',nRadarListe())}
   if(karte){if(!N.mapInit&&$('#scopeBox').clientWidth){N.mapInit=true;VW_init=true;setRange(st.range||100)}renderScope()}
  }
- if(gr)nSet('nTa',nTag());
+ nLauf();if(gr)nSet('nTa',nTag());
  if(gr||N.tab==='fl'){if(data){if(gr||N.fl==='arr')nSet('nFa',nFluege('arr'));if(gr||N.fl==='dep')nSet('nFd',nFluege('dep'))}}
  if(N.mini)drawMinis();
 }
@@ -818,6 +832,7 @@ $('#neu').addEventListener('click',e=>{
  if(x=t('.nart [data-art]')){N.bild=x.dataset.art;store.set('neuArt',N.bild);return render()}
  if(x=t('[data-radar]')){N.radar=x.dataset.radar;store.set('neuRadar2',N.radar);if(N.radar==='tal'){st.sel=null;st.selF=null}return render()}
  if(t('[data-fertig]'))return nAnpassen(false);
+ if(t('#nStift'))return nAnpassen(!N.anp);
  if(x=t('[data-aus]'))return fAus(x.dataset.aus);
  if(x=t('[data-her]'))return fHer(x.dataset.her);
  if(x=t('[data-fl]')){N.fl=x.dataset.fl;store.set('neuFl',N.fl);N.auf=N.mini=null;return render()}
@@ -828,7 +843,6 @@ $('#nEin').addEventListener('click',e=>{
  const w=e.target.closest('[data-w]');if(w)return nWaehle(w.dataset.w,w.dataset.v);
  const b=e.target.closest('[data-e]');if(!b)return;const k=b.dataset.e;
  if(k==='vor'){nEinAuf(false);tVor();return}
- if(k==='anpassen'){nEinAuf(false);nAnpassen(true);return}
  if(k==='zu')nEinAuf(false);
  else if(k==='zeiten'){nEinAuf(false);openSettings()}
  else if(k==='quellen'){$('#nEin').hidden=true;$('#nQu').hidden=false;srcInfo();$('#nQu .zu').focus({preventScroll:true})}

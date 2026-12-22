@@ -28,6 +28,9 @@ r("let STICKY=store.get('sticky2',{});", "let STICKY={};")
 h = h.replace("store.set('landed',LANDED)", "0").replace("store.set('dland',DLAND)", "0").replace("store.set('sticky2',STICKY)", "0")
 r("const howOf=p=>{const f=p&&p.fl;if(!f)return null;", "const howOf=p=>{const f=p&&p.fl;if(!f)return null;if(f.zu&&f.p===p)return f.zu.how;")
 r("function livePos(p){\n", "function livePos(p){\n if(!p.ghost){const e=nEndPos(p);if(e)return e}\n")
+# Umschalter über der Karte: Orte, Flugnummern und Randpfeile weichen ihm aus
+r('const RINGS=[[0,0,54,54],[VW-62,0,VW,168],[0,VH-38,210,VH]];', 'const RINGS=[[0,0,54,54],[VW-62,0,VW,168],[0,VH-38,210,VH]];{const q=nSperr();if(q)RINGS.push(q)}')
+r("x=cx+dx*t;y=cy+dy*t;\n   }", "x=cx+dx*t;y=cy+dy*t;const q=nSperr();if(q&&x>q[0]-14&&x<q[2]+14&&y>q[1]-14&&y<q[3]+14){if(q[2]-x<x-q[0]+60)x=q[2]+22;else y=q[3]+20}\n   }")
 # Feine Karte rund um Innsbruck
 r('''  h+=`<path d="${geoPath(KM.borders,false)}" fill="none" stroke="var(--geo)" stroke-width="1" stroke-dasharray="5 4" stroke-linecap="round"/>`;\n''', '''  h+=`<path d="${geoPath(KM.borders,false)}" fill="none" stroke="var(--geo)" stroke-width="1" stroke-dasharray="5 4" stroke-linecap="round"/>`;\n  h+=nNahKarte();\n''')
 start = "requestAnimationFrame(()=>{setRange(st.range||100);render()});load().then(()=>loadLive());\n}\n</script>"

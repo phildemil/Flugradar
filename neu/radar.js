@@ -11,7 +11,7 @@ function nNahKarte(){                                                   // diese
 const DR={mx:0,my:0,vx:0,vy:0,vz:1,W:0,H:0,s:1,az:-46,ti:33,zo:1,dist:330,hand:false,F:new Map(),raf:0,last:0,plan:0,base:null,bk:'',hit:[],C:null};
 const DPL=new Path2D('M0 -6C1 -6 1.4 -5 1.4 -4L1.4 -1.2L6 1.6L6 3L1.4 1.8L1.1 4.4L2.6 5.6L2.6 6.4L0 5.8L-2.6 6.4L-2.6 5.6L-1.1 4.4L-1.4 1.8L-6 3L-6 1.6L-1.4 -1.2L-1.4 -4C-1.4 -5 -1 -6 0 -6Z');
 const dM=h=>String(Math.round(h/10)*10).replace(/\B(?=(\d{3})+$)/g,'\u202f')+' m';
-function dFarben(){const c=getComputedStyle($('#nDrei')),v=n=>c.getPropertyValue(n).trim();DR.C={arr:v('--arr'),dep:v('--dep'),bg:v('--bg'),ink:v('--ink'),mute:v('--mute'),line:v('--line'),land:v('--land'),sea:v('--sea'),ctry:v('--ctry')||v('--geo'),soft:v('--soft'),river:v('--river')}}
+function dFarben(){const c=getComputedStyle($('#nDrei')),v=n=>c.getPropertyValue(n).trim();DR.C={arr:v('--arr'),dep:v('--dep'),bg:v('--bg'),ink:v('--ink'),mute:v('--mute'),line:v('--line'),land:v('--land'),sea:v('--sea'),ctry:v('--ctry')||v('--geo'),soft:v('--soft'),river:v('--river'),weiss:'#ffffff'}}
 function dDaten(){                                                      // Flieger mit Spur in km (Ost, Nord), Höhe in Metern
  const now=Date.now(),da=new Set();
  for(const p of planes){
@@ -78,19 +78,15 @@ function dNahSchnitt(P,K,zu){                                           // Teile
  const o=[];for(let i=zu?0:1;i<P.length;i++){const a=P[(i||P.length)-1],b=P[i],da=K.cam(a[0],a[1],0)[2]-K.nah,db=K.cam(b[0],b[1],0)[2]-K.nah;if(!zu&&i===1&&da>=0)o.push(a);if(da*db<0){const t=da/(da-db);o.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t])}if(db>=0)o.push(b)}
  return o;
 }
-const DUM=[[0,6.1],[.8,5.4],[1.15,4.2],[1.15,1.4],[6.4,-1.7],[6.4,-2.9],[1.1,-1.5],[.85,-4.5],[2.7,-5.7],[2.7,-6.5],[0,-6]];
-function dModell(g,K,f,col,gr){                                         // Rumpf, Flügel und Seitenleitwerk im Raum. Die Nase zeigt am Schirm genau dorthin, wohin sich der Flieger in dieser Ansicht bewegt
- const s=DR.s*gr,H=Math.max(0,f.h-581),o=K.pr(f.x,f.y,H),el=Math.max(DR.ti,38)*R,se=Math.sin(el),ce=Math.cos(el),w=DR.dist*.02,still=f.land||f.am||!(f.p.gs>60);
- const eb=K.pr(f.x+f.zx*w,f.y+f.zy*w,H),st=still?0:(f.p.vr||0)*.3048/(f.p.gs*1.852/60)*w,vo=K.pr(f.x+f.zx*w,f.y+f.zy*w,H+st);   // ein Stück weiter: eben, und mit Steigen oder Sinken
- let fx=eb[0]-o[0],ft=-(eb[1]-o[1])/se;const l=Math.hypot(fx,ft)||1;fx/=l;ft/=l;
- let c=1,n=0;if(st){const zi=Math.atan2(vo[1]-o[1],vo[0]-o[0]);let best=9;for(let q=-30;q<=30;q+=2){const a=Math.cos(q*R),b=Math.sin(q*R),v=Math.atan2(-(ft*a*se+b*ce),fx*a),d=Math.abs(Math.atan2(Math.sin(v-zi),Math.cos(v-zi)))+Math.abs(q)*.0004;if(d<best){best=d;c=a;n=b}}}
- const q=(a,b,h)=>{const v=b*c-h*n,z=b*n+h*c,X=ft*a+fx*v,t=-fx*a+ft*v;return[o[0]+X*s,o[1]-(t*se+z*ce)*s,t]};
- const weg=P=>{g.beginPath();P.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath()},C=DR.C;
- g.lineJoin=g.lineCap='round';g.strokeStyle=C.bg;g.fillStyle=col;g.lineWidth=1.1*s;weg([...DUM.map(p=>q(p[0],p[1],0)),...DUM.slice().reverse().map(p=>q(-p[0],p[1],0))]);g.stroke();g.fill();
- const rumpf=()=>{const a=q(0,5.1,.4),b=q(0,-5,.4);g.strokeStyle=C.bg;g.lineWidth=2.5*s;dLinie(g,[a,b]);g.stroke();g.strokeStyle=dHell(col,.35);g.lineWidth=1.7*s;dLinie(g,[a,b]);g.stroke()},flosse=()=>{weg([q(0,-3.4,1),q(0,-5.5,4.2),q(0,-6.7,4.2),q(0,-6,.8)]);g.strokeStyle=C.bg;g.lineWidth=.9*s;g.stroke();g.fillStyle=dHell(col,.12);g.fill()};
- ft<0?(flosse(),rumpf()):(rumpf(),flosse());
+// Dasselbe Flugzeugbild wie auf der flachen Karte, leicht in die Ebene gekippt. dx, dy = Richtung am Schirm: die Nase liegt immer auf der gezeichneten Linie
+function dModell(g,x,y,dx,dy,col,gr){
+ const q=.78,l=Math.hypot(dx,dy/q)||1,fx=dx/l,ft=-dy/q/l,s=DR.s*gr;g.save();g.transform(ft*s,q*fx*s,-fx*s,q*ft*s,x,y);g.lineJoin='round';
+ g.lineWidth=1.9;g.strokeStyle=DR.C.bg;g.stroke(DPL);g.lineWidth=1.05;g.strokeStyle=DR.C.weiss;g.stroke(DPL);g.fillStyle=col;g.fill(DPL);g.restore();
 }
-const dHell=(c,a)=>{const m=/^#(..)(..)(..)$/.exec(c);return m?'#'+[1,2,3].map(i=>Math.round(parseInt(m[i],16)+(255-parseInt(m[i],16))*a).toString(16).padStart(2,'0')).join(''):c};
+// Orte und Kilometer erst nach den Fliegern schreiben, und nur wo Platz ist: nichts liegt übereinander
+function dNamen(g,L,BX){
+ if(DR.sperr)BX.push(DR.sperr);for(const n of L){g.font=`400 ${n.sz*DR.s}px Barlow,sans-serif`;const w=g.measureText(n.t).width,x0=n.an==='center'?n.x-w/2:n.x,b=[x0-5*DR.s,n.y-n.sz*DR.s,x0+w+5*DR.s,n.y+5*DR.s];if(b[0]<2||b[2]>(n.W||DR.W)-2||b[1]<2||b[3]>DR.H-2||BX.some(q=>!(b[2]<q[0]||b[0]>q[2]||b[3]<q[1]||b[1]>q[3])))continue;BX.push(b);dT(g,n.t,n.x,n.y,n.sz,{c:DR.C.mute,an:n.an||'left',hc:n.hc})}
+}
 function dBasis3(g){
  const {W,H,C}=DR,K=dKamera(),v=g.createLinearGradient(0,0,0,H);v.addColorStop(0,C.bg);v.addColorStop(.5,C.sea);v.addColorStop(1,C.sea);g.fillStyle=v;g.fillRect(0,0,W,H);
  if(!KM)return;const weg=(L,zu)=>{g.beginPath();for(const l of L){const q=dNahSchnitt(dPaare(l),K,zu);if(q.length<2)continue;q.forEach((p,i)=>{const s=K.pr(p[0],p[1]);i?g.lineTo(s[0],s[1]):g.moveTo(s[0],s[1])});if(zu)g.closePath()}};
@@ -109,9 +105,10 @@ function dBasis3(g){
  const st=DR.dist>240?[100,200,400,600,800]:DR.dist>110?[50,100,200,300,400]:DR.dist>45?[25,50,100,150]:[5,10,20,40];
  for(const r of st){const q=dNahSchnitt(Array.from({length:121},(_,i)=>[r*Math.sin(i*3*R),r*Math.cos(i*3*R)]),K,false);if(q.length<2)continue;dLinie(g,q.map(p=>K.pr(p[0],p[1])));g.stroke()}
  g.restore();
- for(const r of st){const a=(DR.az+34)*R,p=K.pr(r*Math.sin(a),r*Math.cos(a));if(p[2]>K.nah&&p[0]<W-30&&p[1]>40)dT(g,r+' km',p[0],p[1]-4*DR.s,14,{c:C.mute,an:'center',hc:C.land})}
+ DR.namen=[];
  const BX=K.pr(0,0)[2]>K.nah?[[K.pr(0,0)[0]-30*DR.s,K.pr(0,0)[1]-10*DR.s,K.pr(0,0)[0]+30*DR.s,K.pr(0,0)[1]+40*DR.s]]:[],nahe=DR.dist<200&&KM?KM.cities.filter(c=>Math.hypot(c.x-DR.mx,-c.y-DR.my)<DR.dist*1.5&&Math.hypot(c.x,c.y)>4).map(c=>[c.n,c.x,-c.y]):[];
- for(const [n,x,y]of dOrte().concat(nahe)){const p=K.pr(x,y);if(p[2]<=K.nah||p[0]<0||p[0]>W||p[1]<20)continue;const kb=[p[0]-6*DR.s,p[1]-12*DR.s,p[0]+(14+n.length*8)*DR.s,p[1]+9*DR.s];if(BX.some(b=>!(kb[2]<b[0]||kb[0]>b[2]||kb[3]<b[1]||kb[1]>b[3])))continue;BX.push(kb);g.fillStyle=C.mute;g.beginPath();g.arc(p[0],p[1],3*DR.s,0,7);g.fill();dT(g,n,p[0]+8*DR.s,p[1]+5*DR.s,15,{c:C.mute,hc:C.land})}
+ for(const [n,x,y]of dOrte().concat(nahe)){const p=K.pr(x,y);if(p[2]<=K.nah||p[0]<0||p[0]>W||p[1]<20)continue;const kb=[p[0]-6*DR.s,p[1]-12*DR.s,p[0]+(14+n.length*8)*DR.s,p[1]+9*DR.s];if(BX.some(b=>!(kb[2]<b[0]||kb[0]>b[2]||kb[3]<b[1]||kb[1]>b[3])))continue;BX.push(kb);g.fillStyle=C.mute;g.beginPath();g.arc(p[0],p[1],3*DR.s,0,7);g.fill();DR.namen.push({t:n,x:p[0]+8*DR.s,y:p[1]+5*DR.s,sz:15,hc:C.land})}
+ for(const r of st){const a=(DR.az+34)*R,p=K.pr(r*Math.sin(a),r*Math.cos(a));if(p[2]>K.nah&&p[1]>40)DR.namen.push({t:r+' km',x:p[0],y:p[1]-4*DR.s,sz:14,an:'center',hc:C.land})}
 }
 function d3D(g,t){
  const {C,s}=DR,K=dKamera(),L=[],inn=K.pr(0,0);
@@ -125,11 +122,15 @@ function d3D(g,t){
   if(f.k==='arr'&&!f.am&&!f.land&&f.m!=null)dPunkte(g,Array.from({length:49},(_,j)=>{const r=1-j/48;return[f.x*r,f.y*r,Math.max(0,dHoehe(f,f.m*r)-581)]}).filter(vorn).map(p=>K.pr(...p)),col,t);
   else if(f.k==='dep'&&!f.am)dPunkte(g,[0,1,2,3,4,5].map(j=>{const w=j*(f.p.gs||200)*1.852/60;return[f.x+f.zx*w,f.y+f.zy*w,f.h-581+Math.max(0,f.p.vr||0)*.3048*j*.8]}).filter(vorn).map(p=>K.pr(...p)),col,t);
   if(!f.am&&!f.land&&z[2]>K.nah){g.strokeStyle=col;g.lineWidth=1.8*s;dLinie(g,[z,b]);g.stroke();const pu=(t/1600+(f.hex.charCodeAt(5)||0)*.13)%1;g.fillStyle=col;g.beginPath();g.ellipse(b[0],b[1],4*s,2.6*s,0,0,7);g.fill();g.strokeStyle=dDeck(col,.8*(1-pu));g.lineWidth=1.6*s;g.beginPath();g.ellipse(b[0],b[1],(5+22*pu)*s,(5+22*pu)*s*Math.sin(DR.ti*R),0,0,7);g.stroke()}
-  if(z[2]>K.nah)L.push({f,x:z[0],y:z[1]});
+  if(z[2]>K.nah){                                                        // Richtung: das letzte Stück der Linie am Schirm; ohne Linie der Kurs
+   let dx=0,dy=0;for(let j=o.length-2;j>=0;j--){dx=z[0]-o[j][0];dy=z[1]-o[j][1];if(Math.hypot(dx,dy)>14*s)break}
+   if(f.am||f.land||Math.hypot(dx,dy)<=14*s){const w=DR.dist*.02,e=K.pr(f.x+f.zx*w,f.y+f.zy*w,Math.max(0,f.h-581));dx=e[0]-z[0];dy=e[1]-z[1]}
+   L.push({f,x:z[0],y:z[1],dx,dy});
+  }
  }
  const da=inn[2]>K.nah;if(da)for(const i of[0,.5]){const u=(t/3800+i)%1;g.strokeStyle=dDeck(C.ink,.55*(1-u));g.lineWidth=1.5*s;g.beginPath();g.ellipse(inn[0],inn[1],(26+90*u)*s,(26+90*u)*s*Math.sin(DR.ti*R),0,0,7);g.stroke()}
- if(da)dInn(g,inn[0],inn[1]+21*s);for(const q of L)dModell(g,K,q.f,C[q.f.k],q.f.am?2.6:3.9);
- DR.hit=L;dSchild(g,L.filter(q=>q.x>0&&q.x<DR.W&&q.y>0&&q.y<DR.H),da?[[inn[0]-24*s,inn[1]+4*s,inn[0]+24*s,inn[1]+36*s]]:[],{drei:f=>f.am||f.land?dUnter(f):dM(f.h)});
+ if(da)dInn(g,inn[0],inn[1]+21*s);for(const q of L)dModell(g,q.x,q.y,q.dx,q.dy,C[q.f.k],q.f.am?2.8:3.7);
+ const BX=da?[[inn[0]-24*s,inn[1]+4*s,inn[0]+24*s,inn[1]+36*s]]:[];DR.hit=L;dSchild(g,L.filter(q=>q.x>0&&q.x<DR.W&&q.y>0&&q.y<DR.H),BX,{drei:f=>f.am||f.land?dUnter(f):dM(f.h)});dNamen(g,DR.namen||[],BX);
 }
 // ----- Mitte so legen, dass dort Platz ist, wo die Flieger sind -----
 function dMitte(W,H){
@@ -148,9 +149,9 @@ function dRinge(g,t){
  for(const m of{15:[5,10,15],30:[5,10,20,30],45:[5,10,20,30,45],60:[10,20,30,45,60],90:[15,30,45,60,90]}[max]){g.save();if(m%30&&m!==10&&m!==15)g.setLineDash([4*s,7*s]);g.strokeStyle=C.ctry;g.lineWidth=(m%30?1:1.8)*s;g.beginPath();g.arc(cx,cy,m*k,0,7);g.stroke();g.restore();const lx=cx+Math.sin(lw)*m*k,ly=cy-Math.cos(lw)*m*k;if(lx<30*s||lx>W-30*s||ly<20*s||ly>H-8*s||m*k<44*s)continue;dT(g,m+' min',lx,ly+5*s,15,{w:600,c:C.mute,an:'center'});BR.push([lx-26*s,ly-12*s,lx+26*s,ly+12*s])}
  // ein Ring läuft gemächlich nach innen: so vergeht die Zeit
  {const u=1-(t/9000)%1;g.strokeStyle=dDeck(C.ink,.16);g.lineWidth=2*s;g.beginPath();g.arc(cx,cy,u*max*k,0,7);g.stroke()}
- const o=new Set();
+ const o=new Set(),NA=[];
  for(const f of DR.F.values()){
-  if(dRaus(f))continue;const ll=placeLL(f.p.fl.place);if(ll&&!o.has(f.ort)){o.add(f.ort);const[a,b]=km(ll[0],ll[1]),w=Math.atan2(a,-b);g.strokeStyle=C.line;g.lineWidth=s;dLinie(g,[[cx,cy],[cx+Math.sin(w)*max*k,cy-Math.cos(w)*max*k]]);g.stroke();dT(g,f.ort,cx+Math.sin(w)*max*k*.96,cy-Math.cos(w)*max*k*.96,15,{c:C.mute,an:'center'})}
+  if(dRaus(f))continue;const ll=placeLL(f.p.fl.place);if(ll&&!o.has(f.ort)){o.add(f.ort);const[a,b]=km(ll[0],ll[1]),w=Math.atan2(a,-b);g.strokeStyle=C.line;g.lineWidth=s;dLinie(g,[[cx,cy],[cx+Math.sin(w)*max*k,cy-Math.cos(w)*max*k]]);g.stroke();NA.push({t:f.ort,x:cx+Math.sin(w)*max*k*.96,y:cy-Math.cos(w)*max*k*.96,sz:15,an:'center'})}
  }
  const now=Date.now();
  for(const f of DR.F.values()){
@@ -159,7 +160,7 @@ function dRinge(g,t){
   dSpur(g,[...(f.k==='dep'?[[cx,cy]]:[]),...P,z],col);if(f.k==='arr')dPunkte(g,[z,[cx,cy]],col,t);
   L.push({f,x:z[0],y:z[1],w:f.k==='arr'?Math.atan2(cx-z[0],z[1]-cy):Math.atan2(z[0]-cx,cy-z[1])});
  }
- dInn(g,cx,cy);for(const q of L)dFlieger(g,q.x,q.y,q.w,C[q.f.k],3.6);DR.hit=L;dSchild(g,L,BR,{drei:dUnter});
+ dInn(g,cx,cy);for(const q of L)dFlieger(g,q.x,q.y,q.w,C[q.f.k],3.6);DR.hit=L;dSchild(g,L,BR,{drei:dUnter});dNamen(g,NA,BR);
 }
 // ----- Lotsenschirm -----
 function dLotse(g,t){
@@ -168,7 +169,7 @@ function dLotse(g,t){
  const st=[10,25,50,100,200,400].find(x=>x*k>=72*s)||400,lw=dFrei(M),BR=[[cx-22*s,cy-8*s,cx+22*s,cy+30*s]];for(let r=st;r*k<Math.hypot(S,H);r+=st){g.strokeStyle=C.line;g.lineWidth=s;g.beginPath();g.arc(cx,cy,r*k,0,7);g.stroke();const lx=cx+Math.sin(lw)*r*k,ly=cy-Math.cos(lw)*r*k;if(lx>24*s&&lx<S-24*s&&ly>16*s&&ly<H-6*s){dT(g,r+' km',lx,ly+4*s,13,{c:C.mute,an:'center',hc:C.sea});BR.push([lx-24*s,ly-10*s,lx+24*s,ly+10*s])}}
  // umlaufender Strahl
  {const w=t/6000*2*Math.PI%(2*Math.PI),rr=Math.hypot(S,H),v=g.createConicGradient?g.createConicGradient(w-Math.PI/2-.5,cx,cy):null;if(v){v.addColorStop(0,dDeck(C.ink,0));v.addColorStop(.0795,dDeck(C.ink,.09));v.addColorStop(.0796,dDeck(C.ink,0));v.addColorStop(1,dDeck(C.ink,0));g.fillStyle=v;g.beginPath();g.moveTo(cx,cy);g.arc(cx,cy,rr,w-Math.PI/2-.5,w-Math.PI/2);g.closePath();g.fill()}}
- for(const [n,x,y]of dOrte()){const p=pr(x,y);if(p[0]<0||p[0]>S||p[1]<0||p[1]>H)continue;g.strokeStyle=C.mute;g.lineWidth=1.2*s;dLinie(g,[[p[0]-4*s,p[1]+4*s],[p[0],p[1]-4*s],[p[0]+4*s,p[1]+4*s]]);g.closePath();g.stroke();dT(g,n,p[0]+9*s,p[1]+5*s,14,{c:C.mute,hc:C.sea})}
+ const NA=[];for(const [n,x,y]of dOrte()){const p=pr(x,y);if(p[0]<0||p[0]>S||p[1]<0||p[1]>H)continue;g.strokeStyle=C.mute;g.lineWidth=1.2*s;dLinie(g,[[p[0]-4*s,p[1]+4*s],[p[0],p[1]-4*s],[p[0]+4*s,p[1]+4*s]]);g.closePath();g.stroke();NA.push({t:n,x:p[0]+9*s,y:p[1]+5*s,sz:14,hc:C.sea,W:S})}
  {const a=79*R;g.save();g.setLineDash([10*s,6*s]);g.strokeStyle=C.mute;g.lineWidth=1.4*s;dLinie(g,[pr(0,0),pr(60*Math.sin(a),60*Math.cos(a))]);g.stroke();g.restore()}
  for(const f of DR.F.values()){
   const col=C[f.k],p=pr(f.x,f.y);let n=0,last=Date.now();for(let i=f.tr.length-1;i>=0&&n<10;i--){const q=f.tr[i];if(last-q[3]<100000)continue;last=q[3];n++;const a=pr(q[0],q[1]);g.globalAlpha=.9-.08*n;g.fillStyle=col;g.beginPath();g.arc(a[0],a[1],2.8*s,0,7);g.fill()}g.globalAlpha=1;
@@ -176,7 +177,7 @@ function dLotse(g,t){
   g.fillStyle=C.sea;g.strokeStyle=col;g.lineWidth=2.6*s;g.beginPath();g.arc(p[0],p[1],8.5*s,0,7);g.fill();g.stroke();g.fillStyle=col;g.beginPath();g.arc(p[0],p[1],2.6*s,0,7);g.fill();L.push({f,x:p[0],y:p[1]});
  }
  g.fillStyle=C.ink;g.beginPath();g.arc(cx,cy,4.5*s,0,7);g.fill();dT(g,'INN',cx,cy+24*s,16,{w:700,an:'center',hc:C.sea});DR.hit=L;
- dSchild(g,L.filter(q=>q.x>0&&q.x<S&&q.y>0&&q.y<H),BR,{W:S,drei:f=>f.am?dUnter(f):dM(f.h)+' '+(f.p.vr>300?'↑':f.p.vr<-300?'↓':'→')});g.restore();
+ dSchild(g,L.filter(q=>q.x>0&&q.x<S&&q.y>0&&q.y<H),BR,{W:S,drei:f=>f.am?dUnter(f):dM(f.h)+' '+(f.p.vr>300?'↑':f.p.vr<-300?'↓':'→')});dNamen(g,NA,BR);g.restore();
  if(!seit)return;
  g.fillStyle=C.bg;g.fillRect(S,0,seit,H);g.fillStyle=C.line;g.fillRect(S,0,1,H);dT(g,'Reihenfolge',S+20*s,40*s,28,{w:700,z:1,halo:0});
  const b=data&&data.board||{},A=(b.arrivals||[]).map(a=>({a,w:nAnk(a)})).filter(x=>!x.w.da&&!x.w.aus&&x.w.zeit>Date.now()-10*60000).sort((x,y)=>x.w.zeit-y.w.zeit).map(({a,w})=>({k:'arr',an:w.lauf,kz:nKurz(a.place),nr:a.flights[0],r:w.m!=null&&w.m<60?nMin(w.m):hmMs(w.zeit),u:'landet '+hmMs(w.zeit)}));
