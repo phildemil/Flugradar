@@ -1,7 +1,7 @@
 /* Neue Ansicht (Testseite). Farbregel: Orange kommt, Blau geht. Farbig ist nur, was gerade läuft. */
-:root,.scope{--arr:#c93a08;--dep:#1b62db}
+:root,.scope,#neu .mm{--arr:#c93a08;--dep:#1b62db}#neu .mm{--ctry:#c3c7cd;--land:#fff;--sea:#dcedf8;--river:#b3d4ea;--geo:#b4b8bf;--mapink:#121418;--mapink2:#5b6167;--ink:#121418;--mute:#5b6167;--line:#d9dcde}
 :root{--blk:#1b62db;--ora:#c93a08;--zh:32px}
-@media (prefers-color-scheme:dark){:root,.scope{--arr:#ff6b3d;--dep:#5e9cff}:root{--bg:#141516;--panel:#141516;--ink:#f5f5f2;--mute:#b4b5b3;--line:#33363a;--soft:#212427}
+@media (prefers-color-scheme:dark){:root,.scope,#neu .mm{--arr:#ff6b3d;--dep:#5e9cff}#neu .mm{--land:#212427;--sea:#101416;--river:#3d474c;--geo:#55595e;--ctry:#4a4e53;--ink:#f5f5f2;--mute:#b4b5b3;--line:#33363a;--mapink:#f5f5f2;--mapink2:#c9cbca}:root{--bg:#141516;--panel:#141516;--ink:#f5f5f2;--mute:#b4b5b3;--line:#33363a;--soft:#212427}
  .scope{--land:#212427;--sea:#101416;--river:#3d474c;--geo:#55595e;--geotxt:#a4a6a5;--ctry:#4a4e53;--panel:#141516;--ink:#f5f5f2;--mute:#b4b5b3;--line:#33363a;--mapink:#f5f5f2;--mapink2:#c9cbca}}
 @media (prefers-color-scheme:light){:root{--bg:#fff;--mute:#5b6167;--soft:#eef0f1;--line:#d9dcde}}
 body>header,main.layout,#toMap{display:none!important}
@@ -25,23 +25,27 @@ body>header,main.layout,#toMap{display:none!important}
 /* Ganze Zeile antippen = mehr Infos. Nur das Symbol im Kreis springt zum Radar. */
 #neu .voll{position:absolute;inset:0;z-index:1;width:100%}
 #neu .nrs{position:relative;z-index:2;display:grid;place-items:center;width:40px;height:44px;margin:-6px 0;color:var(--arr)}#neu .nrs.dep{color:var(--dep)}#neu .nrs.still{color:var(--mute)}
-.nrs svg{width:32px;height:32px}#neu .an .nrs{color:#fff}
+.nrs svg{width:32px;height:32px}.nrs.offen circle{fill:currentColor}.nrs.offen path{fill:var(--bg)}.an .nrs.offen path{fill:var(--ora)}#neu .an .nrs{color:#fff}
 /* Blöcke: schließt, landet, öffnet */
 #nKopf{display:grid}
 #neu .nb{display:flex;flex-direction:column;box-sizing:border-box;width:100%;gap:8px;padding:11px 20px 12px;position:relative;background:var(--soft);color:var(--ink);border-bottom:1px solid var(--line)}
 #neu .nb.an{color:#fff;border-bottom:0}#neu .nb.zu.an{background:var(--blk)}#neu .nb.land.an{background:var(--ora)}
 #neu .nb.erst{padding-top:calc(env(safe-area-inset-top) + 14px);padding-bottom:18px;gap:12px}
 .nb .o,.nb .u{display:flex;justify-content:space-between;gap:12px;font-size:17px;line-height:1.25;white-space:nowrap}.nb .o{font-weight:600}.nb .o b{font-weight:700}
-.nb .u{align-items:center}.nb .u span{display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden;text-overflow:ellipsis}.nb .u span:nth-child(2){margin-left:auto}#neu .nb .u .nrs{margin:-11px -4px -11px -6px}
+.nb .u{align-items:center}.nb .u span{display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden;text-overflow:ellipsis}.nb .u span:last-child{margin-left:auto;flex:none}.nb .u{gap:6px}#neu .nb .u .nrs{flex:none;margin:-11px 0 -11px -4px}
 .nb .m{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
 .nb .n{display:flex;align-items:baseline;gap:5px;white-space:nowrap}
 .nb .n b{font-size:82px;line-height:.74;letter-spacing:-.02em;padding-bottom:.02em}.nb.uhr .n b{font-size:62px}.nb.jetzt .n b{font-size:62px}.nb .n i{font-style:normal;font-size:25px}
-.nb .c{display:flex;flex-direction:column;align-items:flex-end;text-align:right;min-width:0}.nb .c b{font-size:44px;line-height:.86}.nb .c b.lang{font-size:28px;line-height:1}.nb .c .z:not(b){font-size:21px;line-height:1.15;font-weight:600;white-space:nowrap}
+.nb .c{display:flex;flex-direction:column;align-items:flex-start;min-width:0}.nb .c b{font-size:44px;line-height:.86}.nb .c b.lang{font-size:28px;line-height:1}.nb .c .z:not(b){font-size:21px;line-height:1.15;font-weight:600;white-space:nowrap}
 .nb.erst .n b{font-size:158px}.nb.erst.uhr .n b,.nb.erst.jetzt .n b{font-size:102px}.nb.erst .n i{font-size:32px}
 .nb.erst .c b{font-size:66px}.nb.erst .c b.lang{font-size:34px}.nb.erst .c .z:not(b){font-size:28px}
 .nb.auf:not(:first-child) .n b,.nb.land:not(.an):not(:first-child) .n b{font-size:62px}
 .nb .rest{position:absolute;left:0;right:0;bottom:0;height:7px;background:rgba(255,255,255,.28)}.nb .rest i{display:block;height:100%;background:#fff}
 .nb.leer p{margin:0;font-size:38px;line-height:1.05}
+/* Infos und kleiner Radar unter Zeile oder Block */
+.nun{padding:0 20px}.nun .nde{border-bottom:0}.nun .nmi{border-bottom:1px solid var(--line)}
+.nmi{padding:12px 0 14px;border-bottom:1px solid var(--line)}
+#neu .mm{position:static;width:100%!important;height:auto!important;margin:0;border:1px solid var(--line);border-radius:0;--panel:var(--bg)}#neu .mm svg{width:100%;height:auto}#neu .mmnote{display:none}
 /* Der Flieger zum Block darüber */
 .nbw{display:flex;flex-direction:column}.nbw .nb{flex:1}
 #neu .nfl{position:relative;display:flex;align-items:center;gap:10px;padding:10px 20px;min-height:66px;background:color-mix(in srgb,var(--soft) 82%,var(--ink) 9%);color:var(--ink);border-bottom:1px solid var(--line)}

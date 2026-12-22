@@ -419,7 +419,7 @@ h2 button{border:0;background:none;color:var(--dep);font-weight:600;font-size:14
 <script>
 {
 const IATA2ICAO={OS:['AUA'],HV:['TRA'],U2:['EZY','EJU','EZS'],EC:['EJU'],DS:['EZS'],BA:['BAW','EFW','CFE','SHT'],TB:['JAF'],LH:['DLH','CLH','LHX'],EW:['EWG','EWL','EWE'],KL:['KLM','KLC'],DL:['DAL'],LX:['SWR','EDW'],'4Y':['OCN'],DE:['CFG'],X3:['TUI'],LS:['EXS'],W6:['WZZ','WUK','WMT'],FR:['RYR','RUK','MAY','LDM'],SK:['SAS','SZS'],AY:['FIN'],DY:['NOZ'],D8:['NSZ'],SN:['BEL'],A3:['AEE'],LO:['LOT'],VY:['VLG'],BY:['TOM'],TO:['TVF'],AF:['AFR','HOP'],IB:['IBE','IBS','ANE'],TP:['TAP'],AZ:['ITY'],EI:['EIN'],EN:['DLA'],BT:['BTI'],JU:['ASL'],'6B':['BLX'],OU:['CTN'],LG:['LGL'],QS:['TVS'],XQ:['SXS'],PC:['PGT'],TK:['THY'],GJ:['GJT'],WK:['EDW']};
-const APP_VERSION='2.22 · 22.12.2026';   // bei jeder Änderung erhöhen
+const APP_VERSION='2.23 · 22.12.2026';   // bei jeder Änderung erhöhen
 document.getElementById('ver').textContent=APP_VERSION;
 const DATA_URL='data/state.json',RULES_URL='rules.json',LOAD_MS=60000;
 
@@ -1558,7 +1558,7 @@ function renderCheckin(){
 // ---------- Ankünfte / Abflüge (Tafel + Live) ----------
 const thead=cols=>`<thead><tr>${cols.map((c,i)=>`<th class="${c[1]||''}${i===0?' stick':''}">${c[0]}</th>`).join('')}</tr></thead>`;
 // ---------- Mini-Karte pro Flug: Knopf in jeder Liste klappt darunter eine kleine Karte mit nur diesem Flieger auf ----------
-const OPENMM=new Set();
+const OPENMM=new Set();let MM_NAH=false;   // MM_NAH: Flieger kurz vor Innsbruck größer zeigen, ohne die ganze Strecke
 const MM_ICON='<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="8" cy="8" r="2.6" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".6"/><path d="M8 8L12.6 3.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="8" r="1.3" fill="currentColor"/></svg>';
 const mmBtn=f=>{const id=fid(f);return `<button class="mmb${OPENMM.has(id)?' on':''}" data-mm="${esc(id)}" aria-label="Karte zu ${esc(f.flights[0])}" aria-expanded="${OPENMM.has(id)}" title="Karte zu diesem Flug">${MM_ICON}</button>`};
 const mmRow=(f,n)=>{const id=fid(f);return OPENMM.has(id)?`<tr class="mmrow"><td colspan="${n}"><div class="mm" data-mmf="${esc(id)}"></div></td></tr>`:''};
@@ -1575,7 +1575,7 @@ function drawMini(el,f){
  if(!p&&f.kind==='dep'){const a=PAIR.get(f);if(a&&a.p){p=a.p;via=a}}
  const ll=placeLL(f.place),pl=ll?km(ll[0],ll[1]):null;
  const pts=[[0,0]];let pp=null;
- if(p){pp=km(...livePos(p));pts.push(pp);for(const t of (TRAIL.get(p.hex)||[]).slice(TRK.has(p.hex)?0:-40))pts.push(km(t[0],t[1]))}
+ if(p){pp=km(...livePos(p));pts.push(pp);for(const t of (TRAIL.get(p.hex)||[]).slice(TRK.has(p.hex)?0:-40))if(!MM_NAH||p.d>70||dist(apt.lat,apt.lon,t[0],t[1])<90)pts.push(km(t[0],t[1]))}
  else if(pl&&Math.hypot(...pl)<2000)pts.push(pl);
  const xs=pts.map(q=>q[0]),ys=pts.map(q=>q[1]);
  const cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2;
@@ -1601,7 +1601,7 @@ function drawMini(el,f){
  }else if(!p&&pl)h+=dash(X(0),Y(0),X(pl[0]),Y(pl[1]),COL[k]);
  if(pl&&!via){
   const ox=X(pl[0]),oy=Y(pl[1]);
-  if(ox>8&&ox<W-8&&oy>8&&oy<H-8){const r=ox<W-90;h+=`<circle cx="${ox.toFixed(1)}" cy="${oy.toFixed(1)}" r="5" fill="${COL[k]}" stroke="var(--panel)" stroke-width="2"/><text x="${(ox+(r?9:-9)).toFixed(1)}" y="${(oy+4.5).toFixed(1)}" text-anchor="${r?'start':'end'}" font-size="13" font-weight="700" fill="${COL[k]}" stroke="var(--panel)" stroke-width="3.5" paint-order="stroke" class="mapt">${esc(f.place)}</text>`}
+  if(ox>8&&ox<W-8&&oy>8&&oy<H-8){const r=ox<W-90;h+=`<circle cx="${ox.toFixed(1)}" cy="${oy.toFixed(1)}" r="5" fill="${COL[k]}" stroke="var(--panel)" stroke-width="2"/>`;if(!pp||Math.hypot(X(pp[0])-ox,Y(pp[1])-oy)>60)h+=`<text x="${(ox+(r?9:-9)).toFixed(1)}" y="${(oy+4.5).toFixed(1)}" text-anchor="${r?'start':'end'}" font-size="13" font-weight="700" fill="${COL[k]}" stroke="var(--panel)" stroke-width="3.5" paint-order="stroke" class="mapt">${esc(f.place)}</text>`}
  }
  // INN
  h+=`<circle cx="${X(0).toFixed(1)}" cy="${Y(0).toFixed(1)}" r="13" fill="var(--ink)"/><text x="${X(0).toFixed(1)}" y="${(Y(0)+4).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="800" fill="var(--panel)" class="mapt">${esc(apt.iata)}</text>`;
