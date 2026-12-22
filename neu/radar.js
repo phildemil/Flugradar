@@ -206,7 +206,9 @@ function dHoch(g,t){
 function dPassend(){
  const al=DR.dist,s=DR.s,li=70*s,re=DR.W-70*s,ob=26*s,un=DR.H-34*s,P=[[0,0,0]];for(const f of DR.F.values())P.push([f.x,f.y,Math.max(0,f.h-581)],[f.x,f.y,0]);
  const drin=d=>{DR.dist=d;const K=dKamera();return P.every((p,i)=>{const q=K.pr(...p);return q[2]>K.nah&&(i%2||!i?q[0]>li&&q[0]<re&&q[1]>ob:true)&&q[1]<un})};
- let a=26,b=1500;if(DR.F.size&&!drin(a))for(let i=0;i<12;i++){const m=Math.sqrt(a*b);drin(m)?b=m:a=m}else b=DR.F.size?26:330;DR.dist=al;return Math.max(26,b);
+ let a=26,b=1500;if(DR.F.size&&!drin(a))for(let i=0;i<12;i++){const m=Math.sqrt(a*b);drin(m)?b=m:a=m}else b=DR.F.size?26:330;
+ const q=DR.sperr,unter=d=>{DR.dist=d;const K=dKamera();return q&&[...DR.F.values()].some(f=>{const z=K.pr(f.x,f.y,Math.max(0,f.h-581));return z[0]>q[0]-14*s&&z[0]<q[2]+14*s&&z[1]<q[3]+12*s})};for(let i=0;i<14&&b<1500&&unter(b);i++)b*=1.07;   // keiner versteckt sich unter dem Umschalter
+ DR.dist=al;return Math.max(26,b);
 }
 function dBild(t){
  DR.raf=0;const el=$('#nDrei'),art=N.bild;if(!DART[art]||!el.clientWidth)return;
