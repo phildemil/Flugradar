@@ -3,7 +3,7 @@
 //   Tracker (gibt es genau einmal)   holt Flugtafel, Radar und die Zeiten der Partnerflughäfen, ordnet Flugzeug und Flug zu, merkt sich alles
 //   Worker (jede Anfrage)            liefert der App den fertigen Stand, fragt für die Karte zusätzlich die Flieger im Umkreis ab
 //
-// Adressen: GET /state, GET/POST /settings, GET/POST /push (Meldungen aufs Handy), POST /code, POST /fehler, GET /stand (Zustand und Protokolle zur Fehlersuche, ohne Schiphol-Daten)
+// Adressen: GET /state, GET /plan (fertig gerechnete Check-ins, z. B. für das Widget), GET/POST /settings, GET/POST /push (Meldungen aufs Handy), POST /code, POST /fehler, GET /stand (Zustand und Protokolle zur Fehlersuche, ohne Schiphol-Daten)
 // Quellen: FlyItalyADSB (CC BY-SA 4.0), adsb.lol (ODbL 1.0), Flughafen Innsbruck, Listen der Partnerflughäfen, AeroDataBox.
 // Schlüssel stehen nur als Secrets bei Cloudflare, nie hier.
 
@@ -703,6 +703,7 @@ export class Tracker {
     if (!(await this.s.storage.getAlarm()) || s - T.at > 600) await this.s.storage.setAlarm(now + 500);
     if (u.pathname === '/settings') return json(...await (req.method === 'POST' ? this.stelle(req) : [(await this.L.get('s')) || {}]));
     if (u.pathname === '/code') return json(...await this.code(await req.json().catch(() => ({}))));
+    if (u.pathname === '/plan') return json(await this.plan(now));
     if (u.pathname === '/push') return json(...await (req.method === 'POST' ? this.abo(await req.json().catch(() => ({}))) : this.pushSchluessel().then(v => [{ key: v.pub }])));
     if (u.pathname === '/fehler') { await this.fehler(await req.text()); return new Response(null, { status: 204, headers: CORS }); }
     const snap = await this.L.get('snap');
@@ -774,6 +775,16 @@ export class Tracker {
     const c = this.c; if (c.regeln && now - c.regelnAt < 3600000) return c.regeln;
     const R = await holeJson(SEITE + '/Flugradar/rules.json?x=' + now).catch(() => null); if (R && R.default) { c.regeln = R; c.regelnAt = now; await this.L.put('regeln', R); }
     if (!c.regeln) { const alt = await this.L.get('regeln'); if (alt.default) { c.regeln = alt; c.regelnAt = now - 3300000; } } return c.regeln;
+  }
+  // Der Tag fertig gerechnet: Wer das abruft, muss nur noch anzeigen und nichts mehr über Airlines, Regeln oder Einstellungen wissen
+  async plan(now) {
+    const T = this.T, b = T.b, R = await this.regeln(now), heute = wien(now).slice(0, 10), z = ms => wien(ms).slice(11, 16), o = { tag: heute, stand: b ? b.fetched : null, hinweis: null, checkins: [] };
+    if (!b || !R || b.day !== heute) { o.hinweis = 'Der Plan für heute kommt gleich'; return o; }
+    const alt = now / 1000 - b.fetched, hr = wienStd(now); if (alt > 1200 && hr >= 5 && hr < 23) o.hinweis = 'Stand ' + z(b.fetched * 1000);
+    const V = t => viennaMs(b.day, t), paar = new Map([...zuPaare(b, x => V(x.time))].filter(([, x]) => x.sicher).map(([d, x]) => [d, x.a]));
+    o.checkins = checkins(b, R, (await this.L.get('s')).rules || {}).map(c => {
+      const k = kommentar(c.f, paar.get(c.f), T, V, now); return { flug: flugKurz(c.f), code: PLACE_IATA[String(c.f.place || '').toLowerCase().trim()] || String(c.f.place || '').slice(0, 3).toUpperCase(), ort: c.f.place, ab: c.auf, bis: c.zu, abUhr: z(c.auf), bisUhr: z(c.zu), abflug: z(c.std), ...k };
+    }).sort((x, y) => x.ab - y.ab || x.bis - y.bis); return o;
   }
   // Schickt, was jetzt fällig ist, und sagt, in wie vielen ms das Nächste ansteht
   async melden(now) {
@@ -899,15 +910,28 @@ async function pushSenden(x, m, v) {
   const K = { name: 'ECDSA', namedCurve: 'P-256' }, sig = b64u(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, await crypto.subtle.importKey('jwk', v.priv, K, false, ['sign']), bytes(kopf)));
   return fetch(x.e, { method: 'POST', body: await pushPaket(x, JSON.stringify(m)), headers: { 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '900', Urgency: 'high', Authorization: `vapid t=${kopf}.${sig}, k=${v.pub}` }, signal: AbortSignal.timeout(8000) });
 }
-// Alles, was heute eine Meldung wert ist: {k: auf | zu | land, id, t: Zeitpunkt, f: Flug, ...}. Check-in-Zeiten wie ciOf in der App
-function meldungen(b, T, R, S, now) {
-  const E = [], V = z => viennaMs(b.day, z), al = f => (/^([A-Z0-9]{2})\s/.exec(f.flights[0] || '') || [])[1] || '', ci = new Map();
+const flugKurz = f => String(f.flights[0] || '').replace(/\s0+(?=\d)/, ' ');   // „OS 0677“ → „OS 677“, wie am Kofferanhänger
+// Check-in-Zeiten aller Abflüge wie ciOf in der App: Einzelflug vor eigener Einstellung vor Airline vor Standard, nie vor dem Öffnen des Flughafens. Ausgeblendete Airlines fehlen
+function checkins(b, R, S) {
+  const V = z => viennaMs(b.day, z), L = [];
   for (const f of b.departures || []) {
-    const c = al(f), w = k => { for (const o of [(R.flights || {})[(f.flights[0] || '').replace(/\s+/g, ' ')], ((S.airlines || {})[c]), R.airlines[c], R.default]) if (o && o[k] != null) return o[k]; };
-    const std = V(f.time), auf = Math.max(std - w('open') * 60000, V(R.airportOpensAt)), zu = std - w('close') * 60000, id = zuId('D', f); ci.set(id, zu);
-    if (zuWeg(f) || (S.hidden || []).includes(c) || (S.removed || {})[c] >= b.day) continue;
-    E.push({ k: 'auf', id: 'auf:' + id, t: auf, zu, f }, { k: 'zu', id: 'zu:' + id, t: zu, f });
+    const c = (/^([A-Z0-9]{2})\s/.exec(f.flights[0] || '') || [])[1] || ''; if ((S.hidden || []).includes(c) || (S.removed || {})[c] >= b.day) continue;
+    const w = k => { for (const o of [(R.flights || {})[(f.flights[0] || '').replace(/\s+/g, ' ')], (S.airlines || {})[c], R.airlines[c], R.default]) if (o && o[k] != null) return o[k]; };
+    const std = V(f.time); L.push({ f, id: zuId('D', f), std, auf: Math.max(std - w('open') * 60000, V(R.airportOpensAt)), zu: std - w('close') * 60000 });
   }
+  return L;
+}
+// Der eine Satz neben einem Check-in: {text, art}. art: aus = gestrichen, spaet = Abflug verspätet, da = Flieger ist da, kommt = Flieger landet noch
+function kommentar(f, a, T, V, now) {
+  const inf = f.info || '', m = /(erwartet|verspätet|neue zeit|voraussichtlich)\s*(\d{1,2}:\d{2})/i.exec(inf), uhr = ms => wien(ms).slice(11, 16); if (zuWeg(f)) return { text: 'gestrichen', art: 'aus' };
+  if (m && V(m[2]) - V(f.time) >= 60000) return { text: 'Abflug ' + uhr(V(m[2])), art: 'spaet' }; if (/verspätet|delayed/i.test(inf)) return { text: 'verspätet', art: 'spaet' };
+  if (!a) return { text: '', art: '' }; if (zuWeg(a)) return { text: 'Flieger gestrichen', art: 'aus' };
+  const l = landung(a, T, V, now); if (l && l.da) return { text: 'Flieger da', art: 'da' }; const t = l ? l.t : V(a.time); return t < now - 60000 ? { text: 'noch nicht da', art: 'kommt' } : { text: 'landet ' + uhr(t), art: 'kommt' };
+}
+// Alles, was heute eine Meldung wert ist: {k: auf | zu | land, id, t: Zeitpunkt, f: Flug, ...}
+function meldungen(b, T, R, S, now) {
+  const E = [], V = z => viennaMs(b.day, z), ci = new Map();
+  for (const { f, id, auf, zu } of checkins(b, R, S)) { ci.set(id, zu); if (!zuWeg(f)) E.push({ k: 'auf', id: 'auf:' + id, t: auf, zu, f }, { k: 'zu', id: 'zu:' + id, t: zu, f }); }
   const paar = new Map([...zuPaare(b, x => V(x.time))].filter(([, x]) => x.sicher).map(([d, x]) => [x.a, d]));
   for (const f of b.arrivals || []) {
     if (zuWeg(f)) continue; const d = paar.get(f), id = zuId('A', f), l = landung(f, T, V, now); if (l) E.push({ k: 'land', id: (l.da ? 'da:' : 'land:') + id, ...l, f, ...(d ? { d, zu: ci.get(zuId('D', d)) } : {}) });
@@ -963,7 +987,7 @@ export default {
       return tracker(env, p, { method: 'POST', body, headers: { Authorization: request.headers.get('Authorization') || '' } });
     }
     if (request.method !== 'GET') return json({ error: 'nicht erlaubt' }, 405);
-    if (['/settings', '/push', '/stand'].includes(p)) return tracker(env, p);
+    if (['/settings', '/push', '/plan', '/stand'].includes(p)) return tracker(env, p);
     if (p !== '/state') return json({ ok: true, info: 'Bandplan, privates Projekt: ' + SEITE + '/Flugradar/' });
     // net=fia oder net=lol: nur dieses eine Radarnetz zeigen (zum Vergleichen)
     const full = url.searchParams.get('tr') === '1', net = { fia: 'FlyItalyADSB', lol: 'adsb.lol' }[url.searchParams.get('net')] || null, now = Date.now(), nets = {};

@@ -153,6 +153,11 @@ test('Meldungen: Check-in-Zeiten, Einstellungen und Texte', async () => {
   assert.deepEqual(meldText('auf', [e('auf:dep:OS 0677@14:35')], um('12:35'), x), { g: 'auf', t: 'WAW ist offen', b: 'OS 0677, bis 14:05' });
   assert.deepEqual(meldText('auf', [e('auf:dep:OS 0677@14:35'), e('auf:dep:SK 7944@13:05')], um('12:35'), x), { g: 'auf', t: 'Offen: WAW, ARN', b: 'ARN SK 7944 bis 12:15\nWAW OS 0677 bis 14:05' });
 });
+test('Der Plan kommt fertig gerechnet, das Widget muss nur anzeigen', async () => {
+  const { j } = await hol('/plan'), c = j.checkins.find(x => x.flug === 'U2 8700'); assert.equal(j.tag, '2026-12-21'); assert.equal(j.hinweis, null); assert.equal(j.checkins.length, 4);
+  assert.deepEqual({ ...c, ab: 0, bis: 0 }, { flug: 'U2 8700', code: 'LGW', ort: 'London LGW', ab: 0, bis: 0, abUhr: '15:40', bisUhr: '17:20', abflug: '18:00', text: 'landet 17:12', art: 'kommt' });
+  assert.equal(c.bis, Date.parse('2026-12-21T17:20:00+01:00')); assert.equal(j.checkins.find(x => x.flug === 'OS 108').abUhr, '16:59', 'die eigene Einstellung von oben (111 min) gilt'); assert.ok(j.checkins.every((x, i, L) => !i || L[i - 1].ab <= x.ab));
+});
 test('nach Mitternacht holt der Server den neuen Tag, danach ist bis 5 Uhr Ruhe', async () => {
   const alt = TAFEL, neu = TAFEL.replace('"2026-12-21" selected', '"2026-12-21"').replace('"2026-12-22"', '"2026-12-22" selected'), v = Date.parse('2026-12-22T00:21:00+01:00') - Date.now(); let seite = alt, n = 0;
   const code = `const ECHT = Date, VERSATZ = ${v}; globalThis.Date = class extends ECHT { constructor(...a) { if (a.length) super(...a); else super(ECHT.now() + VERSATZ); } static now() { return ECHT.now() + VERSATZ; } };\n` + fs.readFileSync(new URL('../worker/worker.js', import.meta.url), 'utf8').replaceAll('storage.setAlarm(', 'storage.setAlarm(-VERSATZ + ').replace('TAKT = 15000, RUNDE = 180000', 'TAKT = 300, RUNDE = 9e9').replace('nacht ? 290000', 'nacht ? 200').replace('return 120000;', 'return 300;');
