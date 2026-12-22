@@ -215,14 +215,14 @@ function nLuecken(L){
 function nDetailBlock(x){const g=x.f||x.a;return `<div class="nkz"><b class="z">${esc(nKurz(g.place))}</b><span>${esc(g.flights[0])}</span></div>`+nDetail(x.f,x.a,x.c)}
 function nListe(){
  if(!data||!data.board)return '';
- const S=nStand(),{L,off,bald}=S,O=nOben(S),now=Date.now(),zeigen=x=>!O.includes(x),alt=L.filter(x=>nZu(x)&&zeigen(x)).sort((a,b)=>b.c.close-a.c.close);
+ const S=nStand(),{L,off,bald}=S,O=nOben(S),now=Date.now(),zeigen=x=>!O.includes(x),alt=L.filter(x=>nZu(x)&&zeigen(x)).map(x=>[nFrei(x.f)?fTime(x.f):x.c.close+9e8,x]).sort((a,b)=>b[0]-a[0]).map(x=>x[1]);   // wer noch da ist zuerst, dann der zuletzt Abgeflogene
  // Was oben in den Blöcken steht, kommt hier nur aufgeklappt noch einmal, sonst nicht
  const auf=O.filter(x=>N.auf===fid(x.f)).map(nDetailBlock).join('');
  if(N.liste==='reihe')return auf+nReihe(L);
  const G=nLuecken(L).filter(g=>g[1]>now);const gr=(t,M,art,k='')=>M.length?`<h3 class="ngr">${t}${k?`<small>${k}</small>`:''}</h3>`+(art===null?'':M.map(x=>nZeile(x,art)).join('')):'',Z=off.filter(zeigen),P=bald.filter(zeigen),eilt=Z.filter(x=>nBis(x.c.close)<=N.gross),off2=Z.filter(x=>!eilt.includes(x)),gleich=P.filter(x=>nBis(x.c.open)<=NBALD),erkl='Balken voll = Check-in zu';
  let h=auf+gr('Schließt bald',eilt,'zu',erkl)+gr('Öffnet gleich',gleich,'auf')+gr('Jetzt offen',off2,'',eilt.length?'':erkl)+gr('Später',P.filter(x=>!gleich.includes(x)),null);
  for(const x of bald){const g=G.find(g=>g[1]===x.c.open&&g[0]>now);if(g){h+=`<p class="npa">${hmMs(g[0])} bis ${hmMs(g[1])} nichts offen</p>`;G.splice(G.indexOf(g),1)}if(zeigen(x)&&!gleich.includes(x))h+=nZeile(x)}
- return h+(alt.length?`<button class="nmehr" data-fr="ci">${N.fr.ci?'Frühere ausblenden':alt.length===1?'1 früheren anzeigen':alt.length+' frühere anzeigen'}</button>${N.fr.ci?alt.map(nZeile).join(''):''}`:'');
+ return h+(alt.length?`<button class="nmehr" data-fr="ci">${N.fr.ci?'Frühere ausblenden':alt.length===1?'1 früheren anzeigen':alt.length+' frühere anzeigen'}</button>${N.fr.ci?alt.map(x=>nZeile(x)).join(''):''}`:'');
 }
 // Alles der Reihe nach: öffnet, landet, schließt, fliegt – ein Ereignis pro Zeile
 function nEreignisse(L){
