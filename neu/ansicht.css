@@ -15,7 +15,7 @@ html,body.neu{overflow:hidden!important;margin:0}
 #neu h2{display:block;margin:0!important;font-size:36px;line-height:1;color:var(--ink)}
 #neu :focus-visible,.nfe :focus-visible{outline:3px solid var(--ink);outline-offset:-3px}
 .nic{flex:none;display:block}
-.nurB,.nurM{display:none!important}
+.nurB{display:none!important}
 #nSeiten{display:grid;grid-template-columns:minmax(0,1fr);min-height:0}
 #nCi,#nRa{min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch}
 #nRad{display:flex;flex-direction:column;min-height:0;min-width:0}
@@ -96,6 +96,21 @@ html,body.neu{overflow:hidden!important;margin:0}
 #nFl .numsch{flex:1}
 #neu .numsch button{text-align:center;padding:0 12px}#neu .numsch button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 #nTal{flex:none}#nTal svg{display:block;width:100%;height:auto}
+.trt{display:none}.n-beide .trt{display:block}.n-breit .n-beide #nKa .scope{border-top:0}
+/* Inntal lebendig: Radarwellen im Leerlauf, Lauflicht zur Bahn, Blitzlichter, Aufsetzen */
+:root{--liarr:#c93a08;--lidep:#1b62db}@media (prefers-color-scheme:dark){:root{--liarr:#fff3cf;--lidep:#fff3cf}}
+#nTal .orte g{transition:opacity .5s}#nTal .tf{animation:tein .7s both}#nTal .tf.weg{opacity:0;transition:opacity .8s;animation:none}#nTal .tf>*{transition:opacity .4s}#nTal .fz{cursor:pointer}
+#nTal .licht,#nTal .rad{transition:opacity .9s}#nTal .tf.da .sp{opacity:0;transition:opacity 1.6s}
+#nTal .wel,#nTal .frei{opacity:0;transition:opacity .8s}#nTal .leer .wel,#nTal .leer .frei{opacity:1}#nTal .frei{pointer-events:none}
+#nTal .wel circle{transform:scale(0);animation:none}#nTal .leer .wel circle{animation:twelle 7.8s linear infinite}
+#nTal .ziel{animation:tfluss .9s linear infinite}#nTal .dep .ziel{animation-duration:.7s}
+#nTal .lauf{opacity:0}#nTal .lauf.an{opacity:1}#nTal .lauf circle{opacity:.22}#nTal .lauf.an circle{animation:tlauf 1.15s linear infinite}
+#nTal .blitz{fill:var(--ink);opacity:0;animation:tblitz 1.3s linear infinite}#nTal .blitz.b2{animation-delay:.55s;fill:var(--ink)}
+.twe .w1{animation:tkante 1.5s cubic-bezier(.1,.7,.2,1) both}.twe .w2{animation:tbox 2.4s ease-out both}.twe .w3{animation:tbogen 1.9s cubic-bezier(.1,.6,.3,1) both}
+@keyframes tein{from{opacity:0}}@keyframes twelle{0%{transform:scale(.03);opacity:0}8%{opacity:.75}100%{transform:scale(1);opacity:0}}
+@keyframes tfluss{to{stroke-dashoffset:-9}}@keyframes tlauf{0%{opacity:1}35%,100%{opacity:.22}}@keyframes tblitz{0%,4%{opacity:1}6%,9%{opacity:0}11%,14%{opacity:1}17%,100%{opacity:0}}
+@keyframes tkante{from{transform:scaleX(.05);opacity:1}to{transform:scaleX(3);opacity:0}}@keyframes tbox{0%{opacity:1}55%{opacity:.9}100%{opacity:0}}@keyframes tbogen{from{transform:scale(.1);opacity:.9}to{transform:scale(2.2);opacity:0}}
+@media (prefers-reduced-motion:reduce){#nTal *{animation:none!important;transition:none!important}#nTal .leer .wel circle:first-child{transform:scale(.45);opacity:.4}}
 #nTal text{font-family:Barlow,sans-serif}#nTal text.z{font-family:"Barlow Condensed","Arial Narrow",sans-serif}
 #nRl{flex:none;margin-top:12px;padding-bottom:16px}
 #neu .nrz{position:relative;display:grid;width:100%;grid-template-columns:minmax(0,1fr) 40px 80px;column-gap:8px;align-items:center;padding:10px 20px;border-top:1px solid var(--line)}
@@ -141,12 +156,29 @@ html,body.neu{overflow:hidden!important;margin:0}
 #neu.n-quer .nnav button{height:48px}
 /* Computer: links Check-in, rechts Radar, Tag und Flüge */
 .n-mittel{grid-template-rows:minmax(0,1fr)!important}.n-mittel .nnav,.n-breit .nnav,.n-mittel .nurS,.n-breit .nurS,.n-mittel #nRl,.n-breit #nRl{display:none!important}
-#neu.n-mittel .nz.auf{padding-left:12px}.n-mittel #nSeiten{grid-template-columns:410px minmax(0,1fr)}.n-mittel #nCi{border-right:1px solid var(--line)}
-.n-mittel .nurM{display:grid!important;width:44px;height:44px}
+#neu.n-mittel .nz.auf{padding-left:12px}#nGr,.n-mittel #nSeiten,.n-breit #nSeiten{display:none}.n-mittel #nGr,.n-breit #nGr{grid-row:1/-1;display:flex;flex-direction:column;min-width:0;min-height:0}
+/* Vier Zonen mit Trennlinien zum Ziehen, die Bereiche darin sind verschiebbar */
+#zMitte{flex:1 1 0;display:flex;min-height:0}#zMitte.leer{display:none}
+.zone{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}.zone.leer,.tr.leer{display:none}
+.zone[data-z=mitte]{flex:1 1 0}.zone[data-z=links]{flex:0 0 calc(500px*var(--z))}.zone[data-z=rechts]{flex:0 0 calc(460px*var(--z))}.n-mittel .zone[data-z=links],.n-mittel .zone[data-z=rechts]{flex-basis:410px}
+#zMitte.ohne .zone[data-z=links]:not(.leer),#zMitte.ohne .zone[data-z=links].leer~.zone[data-z=rechts]{flex:1 1 0!important}
+.zone[data-z=unten]{flex:0 0 auto;flex-direction:row;max-height:80vh}#zMitte.leer~.zone[data-z=unten]{flex:1 1 0!important;max-height:none}
+.pan{position:relative;display:flex;flex-direction:column;flex:1 1 0;min-width:0;min-height:0;overflow:hidden}.pan>:not(.griff){flex:1 1 auto;min-height:0;min-width:0}
+.zone[data-z=unten] .pan+.pan{border-left:1px solid var(--line)}
+.n-mittel .zone{overflow-y:auto}.n-mittel .pan{flex:none}.n-mittel .pan:only-child{flex:1 0 auto}.n-mittel .pan.fest,.n-mittel .zone[data-z=unten] .pan{overflow-y:auto}.n-mittel .zone[data-z=unten]{overflow:hidden;max-height:46vh}.n-mittel .zone[data-z=unten] .pan{flex:1 1 0}
+.n-breit .zone[data-z=unten] .pan{max-height:none}
+.tr{position:relative;flex:none;width:1px;background:var(--line);cursor:col-resize;z-index:6;touch-action:none;user-select:none}.tr.quer{width:auto;height:1px;cursor:row-resize}
+.tr::before{content:"";position:absolute;inset:0 -5px}.tr.quer::before{inset:-5px 0}.tr::after{content:"";position:absolute;inset:0 -1px;background:var(--ink);opacity:0;transition:opacity .15s}.tr.quer::after{inset:-1px 0}
+.tr:hover::after,.tr.an::after,.tr:focus-visible::after{opacity:1}#neu .tr:focus-visible{outline:0}
+#neu .griff{position:absolute;left:50%;top:0;z-index:5;width:72px;height:18px;margin-left:-36px;display:grid;place-items:center;cursor:grab;touch-action:none}.griff i{width:34px;height:4px;border-radius:2px;background:var(--line);transition:background .15s,width .15s}
+.pan:hover>.griff i{background:var(--mute)}#neu .griff:hover i,#neu .griff:focus-visible i{background:var(--ink);width:48px}
+.zieht,.zieht *{cursor:grabbing!important;user-select:none}.zieht .pan.weg{opacity:.35}.zieht .zone.leer,.zieht #zMitte.leer{display:flex}.zieht #zMitte .zone.leer{flex:0 0 160px}.zieht>.zone.leer{flex:0 0 96px}.zieht .zone.leer{background:var(--soft)}
+.nzug{position:fixed;left:0;top:0;z-index:90;padding:8px 14px;background:var(--ink);color:var(--bg);font:600 17px/1.2 Barlow,sans-serif;pointer-events:none}
+.nziel{position:fixed;z-index:80;pointer-events:none;box-shadow:0 0 0 3px var(--ink)}.nziel.flaeche{box-shadow:inset 0 0 0 3px var(--ink)}
 .n-mittel #nRad>.nko{padding-left:28px;padding-right:22px}.n-mittel #nRad h2{margin-right:auto!important}.n-mittel #nTal{padding:0 28px}
-.n-mittel #nKa{flex:none;height:clamp(300px,46vh,560px)}
-.n-mittel #nTa{padding:24px 28px 8px}
-.n-mittel #nFl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px;padding:20px 28px 28px}.n-mittel .nfs{padding:0;min-width:0}
+.n-mittel #nKa{flex:1 0 clamp(300px,46vh,560px);min-height:0}.n-mittel .fest #nKa,.n-mittel .zone[data-z=unten] #nKa{flex:1 1 0}
+.n-mittel #nTa{padding:22px 28px 14px}
+.n-mittel #nFl{display:grid;align-content:start;gap:24px 32px;padding:20px 28px 28px}#neu #nFl.neben{grid-template:none/repeat(2,minmax(0,1fr))}.n-mittel .nfs{padding:0;min-width:0}
 .n-mittel .fk,.n-breit .fk{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding-bottom:8px;border-bottom:1px solid var(--line)}#neu.n-mittel .fk .nmehr,#neu.n-breit .fk .nmehr{width:auto;min-height:32px;border:0;font-weight:500;color:var(--mute);text-decoration:underline;text-underline-offset:3px}
 #nTa .kopf{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 20px;margin-bottom:8px}#nTa h2,.n-mittel .nfs h2,.n-breit .nfs h2{font-size:30px!important}
 #nTa .inf{margin-right:auto;font-size:17px;color:var(--ink)}.leg{display:flex;align-items:center;gap:6px;align-self:center;color:var(--mute);font-size:15px}.leg i{width:26px;height:14px;background:var(--blk)}
@@ -165,23 +197,21 @@ html,body.neu{overflow:hidden!important;margin:0}
 .bahn .jl{position:absolute;top:24px;bottom:0;width:2px;margin-left:-1px;background:var(--ink);z-index:2;pointer-events:none}
 .n-mittel .nz.auf,.n-breit .nz.auf,.n-breit .nfz.auf,.n-mittel .nfz.auf{box-shadow:inset 4px 0 0 var(--ink)}#neu.n-mittel .nz.auf,#neu.n-breit .nz.auf,#neu.n-mittel .nfz.auf,#neu.n-breit .nfz.auf{padding-left:12px}
 /* Großer Schirm: alles gleichzeitig */
-.n-breit #nSeiten{grid-template:"kopf kopf kopf" auto "liste radar fluege" minmax(0,1fr) "tag tag tag" auto/calc(500px*var(--z)) minmax(0,1fr) calc(460px*var(--z));grid-row:1/-1}
-.n-breit #nCi,.n-breit #nRa{display:contents}
 .n-breit .nurB{display:flex!important}
-.n-breit #nKopf{grid-area:kopf;zoom:var(--z);display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);grid-template-columns:none}
+.n-breit #nKopf{zoom:var(--z);display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);grid-template-columns:none}
 #neu.n-breit .nb,#neu.n-breit .nb.erst{padding:16px 22px 20px;gap:12px;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}#neu.n-breit .nb.an{border-color:transparent}
 #neu.n-breit .nb .o,#neu.n-breit .nb .u{font-size:19px}.n-breit .nb .u,.n-breit .nin .wtr{margin-top:auto}
 #neu.n-breit .nb .n b{font-size:120px}#neu.n-breit .nb.uhr .n b,#neu.n-breit .nb.jetzt .n b{font-size:96px}#neu.n-breit .nb .n i{font-size:32px}#neu.n-breit .nb .c b{font-size:62px}#neu.n-breit .nb .c b.lang{font-size:34px}#neu.n-breit .nb .c .z:not(b){font-size:27px}
 .nin{display:flex;flex-direction:column;gap:8px;padding:12px 14px 16px 22px;border-bottom:1px solid var(--line)}.nin .o{display:flex;justify-content:space-between;align-items:center;font-size:19px;font-weight:600}#neu .nin .nrd{width:44px;height:44px}
 .nin .uhr{font-size:84px;line-height:.78}.nin .wtr{display:flex;align-items:center;gap:12px;font-size:16px;line-height:1.3;min-height:42px}.nin .wtr b{font-size:40px;line-height:1}
-.n-breit #nCiL{grid-area:liste;zoom:var(--z);min-height:0;display:flex;flex-direction:column;border-right:1px solid var(--line)}.n-breit #nCiL>.nko{padding-bottom:6px}.n-breit .nli{flex:1;min-height:0;overflow-y:auto}
+.n-breit #nCiL{zoom:var(--z);min-height:0;display:flex;flex-direction:column}.n-breit #nCiL>.nko{padding-bottom:6px}.n-breit .nli{flex:1;min-height:0;overflow-y:auto}
 .n-breit .nko{padding:14px 20px 8px}.n-breit h2{font-size:30px!important}
-.n-breit #nRad{grid-area:radar;position:relative}.n-breit #nRad>.nko{position:absolute;left:0;top:0}.n-breit #nRad>.nko,.n-breit #nTal{zoom:var(--z)}.n-beide #nRad .numsch{display:none}.n-breit #nTal{padding:8px 20px 10px}.n-beide #nTal{display:block!important}.n-breit #nKa{flex:1 1 0;min-height:0}.n-beide #nKa{display:flex!important}
+.n-breit #nRad{position:relative}.n-breit #nRad>.nko{position:absolute;left:0;top:0}.n-breit #nRad>.nko,.n-breit #nTal{zoom:var(--z)}.n-beide #nRad .numsch{display:none}.n-breit #nTal{padding:8px 20px 10px}.n-beide #nTal{display:block!important}.n-breit #nKa,.n-beide #nKa{flex:1 1 0!important;min-height:0}.n-beide #nKa{display:flex!important}
 .n-eins #nRad>.nko{right:0}.n-eins.n-karte #nRad>.nko{position:static}.n-eins #nRad{justify-content:flex-end}
-.n-breit #nFl{grid-area:fluege;zoom:var(--z);min-height:0;display:grid;grid-template-rows:repeat(2,minmax(0,1fr));border-left:1px solid var(--line)}
-.n-breit .nfs{overflow-y:auto;padding:0 20px 8px}.n-breit .nfs+.nfs{border-top:1px solid var(--line)}.n-breit .fk{position:sticky;top:0;z-index:1;background:var(--bg);padding:12px 0 6px}
+.n-breit #nFl{zoom:var(--z);min-height:0;display:grid;grid-template-rows:repeat(2,minmax(0,1fr))}
+.n-breit .nfs{overflow-y:auto;padding:0 20px 8px}.n-breit .nfs+.nfs{border-top:1px solid var(--line)}#neu.n-breit #nFl.neben .nfs+.nfs{border:0;border-left:1px solid var(--line)}#neu.n-breit #nFl.neben{grid-template:minmax(0,1fr)/repeat(2,minmax(0,1fr))}.n-breit .fk{position:sticky;top:0;z-index:1;background:var(--bg);padding:12px 0 6px}
 #neu.n-breit .nfz{padding:6px 0}#neu.n-breit .nfz.auf{padding-left:12px}.n-breit .nfz>.z{font-size:26px}.n-breit .nfz .t{display:flex;align-items:baseline;gap:8px}.n-breit .nfz .t small{white-space:nowrap}.n-breit .nfz .s{max-width:170px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.n-breit #nTa{grid-area:tag;zoom:var(--z);padding:12px 20px 16px;border-top:1px solid var(--line);max-height:46vh;overflow-y:auto}
+.n-breit #nTa{zoom:var(--z);padding:14px 20px 16px;overflow-y:auto}.n-breit .zone[data-z=unten] .pan{flex-basis:auto}
 .n-breit #nKa .scope{border-top:1px solid var(--line)}
 .n-breit #nWarn{flex:none}
 /* Nur zwei Farben: auch Verweise und „sicher“ bleiben neutral */

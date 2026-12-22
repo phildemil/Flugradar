@@ -45,6 +45,12 @@ function nWo(p){
  return nBei(...livePos(p));
 }
 // Selbst beobachtete Landung – nur von heute: Gemerktes von gestern trägt dieselbe Flugnummer und Uhrzeit
+// Minuten bis zur Landung. Auf dem letzten Stück aus Entfernung und Tempo: dort ist das genauer als jede Tafelzeit.
+function nEta(p){
+ const e=arrEta(p);if(e==null||p.trk==null||!(p.gs>60)||p.d>30)return e;
+ const [la,lo]=livePos(p),d=dist(la,lo,apt.lat,apt.lon),hin=Math.cos((bearing(la,lo,apt.lat,apt.lon)-p.trk)*R),m=d/(Math.min(p.gs,200)*1.852/60);
+ return hin>.85&&m<5?m:e;
+}
 const nGel=a=>{const L=LANDED[akey(a)];return L&&Math.abs(L.at-fTime(a))<3*3600e3&&L.at<=Date.now()?L:null};
 // Ankunft, immer mit einer Zeit: „landet 17:07“. Ändert sich etwas, steht einfach die neue Zeit da.
 // {zeit, t: Text, wo: Ort, lauf: ist unterwegs (farbig), da: gelandet, m: Minuten, p: Flugzeug}
@@ -52,7 +58,7 @@ function nAnk(a){
  if(!a)return null;
  const land=/gelandet\s*(\d{1,2}:\d{2})?/i.exec(a.info||''),P=nP(a),p=P&&!P.ghost?P:null,luft=p&&!p.ground,now=Date.now();
  const mit=(o,zeit)=>({zeit,t:(o.da?'gelandet ':'landet ')+hmMs(zeit),wo:'',lauf:false,p:P,m:o.da?null:Math.max(0,(zeit-now)/60000),...o});
- if(luft&&p.d>5){const e=arrEta(p);return mit({wo:nWo(p),lauf:true},e==null?fTime(a):now+Math.max(0,e)*60000)}
+ if(luft&&p.d>5){const e=nEta(p);return mit({wo:nWo(p),lauf:true},e==null?fTime(a):now+Math.max(0,e)*60000)}
  if(land||nGel(a))return mit({da:true},land&&land[1]?tOf(land[1]):nGel(a)?nGel(a).at:fTime(a));
  if(luft)return mit({t:'landet gerade',lauf:true,m:0},now);
  if(nAus(a))return{zeit:fTime(a),t:'gestrichen',wo:'',lauf:false,aus:true,p:null,m:null};
@@ -62,9 +68,9 @@ function nAnk(a){
  if(P)return mit({wo:nWo(P),...(spaet?{t:'noch nicht da',m:null}:{})},T);
  return mit(spaet?{t:'noch nicht da',m:null}:{},T);
 }
-const nFrei=f=>/gestar ?tet|abgeflogen/i.test(f.info||'');
+// Abflug ist weg: laut Tafel oder weil sein Flieger schon in der Luft ist (die Tafel hinkt ein paar Minuten nach)
+const nFrei=f=>/gestar ?tet|abgeflogen/i.test(f.info||'')||!!(f.kind==='dep'&&nP(f)&&!f.p.ghost&&!f.p.ground&&f.p.gs>80);
 // Der Flieger zu einem Abflug, nur wenn es sicher derselbe ist. Ist der Abflug schon weg, kann es nicht der sein, der erst später landet.
-const NZOOM='currentCSSZoom' in Element.prototype;                        // neuere Browser messen Höhen schon ohne den Vergrößerungsfaktor
 const nPaar=f=>{const a=PAIR.get(f);return a&&PAIRSURE.has(f)&&!(nFrei(f)&&!/gelandet/i.test(a.info||'')&&fTime(a)>fTime(f))?a:null};
 const nAbT=f=>(nFrei(f)?'weg ':'Abflug ')+hmMs(fTime(f));
 const nNeu=f=>Math.abs(fTime(f)-tOf(f.time))>=60000&&/erwartet|verspätet|neue zeit|voraussichtlich/i.test(f.info||'');   // andere Zeit als geplant
@@ -120,8 +126,8 @@ function nKopf(){
    rechts:nNeu(f)?esc(nAbT(f).replace('Abflug','Abflug jetzt')):zu?'seit '+hmMs(c.open):'bis '+hmMs(c.close)})+
    (w?`<div class="nfl">${nSym(a)||nIc('arr',26,'','hell')}<b class="t">${esc(/^(bei|über) /.test(w.wo)?'Flieger '+w.wo:nFl(w,nEng(f,w)))}</b>${w.lauf&&w.m!=null&&m<60?`<b class="z">${nMin(m)}</b>`:''}${nVoll(`data-auf="${esc(fid(f))}"`,`${nFl(w)}, mehr Infos`)}</div>`:'')+'</div>');
  }
- if(!off.length&&!bald.length){const alt=nGestern(),z=L.length?Math.max(...L.map(x=>x.c.close)):0;H.push(`<div class="nb erst leer"><span class="o"><b>Check-in</b><span>${uhr}</span></span><p class="z">${alt?'Der Plan für heute kommt noch':L.length?'Heute ist alles zu':'Heute kein Check-in'}</p>${alt?'<span class="u"><span>Die Flugtafel ist noch von gestern</span></span>':z?`<span class="u"><span>seit ${hmMs(z)}</span></span>`:''}</div>`)}
- else if(!breit)H.push(`<div class="nruh"><h2 class="z">Check-in</h2><span>${uhr}</span></div>`);
+ if(!breit)H.push(`<div class="nruh"><h2 class="z">Check-in</h2><span>${uhr}</span>${N.form==='mittel'?`<button class="nrd" data-n="ein" aria-label="Einstellungen">${NRAD}</button>`:''}</div>`);
+ if(!off.length&&!bald.length){const alt=nGestern(),z=L.length?Math.max(...L.map(x=>x.c.close)):0;H.push(`<div class="nleer"><p class="z">${alt?'Der Plan für heute kommt noch':L.length?'Heute ist alles zu':'Heute kein Check-in'}</p><span>${alt?'Die Flugtafel ist noch von gestern':z?'seit '+hmMs(z):''}</span></div>`)}
  return H.join('')+(breit?nInfo():'');
 }
 function nZeile(x,art){                                                // art: 'zu' schließt bald, 'auf' öffnet gleich, sonst normale Zeile
@@ -197,42 +203,172 @@ function nFluege(kind){
 }
 
 // ---------- Radar: das Inntal von der Seite (links Westen, rechts Osten) ----------
-function nTal(){
- const el=$('#nTal');const W=Math.round(el.clientWidth-(N.form==='schmal'?0:N.form==='breit'?40:56));if(W<200)return;
- const imTal=planes.some(p=>kindOf(p)!=='oth'&&!p.ghost&&!p.ground&&p.alt!=null&&nImTal(...livePos(p),nM(p.alt)));
- const eng=W<600,H=N.beide?(imTal?232:112):N.form==='breit'?Math.max(250,Math.min(420,$('#nRad').clientHeight/N.z-20)):250,fl=H-34,half=W/2-(eng?10:24),sp=64,ex=eng?.75:1,big=eng?1.9:2.2;
- const X=k=>W/2+Math.sign(k)*Math.min(half+30,(Math.abs(k)/sp)**ex*half),Y=m=>Math.max(26,fl-(Math.max(560,m)-560)/(4200-560)*(fl-36));
- let s=`<line x1="0" x2="${W}" y1="${fl}" y2="${fl}" stroke="var(--ink)" stroke-width="2"/>`;
- for(const n of W<350?['Imst','Telfs','Schwaz']:eng?['Imst','Telfs','Zirl','Hall','Schwaz','Kufstein']:['Landeck','Imst','Telfs','Zirl','Hall','Schwaz','Rattenberg','Kufstein']){
-  const o=NTAL.find(o=>o[0]===n),x=X(nKmO(o[2])),w=n.length*7.6,[an,tx]=x-w/2<6?['start',6]:x+w/2>W-6?['end',W-6]:['middle',x];
-  s+=`<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${fl}" y2="${fl+6}" stroke="var(--ink)" stroke-width="2"/><text x="${tx.toFixed(1)}" y="${fl+23}" text-anchor="${an}" font-size="15" fill="var(--ink)">${n}</text>`;
- }
- s+=`<rect x="${(W/2-22).toFixed(1)}" y="${fl}" width="44" height="25" fill="var(--ink)"/><text x="${W/2}" y="${fl+18}" text-anchor="middle" font-size="16" font-weight="700" fill="var(--bg)">INN</text>`;
- const P=[];
- for(const p of planes){
-  const k=kindOf(p);if(k==='oth'||p.ghost||p.ground||p.alt==null)continue;
-  const [la,lo]=livePos(p),m=nM(p.alt);if(!nImTal(la,lo,m))continue;
-  const km0=nKmO(lo);P.push({p,k,km:km0,m,x:X(km0),y:Y(m)});
- }
- P.sort((a,b)=>(a.k==='dep')-(b.k==='dep')||Math.abs(a.km)-Math.abs(b.km));
- const ln=q=>'M'+q.map(([a,b])=>a.toFixed(1)+' '+b.toFixed(1)).join('L'),BX=P.map(q=>[q.x-20,q.y-17,q.x+20,q.y+17]).concat([[W/2-24,fl-2,W/2+24,fl+26]]);let out='';
- for(const q of P){
-  const col=q.k==='arr'?'var(--arr)':'var(--dep)',tr=(TRAIL.get(q.p.hex)||[]).filter(t=>t[3]!=null&&t[3]>0&&nImTal(t[0],t[1],nM(t[3]))).map(t=>[nKmO(t[1]),nM(t[3])]);
-  const pts=(q.k==='arr'?tr.filter(t=>Math.abs(t[0])>=Math.abs(q.km)-1).slice(-14):tr).map(([a,b])=>[X(a),Y(b)]);
-  if(q.k==='dep')pts.unshift([W/2,fl]);
-  if(pts.length)s+=`<path d="${ln([...pts,[q.x,q.y]])}" fill="none" stroke="${col}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" opacity=".6"/>`;
-  if(q.k==='arr')s+=`<path d="${ln(Array.from({length:21},(_,i)=>[X(q.km*(1-i/20)),Y(q.m+(581-q.m)*i/20)]))}" fill="none" stroke="${col}" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round"/>`;
-  // Nase zeigt nach Osten oder Westen, je nach echtem Kurs (fliegt er quer zum Tal: Ankunft zu INN hin, Abflug weg); leicht geneigt beim Steigen und Sinken
-  const quer=q.p.trk==null||Math.abs(Math.sin(q.p.trk*R))<.5,ost=quer?(q.k==='arr')!==(q.km>0):Math.sin(q.p.trk*R)>=0,nei=q.p.vr<-200?8:q.p.vr>200?-10:0;
-  out+=`<g data-hex="${esc(q.p.hex)}" style="cursor:pointer"><path d="${NPL}" transform="translate(${q.x.toFixed(1)} ${q.y.toFixed(1)}) rotate(${ost?90+nei:-90-nei}) scale(${big})" fill="${col}" stroke="var(--bg)" stroke-width="1"/><circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="24" fill="transparent"/></g>`;
-  // Beschriftung dort, wo Platz ist – sonst bleibt sie weg, die Liste nennt ihn trotzdem
-  const e=q.k==='arr'?arrEta(q.p):null,t=q.k==='arr'?(e==null?nBei(...livePos(q.p)):nMin(Math.max(0,e))):'weg',n=nKurz(q.p.fl.place)+' '+q.p.fl.flights[0],w=Math.max(t.length*(eng?11:12.5),n.length*8.4),d=q.km>=0?1:-1;
-  const c=[[d,26],[-d,-20],[d,-20],[-d,26]].map(([sd,dy])=>{const x=q.x+24*sd,y=q.y+dy;return{x,y,an:sd>0?'start':'end',r:[sd>0?x:x-w,y-22,sd>0?x+w:x,y+22]}}).find(c=>c.r[0]>4&&c.r[2]<W-4&&c.r[1]>2&&c.r[3]<fl-1&&!BX.some(b=>!(c.r[2]<b[0]||c.r[0]>b[2]||c.r[3]<b[1]||c.r[1]>b[3])));
-  if(c){BX.push(c.r);out+=`<text class="z" x="${c.x.toFixed(1)}" y="${c.y.toFixed(1)}" text-anchor="${c.an}" font-size="${eng?26:30}" font-weight="700" fill="var(--ink)" stroke="var(--bg)" stroke-width="4" paint-order="stroke">${esc(t)}</text><text x="${c.x.toFixed(1)}" y="${(c.y+18).toFixed(1)}" text-anchor="${c.an}" font-size="16" fill="var(--ink)" stroke="var(--bg)" stroke-width="4" paint-order="stroke">${esc(n)}</text>`}
- }
- if(!P.length)s+=`<text x="${W/2}" y="${N.beide?fl-24:fl/2+16}" text-anchor="middle" font-size="17" fill="var(--mute)">Gerade kein Flieger im Inntal</text>`;
- nSet('nTal',`<svg role="img" aria-label="Inntal von der Seite, links Westen, rechts Osten${P.map(q=>'. '+esc(q.p.fl.flights[0])+' '+esc(nBei(...livePos(q.p)))).join('')}" viewBox="0 0 ${W} ${H}">${s}${out}</svg>`);
+// ---------- Inntal von der Seite, lebendig ----------
+// Alles bleibt stehen und wird nur bewegt: nTal() plant alle 2 s (wer ist da, wohin mit der Schrift), tBild() zeichnet jedes Bild dazwischen.
+// Ist kein Flieger da, laufen nur leise Radarwellen; das kostet kaum Strom.
+const RUHIG=matchMedia('(prefers-reduced-motion:reduce)');
+const TPL='M24 .9C22.4-1.9 18.6-3.6 14-3.6L-13-3.6L-20.4-12.6L-24.6-12.6L-21.4-3.2L-25.6-2.2C-21 .8-15.6 3.4-10 3.4L15 3.4C19.4 3.4 23 2.8 24 .9Z',TFL='M5.6 1L-9.4 6.6L-13 6.6L-4.6.6Z',TTW='M7.6 3.2L1 3.2L-.4 4.4L-.4 6L1 7L7 7Q8.6 5.2 7.6 3.2Z',TLW='M-17.6-2.6L-25-5L-27.2-5L-23.4-1.8Z';
+const T={F:new Map(),sp:64,top:4200,W:0,H:0,el:null,raf:0,last:0,demo:0};
+const TVOR=['Telfs','Schwaz','Imst','Kufstein','Hall','Zirl','Landeck','Rattenberg','Wattens','Jenbach','Wörgl','Silz'];
+const tX=k=>T.W/2+Math.sign(k)*(Math.abs(k)/T.sp)**T.ex*T.half,tY=m=>Math.max(T.ob,T.fl-(Math.max(581,m)-581)/(T.top-581)*(T.fl-T.ob-10));
+const nZahl=n=>String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g,'\u202f');
+function tDemo(t){                                                      // Vorführung im Zeitraffer: eine Landung, danach ein Start
+ const L=[],u=Math.min(1,t/34),km=62*(1-u)**1.12;
+ if(t<44)L.push({hex:'demo1',k:'arr',name:'LGW U2 8693',zeit:Date.now(),km:t<34?km:0,m:t<34?Math.min(4000,581+km*56):581,gs:t<34?138+150*Math.min(1,km/45):60,vr:-900,ost:false,eta:km/5.4,boden:t>=34});
+ if(t>46&&t<76){const s=t-49,k=s<0?0:-62*(s/27)**1.35;L.push({hex:'demo2',k:'dep',name:'AMS HV 6602',km:k,m:s<0?581:581+Math.min(3900,s*150),gs:s<0?60+30*(s+3):150+Math.max(0,s)*7,vr:s<0?0:2400,ost:false,boden:s<0,roll:s<0})}
+ return t>=78?null:L;
 }
+function tJetzt(){                                                      // wer ist gerade im Bild
+ if(T.demo){const L=tDemo((performance.now()-T.demo)/1000);if(L)return L;T.demo=0}
+ const now=Date.now(),L=[];
+ for(const p of planes){
+  const k=kindOf(p);if(k==='oth'||p.ghost)continue;
+  const f=T.F.get(p.hex),name=nKurz(p.fl.place)+' '+p.fl.flights[0];
+  if(p.ground){
+   if(!(p.d<8))continue;
+   if(k==='dep'){if(p.gs>35)L.push({hex:p.hex,p,k,name,km:0,m:581,gs:p.gs,vr:0,ost:f?f.ost:p.trk==null||Math.sin(p.trk*R)>=0,boden:true,roll:true})}
+   else{const w=nAnk(p.fl),z=w&&w.da?w.zeit:null;if(f&&(!f.land||now-f.landT<90000)||z&&now-z<90000&&now>=z)L.push({hex:p.hex,p,k,name,km:0,m:581,gs:p.gs||0,vr:0,ost:f?f.ost:false,boden:true,zeit:z||now})}
+   continue;
+  }
+  if(p.alt==null)continue;
+  const [la,lo]=livePos(p),dt=Math.min(25,Math.max(0,now/1000-(data.generated-(p.seen||0)))),m=Math.max(590,nM(p.alt+(p.vr||0)/60*dt));if(!nImTal(la,lo,nM(p.alt)))continue;
+  const km=nKmO(lo),quer=p.trk==null||Math.abs(Math.sin(p.trk*R))<.5;
+  L.push({hex:p.hex,p,k,name,km,m,gs:p.gs,vr:p.vr,ost:quer?(k==='arr')!==(km>0):Math.sin(p.trk*R)>=0,eta:k==='arr'?nEta(p):null});
+ }
+ return L;
+}
+const tE=(n,a,h)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',n);for(const k in a)e.setAttribute(k,a[k]);if(h!=null)e.innerHTML=h;return e};
+function tNeu(f){                                                       // die Teile eines Fliegers, einmal angelegt
+ const c=f.k==='arr'?'var(--arr)':'var(--dep)',id='tl'+f.hex;
+ f.g=tE('g',{class:'tf '+f.k});
+ f.g.innerHTML=`<defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${c}" stop-opacity="0"/><stop offset=".35" stop-color="${c}" stop-opacity=".45"/><stop offset="1" stop-color="${c}" stop-opacity=".95"/></linearGradient></defs><path class="sp" fill="none" stroke="url(#${id})" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/><path class="ziel" fill="none" stroke="${c}" stroke-width="2" stroke-dasharray="2 7" stroke-linecap="round"/><line class="lot" stroke="${c}" stroke-width="1.5" stroke-dasharray="1 4" stroke-linecap="round"/><circle class="fuss" r="3.5" fill="${c}"/><g class="lauf">${Array.from({length:9},(_,i)=>`<circle r="2.8" fill="${c}" style="animation-delay:${(i*.09).toFixed(2)}s"/>`).join('')}</g>
+<g class="fz" data-hex="${esc(f.hex)}"><path class="licht" d="M23 1.4L104 -11L104 26Z" fill="url(#tL${f.k})"/><g class="rad" stroke="${c}" stroke-width="1.6" fill="${c}"><path d="M15.5 3L16 8M-3.6 4L-3.6 8.4" fill="none"/><circle cx="16" cy="8.6" r="1.7" stroke="none"/><circle cx="-3.6" cy="9" r="2" stroke="none"/></g><path d="${TLW}" fill="${c}"/><path d="${TPL}" fill="${c}"/><path d="${TTW}" fill="${c}" stroke="var(--bg)" stroke-width=".9"/><path d="${TFL}" fill="${c}" stroke="var(--bg)" stroke-width=".9"/><path d="M19.6-1.5L16.4-1.5" stroke="var(--bg)" stroke-width="1.3" stroke-linecap="round"/><circle class="blitz" cx="-23.2" cy="-13.6" r="2.1"/><circle class="blitz b2" cx="-12" cy="7.4" r="1.7"/><circle r="30" fill="transparent"/></g>
+<g class="tx"><text class="z t1" font-size="${T.eng?28:32}" font-weight="700" fill="var(--ink)" stroke="var(--bg)" stroke-width="5" paint-order="stroke"></text><text class="t2" y="19" font-size="16" fill="var(--ink)" stroke="var(--bg)" stroke-width="4" paint-order="stroke"></text><text class="t3" y="36" font-size="14" fill="var(--mute)" stroke="var(--bg)" stroke-width="4" paint-order="stroke"></text></g>`;
+ for(const k of['sp','ziel','lot','fuss','lauf','fz','licht','rad','tx','t1','t2','t3'])f['$'+k]=f.g.querySelector('.'+k);
+ f.$lg=f.g.querySelector('linearGradient');f.$li=[...f.$lauf.children];f.$t2.textContent=f.name;
+ T.$F.append(f.g);
+}
+function tWelle(k){                                                     // Aufsetzen oder Abheben: Lichtkante läuft die Bahn entlang, INN leuchtet kurz
+ if(RUHIG.matches)return;
+ const c=k==='arr'?'var(--arr)':'var(--dep)',g=tE('g',{class:'twe',transform:`translate(${T.W/2} ${T.fl})`},`<rect class="w1" x="-150" y="-2" width="300" height="4" fill="${c}"/><rect class="w2" x="-22" y="0" width="44" height="25" fill="${c}"/><path class="w3" d="M-60 0A60 60 0 0 1 60 0" fill="none" stroke="${c}" stroke-width="2" vector-effect="non-scaling-stroke"/>`);
+ T.$W.append(g);setTimeout(()=>g.remove(),2600);
+}
+function nTal(){
+ const el=$('#nTal'),breit=N.form==='breit',W=Math.round(el.clientWidth-(N.form==='schmal'?0:breit?40:56));if(W<200)return;
+ const eng=W<600,H=N.beide?Math.round(Math.max(130,Math.min(N.radH-190,N.an&&N.an.h.tal?N.an.h.tal*innerHeight/N.z:Math.max(180,Math.min(300,N.radH*.42))))):N.radH?Math.max(200,Math.min(460,N.radH-20)):264;
+ if(!T.el||T.el.parentElement!==el||T.W!==W||T.H!==H){
+  T.W=W;T.H=H;T.fl=H-34;T.ob=breit&&!N.beide?70:30;T.eng=eng;T.half=W/2-(eng?10:24);T.ex=eng?.75:1;T.big=eng?1.05:Math.max(1.2,Math.min(1.7,H/165));
+  T.el=tE('svg',{role:'img',viewBox:`0 0 ${W} ${H}`});
+  T.el.innerHTML=`<defs>${['arr','dep'].map(k=>`<linearGradient id="tL${k}" x1="0" x2="1"><stop offset="0" stop-color="var(--li${k})" stop-opacity=".5"/><stop offset="1" stop-color="var(--li${k})" stop-opacity="0"/></linearGradient>`).join('')}<clipPath id="tOben"><rect width="${W}" height="${T.fl}"/></clipPath></defs>
+<g class="wel" clip-path="url(#tOben)">${[0,1,2].map(i=>`<circle cx="${W/2}" cy="${T.fl}" r="${Math.round(W/2)}" fill="none" stroke="var(--mute)" stroke-width="1.5" vector-effect="non-scaling-stroke" style="transform-origin:${W/2}px ${T.fl}px;animation-delay:${-i*2.6}s"/>`).join('')}</g>
+<g class="orte">${NTAL.map(o=>`<g data-o="${o[0]}"><line y2="6" stroke="var(--ink)" stroke-width="2"/><text y="23" text-anchor="middle" font-size="15" fill="var(--ink)">${o[0]}</text></g>`).join('')}</g>
+<line x2="${W}" y1="${T.fl}" y2="${T.fl}" stroke="var(--ink)" stroke-width="2"/><rect x="${W/2-22}" y="${T.fl}" width="44" height="25" fill="var(--ink)"/><g class="wv"></g><text x="${W/2}" y="${T.fl+18}" text-anchor="middle" font-size="16" font-weight="700" fill="var(--bg)">INN</text><g class="tfs"></g>
+<g class="frei" text-anchor="middle"><text class="f1" x="${W/2}" y="${Math.round(T.fl/2-8+(H<200?6:0))}" font-size="16" fill="var(--mute)" stroke="var(--bg)" stroke-width="6" paint-order="stroke"></text><text class="z f2" x="${W/2}" y="${Math.round(T.fl/2+22+(H<200?6:0))}" font-size="${eng?26:30}" font-weight="700" fill="var(--ink)" stroke="var(--bg)" stroke-width="6" paint-order="stroke"></text></g><text class="dem" x="${N.form==='schmal'?20:breit?W:0}" y="${breit?18:14}" ${breit?'text-anchor="end"':''} font-size="14" fill="var(--mute)"></text>`;
+  el.replaceChildren(T.el);T.$O=[...T.el.querySelectorAll('.orte>g')];T.$F=T.el.querySelector('.tfs');T.$W=T.el.querySelector('.wv');T.$f1=T.el.querySelector('.f1');T.$f2=T.el.querySelector('.f2');T.$d=T.el.querySelector('.dem');T.ort='';
+  for(const f of T.F.values())tNeu(f);
+ }
+ T.zu=0;tPlan();
+ if(RUHIG.matches){for(const f of T.F.values())f.dx=null;tBild(performance.now(),true)}else if(T.F.size&&!T.raf){T.last=performance.now();T.raf=requestAnimationFrame(tBild)}else if(!T.F.size)tOrte();
+}
+function tPlan(){
+ const now=Date.now(),L=tJetzt(),da=new Set(L.map(q=>q.hex));
+ for(const q of L){
+  let f=T.F.get(q.hex);
+  if(!f){f={hex:q.hex,k:q.k,name:q.name,km:q.km,m:q.m,gs:q.gs||0,nei:0,ost:q.ost,an:now,roll:q.roll};if(q.k==='dep'&&!q.boden&&Math.abs(q.km)<9&&q.m<2200){f.km=0;f.m=581;f.boden=true}T.F.set(q.hex,f);tNeu(f)}
+  f.q=q;f.weg=0;
+  if(q.zeit&&f.k==='arr'&&q.boden)f.zeit=q.zeit;
+  const tr=q.p?(TRAIL.get(q.p.hex)||[]).filter(t=>t[3]!=null&&t[3]>0&&nImTal(t[0],t[1],nM(t[3]))).map(t=>[nKmO(t[1]),nM(t[3])]):f.tr||[];
+  f.tr=q.p?(q.k==='arr'?tr.slice(-16):tr):tr;
+ }
+ for(const f of T.F.values())if(!da.has(f.hex)){
+  // Signal knapp vor der Bahn weg = gelandet (tief im Tal reißt es oft ab); sonst ist er aus dem Bild geflogen
+  if(f.k==='arr'&&!f.q.boden&&!f.land&&Math.abs(f.km)<7&&f.m<1100)f.q={...f.q,km:0,m:581,gs:0,boden:true,p:null};
+  if(!f.weg&&(!f.land||now-f.landT>(f.q.p===undefined?9000:90000)))f.weg=now;
+  if(f.weg&&now-f.weg>900){f.g.remove();T.F.delete(f.hex)}else if(f.weg)f.g.classList.add('weg');
+ }
+ // Kamera: sind alle Flieger nah bei Innsbruck, rückt das Bild heran
+ const K=[...T.F.values()].filter(f=>!f.weg),nah=K.length&&K.every(f=>Math.abs(f.q.km)<=(T.nah?25:20)&&f.q.m<(T.nah?2700:2400));T.nah=nah;T.spZ=nah?26:64;T.topZ=nah?2700:4200;
+ T.el.classList.toggle('leer',!T.F.size);
+ T.el.setAttribute('aria-label','Inntal von der Seite, links Westen, rechts Osten'+K.map(f=>'. '+f.name+(f.q.p&&!f.q.boden?' '+nBei(...livePos(f.q.p)):'')).join(''));
+ const d=T.demo?'Vorführung im Zeitraffer':'';if(T.$d.textContent!==d)T.$d.textContent=d;
+ if(!T.F.size){
+  const b=data&&data.board||{},A=(b.arrivals||[]).map(a=>({a,w:nAnk(a)})).filter(x=>!x.w.da&&!x.w.aus&&x.w.m!=null&&x.w.zeit>now-60000).sort((x,y)=>x.w.zeit-y.w.zeit)[0],D=(b.departures||[]).filter(f=>!nFrei(f)&&!nAus(f)&&fTime(f)>now-60000).sort((x,y)=>fTime(x)-fTime(y))[0];
+  const ank=A&&(!D||A.w.zeit<=fTime(D)),f=ank?A.a:D,z=f&&(ank?A.w.zeit:fTime(f)),m=z&&(z-now)/60000,s=f?`${nKurz(f.place)} ${f.flights[0]} ${ank?'landet':'startet'} ${m<59.5?m<1?'jetzt':'in '+nMin(m):'um '+hmMs(z)}`:'';
+  const a=f?'Gerade kein Flieger im Inntal. Als Nächstes:':'Gerade kein Flieger im Inntal';if(T.$f1.textContent!==a)T.$f1.textContent=a;if(T.$f2.textContent!==s)T.$f2.textContent=s;
+ }
+ tSchrift();
+}
+function tSchrift(){                                                    // Schrift dorthin, wo Platz ist; bleibt möglichst auf ihrer Seite
+ const BX=[[T.W/2-26,T.fl-2,T.W/2+26,T.fl+26]];if(N.form==='breit')BX.push([0,0,130,44],...(N.beide?[]:[[T.W-215,0,T.W,48]]));
+ if(T.demo)BX.push(N.form==='breit'?[T.W-190,0,T.W,24]:[0,0,190,20]);
+ const P=[...T.F.values()].filter(f=>!f.weg);for(const f of P)f.zx=tX(f.km),f.zy=Math.min(tY(f.m),T.fl-11*T.big);
+ for(const f of P)BX.push([f.zx-26*T.big,f.zy-13*T.big,f.zx+26*T.big,f.zy+9*T.big]);
+ const LN=[];for(const f of P){                                         // Spur, Weg voraus und Lichtkegel möglichst nicht überschreiben
+  const s=f.ost?1:-1;for(const [a,b]of f.tr||[])if(!f.land&&(f.k==='arr')===(Math.abs(a)>Math.abs(f.km)))LN.push([tX(a),tY(b)]);
+  if(f.k==='arr'&&!f.land)for(let i=1;i<14;i++)LN.push([tX(f.km*(1-i/14)),tY(f.m+(581-f.m)*i/14)]);else if(f.k==='dep'&&!f.boden)for(let i=1;i<6;i++)LN.push([f.zx+s*(30+i*16),f.zy-6*i]);
+  if(T.fl-f.zy>34&&!f.land)for(let y=f.zy+16;y<T.fl-6;y+=14)LN.push([f.zx,y]);
+  if(f.m<3000&&!f.land)for(let i=1;i<6;i++)LN.push([f.zx+s*(26+i*14)*T.big,f.zy+i*2]);
+ }
+ for(const f of P){
+  tText(f);const w=Math.max(f.$t1.getComputedTextLength(),f.$t2.getComputedTextLength(),f.$t3.textContent?100:0)+2,o=26*T.big+8,vor=f.ost?1:-1;
+  const h0=-14*T.big-44,C=(f.k==='arr'?[[0,h0,'m'],[-vor,32],[vor,h0],[-vor,h0],[vor,46],[0,9*T.big+32,'m'],[1.2*vor,30-f.zy],[2.6*vor,h0+14],[2.6*vor,46]]:[[0,h0,'m'],[vor,38],[-vor,h0],[vor,h0],[-vor,60],[0,9*T.big+32,'m'],[-2.2*vor,h0]]).map(([s,y,m],i)=>({i,x:m?-w/2:s>0?o*Math.abs(s):-o*Math.abs(s)-w,y}));
+  const frei=c=>{const x=f.zx+c.x,y=f.zy+c.y,r=[x,y-24,x+w,y+(f.$t3.textContent?40:23)];return r[0]>4&&r[2]<T.W-4&&r[1]>2&&r[3]<T.fl-1&&!BX.some(b=>!(r[2]<b[0]||r[0]>b[2]||r[3]<b[1]||r[1]>b[3]))&&r};
+  const F=C.map(c=>({c,r:frei(c)})).filter(q=>q.r);for(const q of F)q.n=LN.filter(([a,b])=>a>q.r[0]-4&&a<q.r[2]+4&&b>q.r[1]&&b<q.r[3]).length+Math.max(0,Math.abs(q.c.y)-85)/20;
+  F.sort((a,b)=>a.n-b.n||a.c.i-b.c.i);const alt=F.find(q=>q.c.i===f.ci),c=(alt&&alt.n<=F[0].n+1?alt:F[0]||{}).c;f.$tx.style.opacity=c?1:0;
+  if(c){BX.push(frei(c));f.ci=c.i;f.zdx=c.x;f.zdy=c.y;if(f.dx==null){f.dx=c.x;f.dy=c.y}}
+ }
+}
+function tText(f){
+ const q=f.q,now=Date.now();let a='',b='';
+ if(f.k==='arr'){
+  if(f.land){a='Gelandet '+hmMs(f.zeit||f.landT)}
+  else{const s=q.eta==null?null:Math.max(0,q.eta*60);if(s!=null){const z=now+s*1000;f.lz=f.lz==null||Math.abs(f.lz-z)>9000?z:f.lz+(z-f.lz)*.05;if(T.demo)f.lz=z;const r=Math.max(0,(f.lz-now)/1000);a=r<1?'Jetzt':r<180?`${Math.floor(r/60)}:${String(Math.floor(r%60)).padStart(2,'0')} min`:nMin(r/60)}else a=q.p?nBei(...livePos(q.p)):''}
+ }else a=f.boden||q.boden||f.m<1500?'Startet':'Weg';
+ if(!f.boden&&!f.land)b=`${nZahl(Math.round(f.m/10)*10)} m, ${Math.round(f.gs*1.852/5)*5} km/h`;
+ if(f.$t1.textContent!==a)f.$t1.textContent=a;if(f.$t3.textContent!==b)f.$t3.textContent=b;
+}
+function tOrte(){                                                       // Orte folgen der Kamera, überlappende bleiben weg
+ const k=[T.sp.toFixed(2),T.W].join();if(k===T.ort)return;T.ort=k;const R1=[[T.W/2-32,T.W/2+32]],an={};
+ for(const n of TVOR){const o=NTAL.find(o=>o[0]===n),x=tX(nKmO(o[2])),w=n.length*7.8/2+(T.eng?5:12);an[n]={x,s:x>-2&&x<T.W+2&&!R1.some(r=>x-w<r[1]&&x+w>r[0])};if(an[n].s)R1.push([x-w,x+w])}
+ for(const g of T.$O){const {x,s}=an[g.dataset.o],w=g.dataset.o.length*3.9;g.setAttribute('transform',`translate(${x.toFixed(1)} ${T.fl})`);g.style.opacity=s?1:0;g.lastChild.setAttribute('x',(Math.max(w+2,Math.min(T.W-w-2,x))-x).toFixed(1))}
+}
+function tBild(t,starr){
+ T.raf=0;if(!T.el||!T.el.isConnected||!T.el.clientWidth&&!T.el.getBoundingClientRect().width)return;
+ const dt=starr?9:Math.min(.12,Math.max(0,(t-T.last)/1000));T.last=t;const now=Date.now(),zu=(ta)=>1-Math.exp(-dt/ta);
+ if(!starr&&T.F.size){const L=new Map(tJetzt().map(q=>[q.hex,q]));for(const f of T.F.values()){const q=L.get(f.hex);if(q&&!(f.land&&!q.boden))f.q=q}}
+ T.sp+=(T.spZ-T.sp)*zu(1.1);T.top+=(T.topZ-T.top)*zu(1.1);if(Math.abs(T.sp-T.spZ)<.05){T.sp=T.spZ;T.top=T.topZ}tOrte();
+ if(t-T.zu>450||starr){T.zu=t;tSchrift()}
+ for(const f of T.F.values()){
+  const q=f.q,arr=f.k==='arr',ta=T.demo?.12:q.boden&&arr?.9:1.3;
+  f.km+=(q.km-f.km)*zu(ta);f.m+=(q.m-f.m)*zu(ta);f.gs+=((q.gs||0)-f.gs)*zu(1);f.ost=q.ost;
+  const amBoden=f.m<612&&Math.abs(f.km)<2.5;
+  if(arr&&q.boden&&!f.land&&amBoden){f.land=t;f.landT=now;f.g.classList.add('da');if(now-f.an>1500||T.demo)tWelle('arr')}
+  if(!arr){if(q.boden)f.boden=true;else if(f.boden&&f.m>600){f.boden=false;tWelle('dep')}}
+  const x=tX(f.km),y=Math.min(tY(f.m),T.fl-(f.land||f.boden?10.6:9)*T.big);f.x=x;f.y=y;
+  // Neigung: im Sinkflug leicht nach vorn, kurz vor der Bahn Nase hoch, beim Start steil
+  const zn=f.land||f.boden?0:arr?(f.m<700?-5:f.m<1300?-1:3):f.m<1600?-13:-8;f.nei+=(zn-f.nei)*zu(.7);
+  f.$fz.setAttribute('transform',`translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${f.ost?T.big:-T.big} ${T.big}) rotate(${f.nei.toFixed(2)})`);
+  f.$licht.style.opacity=arr&&!f.land&&f.m<3000?1:!arr&&f.m<2200?.9:0;f.$rad.style.opacity=f.land||f.boden||arr&&f.m<1350||!arr&&f.m<800?1:0;
+  // Spur
+  if(!q.p&&T.demo&&!f.land&&!q.boden){f.tr=f.tr||[];const l=f.tr[f.tr.length-1];if(!l||Math.abs(l[0]-f.km)>1.2)f.tr.push([f.km,f.m])}
+  const P=(f.tr||[]).filter(a=>arr?Math.abs(a[0])>=Math.abs(f.km)+.4:Math.abs(a[0])<=Math.abs(f.km)-.2).map(([a,b])=>[tX(a),tY(b)]);if(!arr&&!f.boden)P.unshift([T.W/2,T.fl]);
+  const hk=(f.ost?-1:1)*22*T.big;if(!f.land)f.$sp.setAttribute('d',P.length?'M'+[...P,[x+hk,y+(arr?-1:2)]].map(([a,b])=>a.toFixed(1)+' '+b.toFixed(1)).join('L'):'');
+  if(P.length&&!f.land){f.$lg.setAttribute('x1',P[0][0]);f.$lg.setAttribute('y1',P[0][1]);f.$lg.setAttribute('x2',x);f.$lg.setAttribute('y2',y+.1)}
+  // Weg vor ihm: Ankunft bis zur Bahn, Abflug eine Minute voraus
+  let z='';if(arr&&!f.land&&!q.boden)z='M'+Array.from({length:17},(_,i)=>{const a=f.km*(1-i/16),b=f.m+(581-f.m)*i/16;return tX(a).toFixed(1)+' '+Math.min(tY(b),T.fl-2).toFixed(1)}).join('L');
+  else if(!arr&&!f.boden){const s=f.ost?1:-1,v=f.gs*1.852/60*.8;z=`M${(x+s*30*T.big).toFixed(1)} ${(y-7).toFixed(1)}L${tX(f.km+s*v+s*2).toFixed(1)} ${tY(f.m+Math.max(0,q.vr||0)*.3048*.8).toFixed(1)}`}
+  f.$ziel.setAttribute('d',z);
+  // Lot zum Boden
+  const lot=!f.land&&!f.boden&&T.fl-y>34;f.$lot.style.opacity=lot?.7:0;f.$fuss.style.opacity=lot?1:0;for(const [k,v]of[['x1',x],['x2',x],['y1',y+12*T.big],['y2',T.fl-3]])f.$lot.setAttribute(k,v.toFixed(1));f.$fuss.setAttribute('cx',x.toFixed(1));f.$fuss.setAttribute('cy',T.fl);
+  // Lauflicht zur Bahn, sobald es ernst wird (beim Start von der Bahn weg)
+  const nah=arr?!f.land&&Math.abs(f.km)<22&&f.m<2600:f.boden||f.m<2000,s=arr?(f.km>0?1:-1):(f.ost?1:-1),x0=T.W/2,le=arr?Math.min(Math.abs(x-x0)-34,T.eng?130:260):T.eng?130:240;f.$lauf.classList.toggle('an',nah&&le>40);
+  if(nah&&le>40)f.$li.forEach((c,i)=>{const u=arr?1-i/8:i/8;c.setAttribute('cx',(x0+s*(28+u*le)).toFixed(1));c.setAttribute('cy',T.fl)});
+  // Schrift
+  tText(f);if(f.dx!=null){const g=starr?1:zu(.35);f.dx+=(f.zdx-f.dx)*g;f.dy+=(f.zdy-f.dy)*g;const w=f.$t1.getComputedTextLength();f.$tx.setAttribute('transform',`translate(${Math.max(4,Math.min(T.W-Math.max(w,60)-4,x+f.dx)).toFixed(1)} ${(y+f.dy).toFixed(1)})`)}
+ }
+ if(!starr&&(T.F.size||T.sp!==T.spZ))T.raf=requestAnimationFrame(tBild);
+}
+function tVor(){T.demo=performance.now();for(const f of T.F.values())f.g.remove();T.F.clear();N.tab='ra';if(!N.beide)N.radar='tal';render()}
 function nRadarListe(){
  const b=data&&data.board;if(!b)return '';
  const now=Date.now(),A=(b.arrivals||[]).map(a=>({f:a,w:nAnk(a)})).filter(x=>!x.w.aus&&(!x.w.da||now-x.w.zeit<10*60000)&&x.w.zeit>now-90*60000).sort((x,y)=>(y.w.da?1:0)-(x.w.da?1:0)||x.w.zeit-y.w.zeit);
@@ -312,8 +448,9 @@ function nEinst(){
  bx.querySelector('.blatt').innerHTML=`<div class="ko"><h2 class="z">Einstellungen</h2><button class="zu" data-e="zu" aria-label="Schließen">${NKREUZ}</button></div>`+
  ab('Check-in',we('zeiten','Zeiten pro Airline','Wann öffnet und schließt es, welche Airlines zählen')+fe('Groß anzeigen, wenn er bald schließt','',nWahl('gross',N.gross,[[15,'15 min'],[30,'30 min'],[45,'45 min'],[60,'60 min']]))+fe('Liste zeigt','',nWahl('liste',N.liste,[['ci','Check-ins'],['reihe','Alles der Reihe nach']])))+
  ab('Erinnern',`<small>${esc(nt)}</small>`+fe('Bevor ein Check-in schließt','',nWahl('vorZu',ci,[[0,'Aus'],[5,'5 min'],[10,'10 min'],[15,'15 min'],[20,'20 min']]))+fe('Bevor ein Flieger landet','',nWahl('vorLand',la,[[0,'Aus'],[5,'5 min'],[10,'10 min'],[15,'15 min'],[20,'20 min']])))+
- ab('Radar',fe('Karte zeigt rundherum','',nWahl('umkreis',st.range,[[50,'50 km'],[100,'100 km'],[200,'200 km'],[1000,'Europa']]))+fe('Flieger auf der Karte','',nWahl('andere',st.others?1:0,[[0,'Nur Innsbruck'],[1,'Alle']])))+
+ ab('Radar',fe('Karte zeigt rundherum','',nWahl('umkreis',st.range,[[50,'50 km'],[100,'100 km'],[200,'200 km'],[1000,'Europa']]))+fe('Flieger auf der Karte','',nWahl('andere',st.others?1:0,[[0,'Nur Innsbruck'],[1,'Alle']]))+we('vor','Inntal-Vorführung','Eine Landung und ein Start im Zeitraffer'))+
  ab('Anzeige',fe('Farben','',nWahl('thema',N.thema,[['auto','Wie Gerät'],['hell','Hell'],['dunkel','Dunkel']]))+('wakeLock' in navigator?fe('Bildschirm','Bleibt an, solange Bandplan offen ist',nWahl('wach',N.wach?1:0,[[0,'Normal'],[1,'Immer an']])):'')+(N.form!=='schmal'&&document.fullscreenEnabled?fe('Fenster','',nWahl('voll',document.fullscreenElement?1:0,[[0,'Normal'],[1,'Vollbild']])):''))+
+ (N.form!=='schmal'?ab('Anordnung am Computer',`<small>Bereiche am Griff oben in der Mitte ziehen, Größe an den Trennlinien.</small>`+fe('','',nWahl('anord',aArt(),[['standard','Standard'],['unter','Tafel unter Radar'],...(aArt()==='eigen'?[['eigen','Eigene']]:[])]))):'')+
  ab('Daten',we('quellen','Datenquellen','Woher Flieger und Flugtafel kommen, Zustand gerade')+`<a class="we" href="./"><span>Zur bisherigen Ansicht<small>Die normale App, unverändert</small></span><i aria-hidden="true"></i></a>`)+
  `<div class="cr">${cr?cr.innerHTML.replace(/ id="[^"]*"/g,'').replace(/<details[\s\S]*<\/details>/,''):''}<br>Wetter: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0)</div>`;
  bx.querySelector('.blatt').scrollTop=y;
@@ -322,6 +459,7 @@ let nVor=null;
 function nEinAuf(auf){const b=$('#nEin');if(auf){nVor=document.activeElement;b.hidden=false;nEinst();b.querySelector('.zu').focus({preventScroll:true})}else if(!b.hidden){b.hidden=true;if(nVor&&nVor.isConnected)nVor.focus({preventScroll:true})}}
 async function nWaehle(k,v){
  if(k==='liste'){N.liste=v;store.set('neuListe',v)}
+ else if(k==='anord'){if(v!=='eigen'){if(v==='standard')store.del('neuAnord_'+N.form);else aMerk({z:JSON.parse(JSON.stringify(ANORD[N.form][v])),w:{},h:{}});nBau()}}
  else if(k==='gross'){N.gross=+v;store.set('neuGross',N.gross)}
  else if(k==='vorZu'){v=+v;if(v){NT_MIN=v;store.set('neuVor',v)}await ntToggle(!!v)}
  else if(k==='vorLand'){v=+v;if(v&&ntPerm()!=='granted'){if(ntPerm()==='unsupported')NT.err='Dieser Browser kann keine Benachrichtigungen';else if(await Notification.requestPermission()!=='granted')NT.err='Nicht erlaubt. In den Website-Einstellungen erlauben.'}if(v&&ntPerm()==='granted')ntReg();N.vorLand=ntPerm()==='granted'?v:0;store.set('neuVorLand',N.vorLand)}
@@ -349,11 +487,85 @@ function nLandCheck(){
  for(const a of data.board.arrivals||[]){const w=nAnk(a);if(!w||w.da||w.aus||w.m==null||w.m>N.vorLand)continue;const id='land:'+a.flights[0]+'@'+a.time+'@'+(data.board.day||'');if(NT.done[id])continue;NT.done[id]=Date.now();store.set('notified',NT.done);ntShow(`${w.m<1?'Landet jetzt':'Landet in '+nMin(w.m)}: ${nKurz(a.place)} ${a.flights[0]}`,[w.t,w.wo].filter(Boolean).join(', '),id)}
 }
 // ---------- Zeichnen und Bedienen ----------
+// ---------- Computer: Bereiche verschieben und in der Größe ziehen ----------
+// Vier Zonen (links, Mitte, rechts, unten), in jeder können mehrere Bereiche liegen. Gemerkt wird es je Bildschirmgröße.
+const PAN={liste:['#nCiL','Check-ins'],radar:['#nRad','Radar'],tafel:['#nFl','Flugtafel'],tag:['#nTa','Der ganze Tag']},ZONEN=['links','mitte','rechts','unten'];
+const ANORD={breit:{standard:{links:['liste'],mitte:['radar'],rechts:['tafel'],unten:['tag']},unter:{links:['liste'],mitte:['radar','tafel'],rechts:[],unten:['tag']}},
+ mittel:{standard:{links:['liste'],mitte:['radar','tafel','tag'],rechts:[],unten:[]},unter:{links:['liste'],mitte:['radar','tafel'],rechts:[],unten:['tag']}}};
+const aZ=()=>{                                                        // gemerkte Anordnung, geprüft: jeder Bereich genau einmal
+ const g=store.get('neuAnord_'+N.form,null),d=ANORD[N.form].standard,o={z:{},w:g&&g.w||{},h:g&&g.h||{}},da=new Set();
+ for(const z of ZONEN)o.z[z]=(g&&g.z&&Array.isArray(g.z[z])?g.z[z]:g?[]:d[z]).filter(p=>PAN[p]&&!da.has(p)&&da.add(p));
+ for(const z of ZONEN)for(const p of d[z])if(!da.has(p)){da.add(p);o.z[z].push(p)}
+ return o;
+};
+const aMerk=o=>store.set('neuAnord_'+N.form,o);
+function nBau(){
+ const gr=N.form!=='schmal',G=$('#nGr'),K=$('#nKopf');
+ if(!gr){const c=$('#nCi'),r=$('#nRa');if(K.parentElement!==c||$('#nTa').parentElement!==r){c.append(K,$('#nCiL'));r.append($('#nRad'),$('#nTa'),$('#nFl'))}G.querySelectorAll('.pan').forEach(e=>e.remove());return}
+ const o=N.an=aZ();
+ if(N.form==='breit')$('#zKopf').append(K);else $('#nCiL').prepend(K);
+ const alt=[...G.querySelectorAll('.zone>*')];                       // erst alles umhängen, dann die alten Hüllen weg
+ for(const z of ZONEN){
+  const e=G.querySelector(`.zone[data-z=${z}]`);
+  o.z[z].forEach((p,i)=>{
+   if(i){const t=document.createElement('div');t.className=z==='unten'?'tr':'tr quer';t.dataset.p=o.z[z][i-1];e.append(t)}
+   const w=document.createElement('section');w.className='pan'+(o.h[p]&&z!=='unten'?' fest':'');w.dataset.p=p;w.setAttribute('aria-label',PAN[p][1]);
+   w.innerHTML=`<button class="griff" title="${PAN[p][1]} verschieben" aria-label="${PAN[p][1]} verschieben"><i></i></button>`;w.append($(PAN[p][0]));
+   if(z==='unten'){if(o.w[p]&&i<o.z[z].length-1)w.style.flex=`0 0 ${Math.round(o.w[p]*innerWidth)}px`}else if(o.h[p]&&i<o.z[z].length-(N.form==='breit'?1:0))w.style.flex=`0 0 ${Math.round(o.h[p]*innerHeight)}px`;
+   e.append(w);
+  });
+  e.classList.toggle('leer',!o.z[z].length);
+ }
+ alt.forEach(x=>x.remove());
+ {const l=z=>o.z[z].length,tr=(t,an)=>G.querySelector(`.tr[data-t=${t}]`).classList.toggle('leer',!an);tr('links',l('links')&&l('mitte'));tr('rechts',l('rechts')&&(l('mitte')||l('links')));tr('unten',l('unten')&&(l('links')||l('mitte')||l('rechts')))}
+ $('#zMitte').classList.toggle('leer',!['links','mitte','rechts'].some(z=>o.z[z].length));$('#zMitte').classList.toggle('ohne',!o.z.mitte.length);
+ const st2=(z,v,ein)=>{const e=G.querySelector(`.zone[data-z=${z}]`);e.style.flex=o.w[z]?`0 0 ${Math.round(o.w[z]*ein)}px`:''};
+ st2('links',0,innerWidth);st2('rechts',0,innerWidth);st2('unten',0,innerHeight);
+ G.querySelectorAll('.tr').forEach(t=>{t.tabIndex=0;t.setAttribute('role','separator');t.title='Ziehen ändert die Größe, Doppelklick setzt zurück'});
+ N.html={};
+}
+// Trennlinien
+function trZiel(t){const z=t.dataset.t;return z?{e:$(`#nGr .zone[data-z=${z}]`),k:z,q:z==='unten',sinn:z==='links'?1:-1,feld:'w'}:{e:t.previousElementSibling,k:t.dataset.p,q:t.classList.contains('quer'),sinn:1,feld:t.classList.contains('quer')?'h':'w'}}
+function trSetz(t,px){
+ const x=trZiel(t),ein=x.q?innerHeight:innerWidth,min=x.q?(x.k==='radar'?200:x.k==='tal'?130*N.z:110):240,max=x.q?innerHeight*.8:innerWidth*.6;px=Math.max(min,Math.min(max,px));
+ if(x.k!=='tal')x.e.style.flex=`0 0 ${Math.round(px)}px`;if(x.feld==='h'&&x.k!=='tal')x.e.classList.add('fest');N.an[x.feld][x.k]=+(px/ein).toFixed(4);
+ if(!N.trR)N.trR=requestAnimationFrame(()=>{N.trR=0;nZeichne()});
+}
+$('#nGr').addEventListener('pointerdown',e=>{
+ const t=e.target.closest('.tr'),g=e.target.closest('.griff');
+ if(t){
+  e.preventDefault();t.setPointerCapture(e.pointerId);t.classList.add('an');const x=trZiel(t),r=x.e.getBoundingClientRect(),s0=x.q?e.clientY:e.clientX,g0=x.q?r.height:r.width;
+  const mv=e=>trSetz(t,g0+((x.q?e.clientY:e.clientX)-s0)*x.sinn),up=()=>{t.removeEventListener('pointermove',mv);t.classList.remove('an');aMerk(N.an);nZeichne()};
+  t.addEventListener('pointermove',mv);t.addEventListener('pointerup',up,{once:true});t.addEventListener('pointercancel',up,{once:true});
+ }else if(g){
+  e.preventDefault();g.setPointerCapture(e.pointerId);const G=$('#nGr'),w=g.parentElement,p=w.dataset.p,s=document.createElement('div'),l=document.createElement('div');let ziel=null,weit=false;const x0=e.clientX,y0=e.clientY;
+  s.className='nzug';s.textContent=PAN[p][1];l.className='nziel';
+  const mv=e=>{
+   if(!weit){if(Math.hypot(e.clientX-x0,e.clientY-y0)<6)return;weit=true;G.classList.add('zieht');w.classList.add('weg');document.body.append(s,l)}
+   s.style.transform=`translate(${e.clientX+14}px,${e.clientY+12}px)`;
+   const Z=[...G.querySelectorAll('.zone')].map(z=>({z,r:z.getBoundingClientRect()})),d=r=>Math.max(r.left-e.clientX,0,e.clientX-r.right)+Math.max(r.top-e.clientY,0,e.clientY-r.bottom);
+   const {z,r}=Z.sort((a,b)=>d(a.r)-d(b.r))[0],q=z.dataset.z==='unten',P=[...z.querySelectorAll('.pan')].filter(x=>x!==w),R=P.map(x=>x.getBoundingClientRect());
+   const i=R.filter(r=>q?r.left+r.width/2<e.clientX:r.top+r.height/2<e.clientY).length;ziel={z:z.dataset.z,i};
+   // Einfügestelle zeigen: Linie zwischen den Bereichen, in einer leeren Zone die ganze Fläche
+   const L=!P.length?[r.left,r.top,r.width,r.height]:q?[i<P.length?R[i].left:R[i-1].right,r.top,0,r.height]:[r.left,i<P.length?R[i].top:R[i-1].bottom,r.width,0];
+   l.classList.toggle('flaeche',!P.length);l.style.cssText=`left:${L[0]}px;top:${L[1]}px;width:${L[2]}px;height:${L[3]}px`;
+  };
+  const up=()=>{
+   g.removeEventListener('pointermove',mv);s.remove();l.remove();G.classList.remove('zieht');w.classList.remove('weg');if(!weit||!ziel)return;
+   const o=N.an;for(const z of ZONEN)o.z[z]=o.z[z].filter(x=>x!==p);o.z[ziel.z].splice(ziel.i,0,p);delete o.h[p];aMerk(o);nBau();render();nEinst();
+  };
+  g.addEventListener('pointermove',mv);g.addEventListener('pointerup',up,{once:true});g.addEventListener('pointercancel',()=>{ziel=null;up()},{once:true});
+ }
+});
+$('#nGr').addEventListener('dblclick',e=>{const t=e.target.closest('.tr');if(!t)return;const x=trZiel(t);delete N.an[x.feld][x.k];aMerk(N.an);nBau();render()});
+$('#nGr').addEventListener('keydown',e=>{const t=e.target.closest('.tr'),d={ArrowLeft:-1,ArrowUp:-1,ArrowRight:1,ArrowDown:1}[e.key];if(!t||!d)return;e.preventDefault();const x=trZiel(t),r=x.e.getBoundingClientRect();trSetz(t,(x.q?r.height:r.width)+d*24*x.sinn);aMerk(N.an)});
+const aArt=()=>{if(N.form==='schmal')return '';const o=N.an||aZ(),g=x=>ZONEN.every(z=>JSON.stringify(ANORD[N.form][x][z])===JSON.stringify(o.z[z]));return Object.keys(o.w).length||Object.keys(o.h).length?'eigen':g('standard')?'standard':g('unter')?'unter':'eigen'};
 function nForm(){
  const w=innerWidth,h=innerHeight,quer=N.quer=w<900&&w>h&&h<560,f=w>=1700&&h>=800?'breit':w>=900?'mittel':'schmal';
- N.z=f==='breit'?Math.max(1,Math.min(2.4,w/2100,h/1120)):1;N.beide=f==='breit'&&h/N.z-215-(N.tagH||300)>=540;$('#neu').style.setProperty('--z',N.z.toFixed(3));   // beide = Inntal und Karte gleichzeitig
- if(f!==N.form){N.form=f;N.html={}}
- $('#neu').className=[f,N.tab,N.radar==='karte'?'karte':'',N.fl==='dep'?'fdep':'farr',f==='breit'?(N.beide?'beide':'eins'):'',quer?'quer':''].filter(Boolean).map(k=>'n-'+k).join(' ');
+ N.z=f==='breit'?Math.max(1,Math.min(2.4,w/2100,h/1120)):1;$('#neu').style.setProperty('--z',N.z.toFixed(3));
+ if(f!==N.form){N.form=f;N.html={};nBau()}
+ {const q=f!=='schmal'&&$('#nRad').parentElement,rh=q?q.clientHeight/N.z:0;N.radH=q&&(f==='breit'||q.classList.contains('fest'))?rh:0;N.beide=N.radH>=(N.beide?450:470)}   // Platz für Inntal und Karte gleichzeitig?
+ $('#neu').className=[f,N.tab,N.radar==='karte'?'karte':'',N.fl==='dep'?'fdep':'farr',f==='schmal'?'':N.beide?'beide':'eins',quer?'quer':''].filter(Boolean).map(k=>'n-'+k).join(' ');
 }
 function nZeichne(){
  nForm();const F=N.form,gr=F!=='schmal';
@@ -366,7 +578,8 @@ function nZeichne(){
   if(N.beide||!karte){if(data)nTal();if(!gr)nSet('nRl',nRadarListe())}
   if(karte){if(!N.mapInit&&$('#scopeBox').clientWidth){N.mapInit=true;VW_init=true;setRange(st.range||100)}renderScope()}
  }
- if(gr){nSet('nTa',nTag());const tz=$('#nTa').offsetHeight/(N.form==='breit'&&!NZOOM?N.z:1);if(Math.abs(tz-(N.tagH||0))>4)N.tagH=tz}
+ if(gr)nSet('nTa',nTag());
+ if(gr)$('#nFl').classList.toggle('neben',$('#nFl').parentElement.clientWidth/N.z>(F==='breit'?800:700));
  if(gr||N.tab==='fl'){if(data){if(gr||N.fl==='arr')nSet('nFa',nFluege('arr'));if(gr||N.fl==='dep')nSet('nFd',nFluege('dep'))}}
  if(N.mini)drawMinis();
 }
@@ -407,6 +620,7 @@ $('#nEin').addEventListener('click',e=>{
  if(e.target.id==='nEin')return nEinAuf(false);
  const w=e.target.closest('[data-w]');if(w)return nWaehle(w.dataset.w,w.dataset.v);
  const b=e.target.closest('[data-e]');if(!b)return;const k=b.dataset.e;
+ if(k==='vor'){nEinAuf(false);tVor();return}
  if(k==='zu')nEinAuf(false);
  else if(k==='zeiten'){nEinAuf(false);openSettings()}
  else if(k==='quellen'){$('#nEin').hidden=true;$('#nQu').hidden=false;srcInfo();$('#nQu .zu').focus({preventScroll:true})}
@@ -418,3 +632,4 @@ document.addEventListener('click',e=>{if(e.target.closest('#rclose'))setTimeout(
 nThema();nWach();nForm();
 setInterval(()=>{if(!document.hidden)nZeichne()},2000);setInterval(()=>{if(!document.hidden&&N.mini)drawMinis()},1000);
 setInterval(()=>{nWetterHolen();nLandCheck()},30000);setTimeout(nWetterHolen,1500);
+if(/[?&]demo\b/.test(location.search))setTimeout(tVor,2500);           // neu.html?demo spielt die Vorführung ab
