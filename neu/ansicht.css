@@ -174,8 +174,12 @@ html,body.neu{overflow:hidden!important;margin:0}
 #neu .griff{position:absolute;left:50%;top:0;z-index:5;width:64px;height:22px;margin-left:-32px;display:grid;place-items:center;color:var(--mute);cursor:grab;touch-action:none;opacity:.75;transition:opacity .15s}#neu.n-breit .griff,#neu.n-breit .fx{zoom:var(--z)}#neu .griff:hover,#neu .griff:focus-visible{opacity:1;color:var(--ink)}#neu .fen[data-p=kopf]>.griff{color:#fff}
 .n-mittel .nko,.n-breit .nko,.n-mittel .fk,.n-breit .fk,.n-mittel .nruh,#nTa .kopf{cursor:grab;user-select:none}.nko button,.fk button,.nruh button{cursor:pointer}
 #neu .fx{position:absolute;left:50%;top:0;z-index:5;width:30px;height:22px;margin-left:34px;display:grid;place-items:center;color:var(--mute);opacity:.75;transition:opacity .15s}#neu .fx:hover,#neu .fx:focus-visible{opacity:1;color:var(--ink)}#neu .fen[data-p=kopf]>.fx{color:#fff}
-/* Leiste unten: ausgeblendete Fenster */
-#nZu{grid-row:2;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:8px 28px;border-top:1px solid var(--line);font-size:16px}#nZu[hidden]{display:none}#nZu>span{margin-right:6px;color:var(--mute)}
+/* Griffe, Striche und X gibt es nur beim Anpassen, sonst ist da nur die feine Linie */
+#neu:not(.n-anp) .griff,#neu:not(.n-anp) .fx,#neu:not(.n-anp) .tr i{display:none}#neu:not(.n-anp) .tr{pointer-events:none}#neu:not(.n-anp) .nko,#neu:not(.n-anp) .fk,#neu:not(.n-anp) .nruh,#neu:not(.n-anp) .kopf{cursor:auto;user-select:auto}
+#nGr.dyn .tei.c>*{transition:flex-grow .7s cubic-bezier(.3,.7,.2,1)}
+.fen,.fen *{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+/* Leiste unten: beim Anpassen der Fenster */
+#nZu{grid-row:2;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:8px 28px;border-top:1px solid var(--line);font-size:16px}#nZu[hidden]{display:none}#nZu b{font-weight:600}#nZu .hilfe{margin-right:22px}#neu #nZu .fertig{margin-left:auto;padding:0 22px;background:var(--ink);color:var(--bg);border-color:var(--ink)}#nZu>span{margin-right:6px;color:var(--mute)}
 #neu #nZu button{display:flex;align-items:center;gap:8px;min-height:36px;padding:0 14px 0 11px;border:1px solid var(--mute);font-weight:600}#neu #nZu button:hover{background:var(--ink);color:var(--bg);border-color:var(--ink)}#nZu i{font:600 21px/1 Barlow,sans-serif}#neu #nZu .nrd{margin-left:auto;width:40px;padding:0;justify-content:center;border-color:transparent}
 .n-breit #nZu{zoom:var(--z)}
 body.nzieht,body.nzieht *{cursor:grabbing!important;user-select:none!important}#nGr{transition:opacity .15s}.nzieht #nGr{opacity:.28}

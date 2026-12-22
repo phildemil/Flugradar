@@ -197,6 +197,22 @@ const MEM = new Map();
 // Liefert sofort den letzten Stand und holt im Hintergrund neu, wenn er älter als ttl ist (die Quellen sind von
 // Cloudflare aus teils langsam). Nur beim allerersten Aufruf wird gewartet. Es werden nur fertige Werte gespeichert –
 // Workers erlauben nicht, einen laufenden Abruf mit anderen Anfragen zu teilen.
+// Open Glider Network (glidernet.org, ODbL 1.0): offenes Empfängernetz, das auch Verkehrsflugzeuge (ADS-B) weiterreicht. Zum Vergleich, wie tief es rund um Innsbruck noch hört.
+async function ognLesen(sek, km) {
+  const { connect } = await import('cloudflare:sockets'), out = [], n = {}; let c;
+  try {
+    c = connect({ hostname: 'aprs.glidernet.org', port: 14580 }); const w = c.writable.getWriter();
+    await w.write(new TextEncoder().encode('user N0CALL pass -1 vers bandplan 1.0 filter r/' + APT.lat.toFixed(2) + '/' + APT.lon.toFixed(2) + '/' + km + '\r\n'));
+    const rd = c.readable.getReader(), d = new TextDecoder(), ende = Date.now() + sek * 1000; let rest = '';
+    while (Date.now() < ende && out.length < 1500) {
+      const x = await Promise.race([rd.read(), new Promise(f => setTimeout(() => f(null), Math.max(1, ende - Date.now())))]); if (!x || x.done) break;
+      rest += d.decode(x.value, { stream: true }); const z = rest.split('\r\n'); rest = z.pop();
+      for (const l of z) { const m = />([A-Z0-9]+),/.exec(l), t = l[0] === '#' ? '#' : m ? m[1] : '?'; n[t] = (n[t] || 0) + 1; if (t === 'OGADSB') out.push(l); }
+    }
+  } catch (e) { return { fehler: e.message, n, l: out }; }
+  try { await c.close(); } catch (e) {}
+  return { at: Math.floor(Date.now() / 1000), n, l: out };
+}
 async function cached(key, ttl, make, ctx) {
   const e = MEM.get(key), now = Date.now();
   const refresh = async () => { const val = await make(); MEM.set(key, { at: Date.now(), val, busy: false }); return val; };
@@ -1104,6 +1120,7 @@ export default {
       if (url.searchParams.get('run') === '1' && Date.now() - (obs.last || 0) > 60000) { try { await observeStarts(env); obs = await obsLoad(env); } catch (e) { obs.error = String(e.message || e); } }
       return new Response(JSON.stringify({ bound: obs.bound || {}, deps: obs.deps || {}, last: obs.last || 0, log: obs.log || [], bt: obs.bt || [], error: obs.error || null }), { headers: { ...CORS, 'Cache-Control': 'no-store' } });
     }
+    if (url.pathname === '/ogn') return new Response(JSON.stringify(await cached('ogn', 20, () => ognLesen(12, 20), ctx)), { headers: { ...CORS, 'Cache-Control': 'no-store' } });
     if (url.pathname === '/robots.txt') return new Response('User-agent: *\nAllow: /state\nAllow: /hex\nAllow: /area\nAllow: /ams\nAllow: /settings\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain' } });
     // /area?pts=lat,lon|lat,lon&pre=EZY,TRA: Flugzeuge rund um bis zu 8 Punkte (Startflughäfen und Strecke, Radius r NM, max. 120), nur die
     // angegebenen Airlines – damit Anflüge nach INN schon ab dem Start (London, Amsterdam …) sichtbar sind.

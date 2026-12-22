@@ -79,13 +79,16 @@ function dNahSchnitt(P,K,zu){                                           // Teile
  return o;
 }
 const DUM=[[0,6.1],[.8,5.4],[1.15,4.2],[1.15,1.4],[6.4,-1.7],[6.4,-2.9],[1.1,-1.5],[.85,-4.5],[2.7,-5.7],[2.7,-6.5],[0,-6]];
-function dModell(g,K,f,col,gr){                                         // Rumpf, Flügel und Seitenleitwerk im Raum: Richtung laut Kurs, Neigung laut Steig- oder Sinkrate, gesehen aus der Richtung der Kamera
- const s=DR.s*gr,o=K.pr(f.x,f.y,Math.max(0,f.h-581)),az=DR.az*R,ca=Math.cos(az),sa=Math.sin(az),el=Math.max(DR.ti,42)*R,se=Math.sin(el),ce=Math.cos(el),steigt=f.land||f.am?0:Math.max(-7,Math.min(15,(f.p.vr||0)/150)),c=Math.cos(steigt*R),n=Math.sin(steigt*R);
- const q=(a,b,h)=>{const v=b*c-h*n,z=b*n+h*c,X=f.zy*a+f.zx*v,Y=-f.zx*a+f.zy*v,t=X*sa+Y*ca;return[o[0]+(X*ca-Y*sa)*s,o[1]-(t*se+z*ce)*s,t]};
+function dModell(g,K,f,col,gr){                                         // Rumpf, Flügel und Seitenleitwerk im Raum. Die Nase zeigt am Schirm genau dorthin, wohin sich der Flieger in dieser Ansicht bewegt
+ const s=DR.s*gr,H=Math.max(0,f.h-581),o=K.pr(f.x,f.y,H),el=Math.max(DR.ti,38)*R,se=Math.sin(el),ce=Math.cos(el),w=DR.dist*.02,still=f.land||f.am||!(f.p.gs>60);
+ const eb=K.pr(f.x+f.zx*w,f.y+f.zy*w,H),st=still?0:(f.p.vr||0)*.3048/(f.p.gs*1.852/60)*w,vo=K.pr(f.x+f.zx*w,f.y+f.zy*w,H+st);   // ein Stück weiter: eben, und mit Steigen oder Sinken
+ let fx=eb[0]-o[0],ft=-(eb[1]-o[1])/se;const l=Math.hypot(fx,ft)||1;fx/=l;ft/=l;
+ let c=1,n=0;if(st){const zi=Math.atan2(vo[1]-o[1],vo[0]-o[0]);let best=9;for(let q=-30;q<=30;q+=2){const a=Math.cos(q*R),b=Math.sin(q*R),v=Math.atan2(-(ft*a*se+b*ce),fx*a),d=Math.abs(Math.atan2(Math.sin(v-zi),Math.cos(v-zi)))+Math.abs(q)*.0004;if(d<best){best=d;c=a;n=b}}}
+ const q=(a,b,h)=>{const v=b*c-h*n,z=b*n+h*c,X=ft*a+fx*v,t=-fx*a+ft*v;return[o[0]+X*s,o[1]-(t*se+z*ce)*s,t]};
  const weg=P=>{g.beginPath();P.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath()},C=DR.C;
  g.lineJoin=g.lineCap='round';g.strokeStyle=C.bg;g.fillStyle=col;g.lineWidth=1.1*s;weg([...DUM.map(p=>q(p[0],p[1],0)),...DUM.slice().reverse().map(p=>q(-p[0],p[1],0))]);g.stroke();g.fill();
  const rumpf=()=>{const a=q(0,5.1,.4),b=q(0,-5,.4);g.strokeStyle=C.bg;g.lineWidth=2.5*s;dLinie(g,[a,b]);g.stroke();g.strokeStyle=dHell(col,.35);g.lineWidth=1.7*s;dLinie(g,[a,b]);g.stroke()},flosse=()=>{weg([q(0,-3.4,1),q(0,-5.5,4.2),q(0,-6.7,4.2),q(0,-6,.8)]);g.strokeStyle=C.bg;g.lineWidth=.9*s;g.stroke();g.fillStyle=dHell(col,.12);g.fill()};
- q(0,6,0)[2]<q(0,-6,0)[2]?(flosse(),rumpf()):(rumpf(),flosse());
+ ft<0?(flosse(),rumpf()):(rumpf(),flosse());
 }
 const dHell=(c,a)=>{const m=/^#(..)(..)(..)$/.exec(c);return m?'#'+[1,2,3].map(i=>Math.round(parseInt(m[i],16)+(255-parseInt(m[i],16))*a).toString(16).padStart(2,'0')).join(''):c};
 function dBasis3(g){

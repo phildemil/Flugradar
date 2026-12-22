@@ -1,7 +1,7 @@
 // ================= Neue Ansicht (Testseite) =================
 // Benutzt dieselben Daten und dieselbe Zuordnung wie die App, zeigt sie nur anders.
 // Farbregel: Orange kommt, Blau geht. Farbig ist nur, was gerade läuft – alles andere bleibt grau.
-const N={zu:{},tab:'ci',bild:store.get('neuArt','2d'),radar:store.get('neuRadar','beide'),fl:store.get('neuFl','arr'),liste:store.get('neuListe','ci'),thema:store.get('neuThema','auto'),wach:store.get('neuWach',false),vorLand:store.get('neuVorLand',0),gross:store.get('neuGross',30),
+const N={zu:{},talAuto:store.get('neuTalAuto',true),dyn:store.get('neuDyn',true),anp:false,talBis:0,tab:'ci',bild:store.get('neuArt','2d'),radar:store.get('neuRadar','beide'),fl:store.get('neuFl','arr'),liste:store.get('neuListe','ci'),thema:store.get('neuThema','auto'),wach:store.get('neuWach',false),vorLand:store.get('neuVorLand',0),gross:store.get('neuGross',30),
  auf:null,mini:null,fr:{ci:false,arr:false,dep:false},html:{},mapInit:false,form:'schmal',wetter:null};
 if(!['beide','tal','karte'].includes(N.radar)){N.bild=N.radar;N.radar='karte'}   // aus einer älteren Version
 st.rsrc='own';MM_NAH=true;
@@ -501,7 +501,7 @@ function nEinst(){
  ab('Erinnern',`<small>${esc(nt)}</small>`+fe('Bevor ein Check-in schließt','',nWahl('vorZu',ci,[[0,'Aus'],[5,'5 min'],[10,'10 min'],[15,'15 min'],[20,'20 min']]))+fe('Bevor ein Flieger landet','',nWahl('vorLand',la,[[0,'Aus'],[5,'5 min'],[10,'10 min'],[15,'15 min'],[20,'20 min']])))+
  ab('Radar',fe('Karte zeigt rundherum','',nWahl('umkreis',st.range,[[50,'50 km'],[100,'100 km'],[200,'200 km'],[1000,'Europa']]))+fe('Flieger auf der Karte','',nWahl('andere',st.others?1:0,[[0,'Nur Innsbruck'],[1,'Alle']]))+we('vor','Inntal-Vorführung','Eine Landung und ein Start im Zeitraffer'))+
  ab('Anzeige',fe('Farben','',nWahl('thema',N.thema,[['auto','Wie Gerät'],['hell','Hell'],['dunkel','Dunkel']]))+('wakeLock' in navigator?fe('Bildschirm','Bleibt an, solange Bandplan offen ist',nWahl('wach',N.wach?1:0,[[0,'Normal'],[1,'Immer an']])):'')+(N.form!=='schmal'&&document.fullscreenEnabled?fe('Fenster','',nWahl('voll',document.fullscreenElement?1:0,[[0,'Normal'],[1,'Vollbild']])):''))+
- (N.form!=='schmal'?ab('Fenster am Computer',`<small>Verschieben: an den sechs Punkten oben im Fenster ziehen. Größe: am Strich zwischen zwei Fenstern ziehen.</small>`+fe('','',nWahl('anord',N.art,[['standard','Standard'],['unter',N.form==='breit'?'Tafel unter Radar':'Tag ganz unten'],...(N.art==='eigen'?[['eigen','Eigene']]:[])]))+`<div class="fe"><span>Sichtbar<small>Ausgeblendetes liegt als Knopf in der Leiste ganz unten</small></span><div class="nwa viel" role="group">${fAlle().map(p=>`<button data-w="fenster" data-v="${p}" aria-pressed="${!N.zu[p]}">${FEN[p][1]}</button>`).join('')}</div></div>`):'')+
+ (N.form!=='schmal'?ab('Fenster am Computer',we('anpassen','Fenster anpassen','Verschieben, Größe ändern, ausblenden')+fe('Inntal am Radar','',nWahl('talAuto',N.talAuto?1:0,[[1,'Nur wenn ein Flieger kommt'],[0,'Immer']]))+fe('Größe der Fenster','',nWahl('dyn',N.dyn?1:0,[[1,'Passt sich an'],[0,'Bleibt fest']]))+fe('Anordnung','',nWahl('anord',N.art,[['standard','Standard'],['unter',N.form==='breit'?'Tafel unter Radar':'Tag ganz unten'],...(N.art==='eigen'?[['eigen','Eigene']]:[])]))+`<div class="fe"><span>Sichtbar</span><div class="nwa viel" role="group">${fAlle().map(p=>`<button data-w="fenster" data-v="${p}" aria-pressed="${!N.zu[p]}">${FEN[p][1]}</button>`).join('')}</div></div>`):'')+
  ab('Daten',we('quellen','Datenquellen','Woher Flieger und Flugtafel kommen, Zustand gerade')+`<a class="we" href="./"><span>Zur bisherigen Ansicht<small>Die normale App, unverändert</small></span><i aria-hidden="true"></i></a>`)+
  `<div class="cr">${cr?cr.innerHTML.replace(/ id="[^"]*"/g,'').replace(/<details[\s\S]*<\/details>/,''):''}<br>Wetter: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0)</div>`;
  bx.querySelector('.blatt').scrollTop=y;
@@ -511,6 +511,8 @@ function nEinAuf(auf){const b=$('#nEin');if(auf){nVor=document.activeElement;b.h
 async function nWaehle(k,v){
  if(k==='liste'){N.liste=v;store.set('neuListe',v)}
  else if(k==='anord'){if(v!=='eigen'){store.del('neuAnord_'+N.form);store.del('neuTal_'+N.form);N.talH=0;if(v==='standard')store.del('neuFenster_'+N.form);else store.set('neuFenster_'+N.form,{b:fVor(v),art:v});nBau()}}
+ else if(k==='talAuto'){N.talAuto=v==='1';store.set('neuTalAuto',N.talAuto)}
+ else if(k==='dyn'){N.dyn=v==='1';store.set('neuDyn',N.dyn)}
  else if(k==='fenster'){N.zu[v]?fHer(v):fAus(v);return}
  else if(k==='gross'){N.gross=+v;store.set('neuGross',N.gross)}
  else if(k==='vorZu'){v=+v;if(v){NT_MIN=v;store.set('neuVor',v)}await ntToggle(!!v)}
@@ -625,11 +627,37 @@ function fLage(n,x,y,w,h,o={}){
 }
 const fMerk=(voll=null)=>{N.art='eigen';N.voll=voll;store.set('neuFenster_'+N.form,{b:N.bau,art:'eigen',zu:N.zu,voll})};
 const FGRIFF='<svg width="22" height="10" viewBox="0 0 22 10" aria-hidden="true"><g fill="currentColor"><circle cx="3" cy="2" r="1.6"/><circle cx="11" cy="2" r="1.6"/><circle cx="19" cy="2" r="1.6"/><circle cx="3" cy="8" r="1.6"/><circle cx="11" cy="8" r="1.6"/><circle cx="19" cy="8" r="1.6"/></g></svg>';
+// Leiste unten: nur beim Anpassen der Fenster, oder wenn das Fenster mit dem Zahnrad ausgeblendet ist
+function nLeiste(){
+ const L=$('#nZu'),gr=N.form!=='schmal',zu=gr?fAlle().filter(p=>N.zu[p]):[],rad=gr&&!!N.zu[N.form==='breit'?'kopf':'liste'];L.hidden=!gr||!N.anp&&!rad;if(L.hidden){L.innerHTML='';return}
+ L.innerHTML=(N.anp?'<b>Fenster anpassen</b><span class="hilfe">Verschieben an den sechs Punkten, Größe am Strich dazwischen, ausblenden mit dem X.</span>':'')+(zu.length?`<span>Ausgeblendet</span>${zu.map(p=>`<button data-her="${p}" title="${FEN[p][1]} wieder anzeigen"><i aria-hidden="true">+</i>${FEN[p][1]}</button>`).join('')}`:'')+(N.anp?'<button class="fertig" data-fertig>Fertig</button>':`<button class="nrd" data-n="ein" aria-label="Einstellungen">${NRAD}</button>`);
+}
+function nAnpassen(an){if(N.anp===an||N.form==='schmal')return;N.anp=an;nBau();render()}
+// ---------- Automatik: das Inntal erscheint nur, wenn dort bald ein Flieger zu sehen ist, und die Fenster teilen sich den Platz neu ----------
+const nSanft='cubic-bezier(.3,.7,.2,1)';
+function nTalAktiv(){
+ if(T.demo)return true;const b=data&&data.board;if(!b)return false;const now=Date.now();let an=tJetzt().length>0;
+ if(!an)an=planes.some(p=>{if(kindOf(p)!=='arr'||p.ghost||p.ground)return false;const e=nEta(p);return e!=null&&e<11});           // gleich im Tal
+ N.gate=N.gate||{};if(!an)an=(b.departures||[]).some(f=>{if(nFrei(f)||nAus(f)||!/gate geschl/i.test(f.info||''))return false;const id=fid(f);return now-(N.gate[id]=N.gate[id]||now)<25*60000});   // Gate zu: startet gleich
+ if(an)N.talBis=now+60000;return now<N.talBis;
+}
+// Höhe des Radars ändern: die Fenster darüber und darunter geben Platz her oder bekommen ihn. N.bau (die eigene Aufteilung) bleibt, wie sie ist
+function fDyn(ziel,O){
+ const w=$('#nGr .fen[data-p=radar]');if(!w)return false;let e=w;while(e.parentElement&&e.parentElement.id!=='nGr'&&!e.parentElement.classList.contains('c'))e=e.parentElement;
+ const c=e.parentElement;if(!c||c.id==='nGr')return false;const n=c._n,E=[...c.children].filter(x=>!x.classList.contains('tr')),i=E.indexOf(e),S=n.k.map(k=>fRect(k,O)[3]),M=n.k.map(k=>fMin(k,1)),ges=S.reduce((a,b)=>a+b,0);
+ let d=ziel==null?0:ziel-S[i];if(d>0)d=Math.min(d,S.reduce((a,v,x)=>a+(x===i?0:Math.max(0,v-M[x])),0));else d=Math.max(d,Math.min(0,M[i]-S[i]));
+ if(d>0){const F=S.map((v,x)=>x===i?0:Math.max(0,v-M[x])),f=F.reduce((a,b)=>a+b,0)||1;S.forEach((v,x)=>{S[x]=x===i?v+d:v-d*F[x]/f})}else if(d<0){const f=ges-S[i];S.forEach((v,x)=>{S[x]=x===i?v+d:v-d*v/f})}
+ const G=S.map(v=>(v/ges*100).toFixed(3));if(E.every((x,q)=>Math.abs(parseFloat(x.style.flexGrow)-G[q])<.05))return false;
+ E.forEach((x,q)=>{x.style.flex=`${G[q]} 1 0px`});return true;
+}
+function nMitlauf(ms){                                                  // während sich Fenster bewegen, zeichnet die Karte mit
+ const bis=performance.now()+ms;N.lauf=(N.lauf||0)+1;const nr=N.lauf,z=()=>{if(nr!==N.lauf)return;if(performance.now()>=bis){$('#nGr').classList.remove('dyn');N.html.nTa=null;nZeichne();return}if(N.sicht!=='tal'&&N.bild==='2d')renderScope();requestAnimationFrame(z)};requestAnimationFrame(z);
+}
 function nBau(){
  const G=$('#nGr'),E=Object.fromEntries(Object.entries(FEN).map(([k,v])=>[k,$(v[0])]));
  if(N.form==='schmal'){
   if(E.tag.parentElement!==$('#nRa')||E.radar.parentElement!==$('#nRa')||E.liste.parentElement!==$('#nCi')||E.abf.parentElement!==$('#nFl')){$('#nCi').append(E.kopf,E.liste);$('#nRa').append(E.radar,E.tag,$('#nFl'));$('#nFl').append(E.ank,E.abf);E.kopf.style.zoom=E.kopf.style.gridTemplateColumns=''}
-  G.replaceChildren();$('#nZu').hidden=true;return;
+  G.replaceChildren();N.anp=false;nLeiste();return;
  }
  N.bau=fLad();N.html={};N.bauFuer=innerWidth+'x'+innerHeight;
  const Y=['liste','ank','abf','tag'].map(k=>[E[k],E[k].scrollTop]).concat([[$('#nListe'),$('#nListe').scrollTop]]);
@@ -640,15 +668,15 @@ function nBau(){
    e.className='fen';e.dataset.p=n;e.setAttribute('aria-label',FEN[n][1]);e.innerHTML=`<button class="griff" title="${FEN[n][1]} verschieben" aria-label="${FEN[n][1]} verschieben">${FGRIFF}</button>${fBl(N.bau).length>1?`<button class="fx" data-aus="${n}" title="${FEN[n][1]} ausblenden" aria-label="${FEN[n][1]} ausblenden"><svg width="11" height="11" viewBox="0 0 11 11" aria-hidden="true"><path d="M1.5 1.5l8 8M9.5 1.5l-8 8" stroke="currentColor" stroke-width="2"/></svg></button>`:''}`;e.append(E[n]);
    if(n==='liste'&&N.form!=='breit')E.liste.prepend(E.kopf);
   }else{
-   e.className='tei '+n.d;const su=n.g.reduce((a,b)=>a+b,0);n.k.forEach((c,i)=>{
-    if(i){const t=document.createElement('div');t.className=n.d==='c'?'tr quer':'tr';t.innerHTML='<i></i>';t._n=n;t._i=i-1;t.tabIndex=0;t.setAttribute('role','separator');t.setAttribute('aria-orientation',n.d==='c'?'horizontal':'vertical');t.title='Ziehen ändert die Größe';e.append(t)}
+   e.className='tei '+n.d;e._n=n;const su=n.g.reduce((a,b)=>a+b,0);n.k.forEach((c,i)=>{
+    if(i){const t=document.createElement('div');t.className=n.d==='c'?'tr quer':'tr';t.innerHTML='<i></i>';t._n=n;t._i=i-1;t.tabIndex=N.anp?0:-1;t.setAttribute('role','separator');t.setAttribute('aria-orientation',n.d==='c'?'horizontal':'vertical');t.title='Ziehen ändert die Größe';e.append(t)}
     e.append(bau(c,(n.g[i]/su*100).toFixed(3)));
    });
   }
   return e;
  };
  const w=bau(N.bau,1);for(const p in N.zu)$('#nSeiten').append(E[p]);if(N.form!=='breit'&&N.zu.liste)E.liste.prepend(E.kopf);G.replaceChildren(w);
- const zu=fAlle().filter(p=>N.zu[p]),L=$('#nZu');L.hidden=!zu.length;L.innerHTML=zu.length?`<span>Ausgeblendet</span>${zu.map(p=>`<button data-her="${p}" title="${FEN[p][1]} wieder anzeigen"><i aria-hidden="true">+</i>${FEN[p][1]}</button>`).join('')}${N.zu[N.form==='breit'?'kopf':'liste']?`<button class="nrd" data-n="ein" aria-label="Einstellungen">${NRAD}</button>`:''}`:'';if(N.form!=='breit')E.kopf.style.zoom=E.kopf.style.gridTemplateColumns='';for(const [e,y]of Y)e.scrollTop=y;
+ nLeiste();
 }
 // Kante ziehen: verschiebt nur die Grenze zwischen den beiden Nachbarn
 const fSpaeter=()=>{if(!N.trR)N.trR=requestAnimationFrame(()=>{N.trR=0;nZeichne()})};
@@ -663,7 +691,7 @@ function fKante(t){
  };
 }
 $('#nGr').addEventListener('pointerdown',e=>{
- const t=e.target.closest('.tr'),g=e.target.closest('.griff')||!e.target.closest('button,a,input')&&e.target.closest('.nko,.fk,.nruh,.kopf');if(e.button)return;
+ const t=e.target.closest('.tr'),g=e.target.closest('.griff')||!e.target.closest('button,a,input')&&e.target.closest('.nko,.fk,.nruh,.kopf');if(!N.anp||e.button)return;
  if(t){
   e.preventDefault();t.setPointerCapture(e.pointerId);t.classList.add('an');const q=t.classList.contains('quer'),s0=q?e.clientY:e.clientX,zieh=fKante(t),tal=t.dataset.p==='tal';
   const mv=e=>{zieh((q?e.clientY:e.clientX)-s0);fSpaeter()},up=()=>{t.removeEventListener('pointermove',mv);t.classList.remove('an');if(!tal)fMerk();nZeichne();nEinst()};
@@ -701,29 +729,43 @@ $('#nGr').addEventListener('pointerdown',e=>{
   addEventListener('pointermove',mv);addEventListener('pointerup',ende);addEventListener('pointercancel',weg);addEventListener('keydown',esc_);
  }
 });
-$('#nGr').addEventListener('dblclick',e=>{const t=e.target.closest('.tr[data-p=tal]');if(t){N.talH=0;store.del('neuTal_'+N.form);nZeichne()}});
-$('#nGr').addEventListener('keydown',e=>{const t=e.target.closest('.tr'),d={ArrowLeft:-24,ArrowUp:-24,ArrowRight:24,ArrowDown:24}[e.key];if(!t||!d)return;e.preventDefault();fKante(t)(d);if(t.dataset.p!=='tal')fMerk();nZeichne()});
+$('#nGr').addEventListener('dblclick',e=>{const t=N.anp&&e.target.closest('.tr[data-p=tal]');if(t){N.talH=0;store.del('neuTal_'+N.form);nZeichne()}});
+$('#nGr').addEventListener('keydown',e=>{const t=e.target.closest('.tr'),d={ArrowLeft:-24,ArrowUp:-24,ArrowRight:24,ArrowDown:24}[e.key];if(!N.anp||!t||!d)return;e.preventDefault();fKante(t)(d);if(t.dataset.p!=='tal')fMerk();nZeichne()});
 function nForm(){
  const w=innerWidth,h=innerHeight,quer=N.quer=w<900&&w>h&&h<560,f=w>=1700&&h>=800?'breit':w>=900?'mittel':'schmal';
  N.z=f==='breit'?Math.max(1,Math.min(2.4,w/2100,h/1120)):1;$('#neu').style.setProperty('--z',N.z.toFixed(3));
  if(f!==N.form){N.form=f;N.html={};N.talH=store.get('neuTal_'+f,0);nBau()}else if(f!=='schmal'&&N.art!=='eigen'&&N.bauFuer!==w+'x'+h)nBau();
  if(f!=='schmal'){
-  N.radH=$('#nRad').parentElement.clientHeight/N.z;N.hoch=N.radH>=(N.hoch?430:450)+(f==='breit'?0:66);   // Platz für Inntal und Karte gleichzeitig?
+  const O=fLage(N.bau,0,0,w,h-($('#nZu').offsetHeight||0)),basis=O.radar?O.radar[3]:0,braucht=(464+(f==='breit'?0:66))*N.z,auto=N.radar==='beide'&&!N.anp,an=!N.talAuto||nTalAktiv();let ziel=null;
+  if(auto&&N.dyn&&basis){                                               // Inntal da: der Radar wird hoch genug für beides. Sonst bekommt die Karte seinen Platz, und die anderen Fenster auch etwas davon
+   if(an)ziel=Math.max(basis,braucht);else if(basis>=braucht&&($('#nGr .fen[data-p=radar]').parentElement||{}).classList.contains('c'))ziel=basis-.4*(N.talH?N.talH*h:Math.max(180,Math.min(300,basis/N.z*.42))*N.z);
+  }
+  const moegl=Math.max(basis,Math.min(auto&&N.dyn?braucht:0,h-fMin(N.bau,1)+fMin('radar',1)));   // so hoch kann er werden
+  N.hoch=(N.radar==='beide'&&auto?moegl:basis)>=(464+(f==='breit'?0:66)-(N.hoch?20:0))*N.z;
+  const vor=N.sicht;N.sicht=N.radar==='beide'?(!an&&!N.anp?'karte':N.hoch?'beide':'tal'):N.radar;
+  const neu=N.erst===f+N.radar&&vor!==N.sicht&&(vor==='beide'||N.sicht==='beide')&&auto&&!RUHIG.matches;N.erst=f+N.radar;
+  if(N.geht){if(performance.now()<N.geht&&N.sicht==='karte')N.sicht='beide';else N.geht=0}else if(neu&&N.sicht==='karte'){N.geht=performance.now()+640;N.sicht='beide';nTalWeg()}
+  if(neu&&N.sicht==='beide'&&!N.geht)N.kommt=true;
+  if(neu)$('#nGr').classList.add('dyn');fDyn(ziel,O);if(neu)nMitlauf(780);
+  N.radH=Math.max(basis,an&&ziel||0)/N.z;
   if(f==='breit'){const K=$('#nKopf'),b=K.parentElement.clientWidth,H=K.parentElement.clientHeight,m=Math.max(1,K.childElementCount),[zo,sp]=[4,3,2,1].filter(s=>s<=m).map(s=>[Math.min(b/(s*410),H/(Math.ceil(m/s)*272)),s]).sort((a,b)=>b[0]-a[0])[0]||[1,1];K.style.gridTemplateColumns=`repeat(${sp},minmax(0,1fr))`;K.style.zoom=Math.max(.4,zo).toFixed(3)}   // die großen Blöcke wachsen mit ihrem Fenster
  }else N.hoch=false;
- N.sicht=N.radar==='beide'?(N.hoch?'beide':'tal'):N.radar;N.beide=N.sicht==='beide'
- $('#neu').className=[f,N.tab,N.sicht==='tal'?'':N.bild==='2d'?'karte':'drei',N.hoch?'hoch':'',N.fl==='dep'?'fdep':'farr',f==='schmal'?'':N.beide?'beide':'eins',quer?'quer':''].filter(Boolean).map(k=>'n-'+k).join(' ');
+ if(f==='schmal')N.sicht=N.radar==='beide'?'tal':N.radar;N.beide=N.sicht==='beide'
+ $('#neu').className=[f,N.tab,N.sicht==='tal'?'':N.bild==='2d'?'karte':'drei',N.hoch?'hoch':'',N.fl==='dep'?'fdep':'farr',f==='schmal'?'':N.beide?'beide':'eins',N.anp?'anp':'',quer?'quer':''].filter(Boolean).map(k=>'n-'+k).join(' ');
 }
+// Inntal auf- und zuklappen
+function nTalWeg(){const e=$('#nTal'),h=getComputedStyle(e).height;e.style.overflow='hidden';const a=e.animate([{height:h,opacity:1},{height:'0px',paddingTop:0,paddingBottom:0,opacity:0}],{duration:700,easing:nSanft,fill:'forwards'});setTimeout(()=>{nZeichne();a.cancel();e.style.overflow=''},690)}
+function nTalKommt(){N.kommt=false;const e=$('#nTal'),h=getComputedStyle(e).height;e.style.overflow='hidden';e.animate([{height:'0px',paddingTop:0,paddingBottom:0,opacity:0},{height:h,opacity:1}],{duration:700,easing:nSanft}).finished.catch(()=>{}).then(()=>{e.style.overflow=''})}
 function nZeichne(){
  nForm();const F=N.form,gr=F!=='schmal';
  document.querySelectorAll('.nnav button').forEach(b=>b.dataset.n===N.tab?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
- document.querySelectorAll('[data-radar]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.radar===N.sicht)));document.querySelectorAll('.nart [data-art]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.art===N.bild)));
+ document.querySelectorAll('[data-radar]').forEach(b=>{const auto=gr&&N.talAuto&&!N.anp;if(b.dataset.radar==='beide')b.textContent=auto?'Auto':'Beide';b.setAttribute('aria-pressed',String(b.dataset.radar===(gr&&N.hoch&&N.radar==='beide'?'beide':N.sicht)))});document.querySelectorAll('.nart [data-art]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.art===N.bild)));
  document.querySelectorAll('[data-fl]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.fl===N.fl)));
  if(gr||N.tab==='ci'){nSet('nKopf',nKopf());nSet('nListe',nListe())}
  if(gr||N.tab==='ra'){
   const drei=N.sicht!=='tal'&&N.bild!=='2d',karte=N.sicht!=='tal'&&!drei;
   if(drei)dZeigen();
-  if(N.sicht!=='karte'){if(data)nTal();if(!gr)nSet('nRl',nRadarListe())}
+  if(N.sicht!=='karte'){if(data&&!N.geht)nTal();if(N.kommt)nTalKommt();if(!gr)nSet('nRl',nRadarListe())}
   if(karte){if(!N.mapInit&&$('#scopeBox').clientWidth){N.mapInit=true;VW_init=true;setRange(st.range||100)}renderScope()}
  }
  if(gr)nSet('nTa',nTag());
@@ -761,6 +803,7 @@ $('#neu').addEventListener('click',e=>{
  if(x=t('[data-fr]')){N.fr[x.dataset.fr]=!N.fr[x.dataset.fr];return render()}
  if(x=t('.nart [data-art]')){N.bild=x.dataset.art;store.set('neuArt',N.bild);return render()}
  if(x=t('[data-radar]')){N.radar=x.dataset.radar;store.set('neuRadar',N.radar);if(N.radar==='tal'){st.sel=null;st.selF=null}return render()}
+ if(t('[data-fertig]'))return nAnpassen(false);
  if(x=t('[data-aus]'))return fAus(x.dataset.aus);
  if(x=t('[data-her]'))return fHer(x.dataset.her);
  if(x=t('[data-fl]')){N.fl=x.dataset.fl;store.set('neuFl',N.fl);N.auf=N.mini=null;return render()}
@@ -771,13 +814,14 @@ $('#nEin').addEventListener('click',e=>{
  const w=e.target.closest('[data-w]');if(w)return nWaehle(w.dataset.w,w.dataset.v);
  const b=e.target.closest('[data-e]');if(!b)return;const k=b.dataset.e;
  if(k==='vor'){nEinAuf(false);tVor();return}
+ if(k==='anpassen'){nEinAuf(false);nAnpassen(true);return}
  if(k==='zu')nEinAuf(false);
  else if(k==='zeiten'){nEinAuf(false);openSettings()}
  else if(k==='quellen'){$('#nEin').hidden=true;$('#nQu').hidden=false;srcInfo();$('#nQu .zu').focus({preventScroll:true})}
 });
 $('#nQu .blatt').appendChild($('#srcInfo'));$('#nQu .zu').innerHTML=NKREUZ;
 $('#nQu').addEventListener('click',e=>{if(e.target.id==='nQu'||e.target.closest('.zu'))$('#nQu').hidden=true});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){nEinAuf(false);$('#nQu').hidden=true}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('#nEin').hidden&&$('#nQu').hidden)nAnpassen(false);nEinAuf(false);$('#nQu').hidden=true}});
 document.addEventListener('click',e=>{if(e.target.closest('#rclose'))setTimeout(nZeichne,0)});
 nThema();nWach();nForm();
 setInterval(()=>{if(!document.hidden)nZeichne()},2000);setInterval(()=>{if(!document.hidden&&N.mini)drawMinis()},1000);
