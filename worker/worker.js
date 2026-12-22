@@ -138,7 +138,7 @@ const qPre = u => new Set((u.searchParams.get('pre') || '').toUpperCase().split(
 const qIds = (u, k, n) => [...new Set((u.searchParams.get(k) || '').toLowerCase().split(',').filter(h => /^[0-9a-f]{6}$/.test(h)))].slice(0, n);
 
 // Flughafentafel mit HTMLRewriter lesen – gleiche Felder wie scripts/update.py
-// Adresse der Tafel liegt im Speicher. Abruf im selben Takt wie GitHub (alle 5 min, nur aus dem Zeitplan, nie durch Seitenaufrufe)
+// Adresse der Tafel liegt im Speicher. Abgefragt wird nur zentral im Beobachter (alle 2 min, rund um Start und Landung jede Minute, nachts nicht), nie durch Seitenaufrufe
 const CFG = { board: null, wait: 0 };
 async function boardUrl(env) { if (!CFG.board && env.SETTINGS) { try { CFG.board = (await env.SETTINGS.get('board_url')) || null; } catch (e) {} } return CFG.board || BOARD_URL; }
 async function board(errors, env) {
@@ -681,7 +681,7 @@ async function obsLoad(env) { try { return JSON.parse((await env.SETTINGS.get('o
 async function boardTest(env, obs) {
   const list = obs.bt || [], t = Date.now(), hr = +new Date(t).toLocaleString('en-GB', { timeZone: 'Europe/Vienna', hour: '2-digit', hour12: false });
   if (hr < 5 || hr >= 23 || (list.length && t / 1000 - list[list.length - 1][0] < 240)) return;
-  const e = [], b = await board(e, env), ms = Date.now() - t;
+  const e = [], tk = await trkGet(env, false).catch(() => null), da = tk && tk.b && t / 1000 - tk.b.fetched < 600, b = da ? tk.b : await board(e, env), ms = da ? 0 : Date.now() - t;   // der Beobachter hat sie meist schon
   if (b && (b.arrivals.length || b.departures.length)) obs.board = b; obs.boardErr = e[0] || null;   // bei Fehlern bleibt der letzte Stand, die App nimmt dann den neueren von GitHub
   let age = null, diff = null;
   try {
@@ -925,7 +925,15 @@ export class Tracker {
     const T = await this.load(), u = new URL(req.url), full = u.searchParams.get('tr') === '1', now = Math.floor(Date.now() / 1000);
     if (!(await this.s.storage.getAlarm())) await this.s.storage.setAlarm(Date.now() + 500);
     const trk = Object.values(T.t).filter(x => now - x.a.at < 1500).map(x => ({ ...x.a, kn: x.kn, ...(full ? { tr: x.p } : {}) }));
-    return new Response(JSON.stringify({ at: T.at, trk, zu: zuAus(T.z, now * 1000), ...(u.searchParams.get('log') ? { log: (T.z && T.z.log) || [] } : {}), info: { gesucht: T.w || 0, naechster: T.next || 0, fehler: T.err || null, verbraucht: T.used || null } }), { headers: { 'Content-Type': 'application/json' } });
+    return new Response(JSON.stringify({ at: T.at, trk, zu: zuAus(T.z, now * 1000), ...(T.b ? { b: T.b } : {}), ...(u.searchParams.get('log') ? { log: (T.z && T.z.log) || [] } : {}), info: { tafel: { um: T.bAt || 0, heute: T.bN || null, fehler: T.bErr || null }, gesucht: T.w || 0, naechster: T.next || 0, fehler: T.err || null, verbraucht: T.used || null } }), { headers: { 'Content-Type': 'application/json' } });
+  }
+  // Flugtafel: eine Abfrage für alle Geräte
+  async tafel(now) {
+    const T = this.T, hr = +new Date(now).toLocaleString('en-GB', { timeZone: 'Europe/Vienna', hour: '2-digit', hour12: false }); if (hr < 5 || hr >= 23) return;
+    const nah = b => ['arrivals', 'departures'].some(k => (b[k] || []).some(f => { if (/gelandet|gestartet|annul|gestrichen|cancel/i.test(f.info || '')) return false; const m = /(\d{1,2}:\d{2})/.exec(f.info || ''), t = viennaMs(b.day, m ? m[1] : f.time); return Math.abs(t - now) < 10 * 60000 || t < now && now - t < 90 * 60000; }));
+    if (now - (T.bAt || 0) < (T.b && T.b.day && nah(T.b) ? 55000 : 115000)) return;
+    T.bAt = now; const e = [], b = await board(e, this.env), d = new Date(now).toLocaleDateString('sv-SE', { timeZone: 'Europe/Vienna' }); T.bErr = e[0] || null; T.bN = { d, n: (T.bN && T.bN.d === d ? T.bN.n : 0) + 1 };
+    if (b && (b.arrivals.length || b.departures.length)) T.b = b;
   }
   async alarm() {
     let next = 60000;
@@ -937,6 +945,7 @@ export class Tracker {
     if (!FIA.key) return 600000;
     const js = async k => { try { return JSON.parse((await env.SETTINGS.get(k)) || '{}'); } catch (e) { return {}; } };
     if (now - c.at > 60000) { const o = await js('obs'); c.board = o.board; c.near = o.near; c.adb = (await js('adb')).flights; c.snap = await js('snap'); c.bound = o.bound; c.at = now; }
+    await this.tafel(now).catch(e => { T.bErr = String(e.message || e).slice(0, 80); }); if (T.b && (!c.board || (T.b.fetched || 0) > (c.board.fetched || 0))) c.board = T.b;
     if (!c.csi || now - c.csiAt > 600000) { c.csi = csiMap(await csiLoad(env)); c.keys = csKeys(await js('cslog')); c.csiAt = now; }
     const w = c.board && c.board.day ? tkWanted(c.board, c.csi, c.adb, c.snap, c.near, now, c.keys, T.z) : { cs: new Map(), regs: new Map() };
     for (const x of Object.values(T.t)) if (x.a.cs && now / 1000 - x.a.at < 1200 && !w.cs.has(x.a.cs)) w.cs.set(x.a.cs, x.kn);
@@ -1145,11 +1154,12 @@ export default {
     const net = { fia: 'FlyItalyADSB', lol: 'adsb.lol' }[url.searchParams.get('net')] || null, nowMs = Date.now(), nets = {};
     for (const [n] of SOURCES) { const L = PS.last[n]; nets[n] = { n: L ? L.v.aircraft.length : null, alter: L ? Math.round((nowMs - L.t) / 1000) : null, pause: Math.max(0, Math.ceil((PS.wait[n] - nowMs) / 1000)) }; }
     const one = net && PS.last[net], pos = !net ? posAll : { ...posAll, source: net, at: one ? one.v.at : Math.floor(nowMs / 1000), aircraft: one && nowMs - one.t < 120000 ? one.v.aircraft : [] };
-    const brd = brdW.b, errors = [...pos.errs, ...brdW.errs];
+    const errors = [...pos.errs, ...brdW.errs];
     // Ein Paket: ?hex=… (verfolgte Flieger außerhalb des Umkreises) und ?pts=…&pre=…&r=… (Startflughäfen) kommen gleich mit
     const have = new Set(pos.aircraft.map(a => a.hex)), P = qPts(url), PR = qPre(url);
     const [far, area] = await Promise.all([hexList(qIds(url, 'hex', 40).filter(h => !have.has(h)), errors, net === 'adsb.lol').catch(() => []), P.length && PR.size ? areaList(P, PR, Math.min(120, Math.max(20, +url.searchParams.get('r') || 60)), errors, net === 'adsb.lol').catch(() => null) : null]);
     const full = url.searchParams.get('tr') === '1', tk = net === 'adsb.lol' ? null : await cached('trk' + full, full ? 12 : 8, () => trkGet(env, full), ctx).catch(() => null);   // verfolgte Innsbruck-Flüge, mit tr=1 samt ganzer Spur
+    const brd = tk && tk.b && (!brdW.b || tk.b.fetched > (brdW.b.fetched || 0)) ? tk.b : brdW.b;
     const out = {
       _lizenz: 'Positionen: FlyItalyADSB (flyitalyadsb.com, CC BY-SA 4.0), adsb.lol (ODbL 1.0). Flugtafel: Flughafen Innsbruck.',
       generated: pos.at, source: pos.source, airport: APT, aircraft: [...pos.aircraft, ...far.filter(a => !have.has(a.hex))], ...(area ? { area } : {}), ...(tk && tk.trk ? { trk: tk.trk } : {}), ...(tk && tk.zu ? { zu: tk.zu } : {}), nets, v: 2, board: brd, errors,

@@ -1,9 +1,9 @@
 // ================= Neue Ansicht (Testseite) =================
 // Benutzt dieselben Daten und dieselbe Zuordnung wie die App, zeigt sie nur anders.
 // Farbregel: Orange kommt, Blau geht. Farbig ist nur, was gerade läuft – alles andere bleibt grau.
-const N={zu:{},talAuto:store.get('neuTalAuto',true),dyn:store.get('neuDyn',true),anp:false,talBis:0,tab:'ci',bild:store.get('neuArt','2d'),radar:store.get('neuRadar','beide'),fl:store.get('neuFl','arr'),liste:store.get('neuListe','ci'),thema:store.get('neuThema','auto'),wach:store.get('neuWach',false),vorLand:store.get('neuVorLand',0),gross:store.get('neuGross',30),
+const N={zu:{},dyn:store.get('neuDyn',true),anp:false,talBis:0,tab:'ci',bild:store.get('neuArt','2d'),radar:store.get('neuRadar2')||(r=>r==='beide'&&store.get('neuTalAuto',true)?'auto':r)(store.get('neuRadar','beide')),fl:store.get('neuFl','arr'),liste:store.get('neuListe','ci'),thema:store.get('neuThema','auto'),wach:store.get('neuWach',false),vorLand:store.get('neuVorLand',0),gross:store.get('neuGross',30),
  auf:null,mini:null,fr:{ci:false,arr:false,dep:false},html:{},mapInit:false,form:'schmal',wetter:null};
-if(!['beide','tal','karte'].includes(N.radar)){N.bild=N.radar;N.radar='karte'}   // aus einer älteren Version
+if(!['auto','beide','tal','karte'].includes(N.radar)){N.bild=N.radar;N.radar='karte'}   // aus einer älteren Version
 st.rsrc='own';MM_NAH=true;
 const NCODE={amsterdam:'AMS',wien:'VIE','london lgw':'LGW','london gatwick':'LGW','london ltn':'LTN','london luton':'LTN','london stn':'STN','london stansted':'STN','london lcy':'LCY','london city':'LCY','london lhr':'LHR','london heathrow':'LHR',eindhoven:'EIN',rotterdam:'RTM',manchester:'MAN',bristol:'BRS',birmingham:'BHX',edinburgh:'EDI',newcastle:'NCL',leeds:'LBA',liverpool:'LPL',glasgow:'GLA',belfast:'BFS',hamburg:'HAM','düsseldorf':'DUS',frankfurt:'FRA',berlin:'BER','münchen':'MUC','köln':'CGN',hannover:'HAJ','brüssel':'BRU',antwerpen:'ANR',dublin:'DUB',kopenhagen:'CPH',billund:'BLL',helsinki:'HEL',stockholm:'ARN','göteborg':'GOT',oslo:'OSL',warschau:'WAW','tel aviv':'TLV','zürich':'ZRH',genf:'GVA',palma:'PMI',mallorca:'PMI',paris:'CDG'};
 const nCode=p=>NCODE[String(p||'').toLowerCase().trim()]||null;
@@ -418,7 +418,7 @@ function tBild(t,starr){
  }
  if(!starr&&(T.F.size||T.sp!==T.spZ))T.raf=requestAnimationFrame(tBild);
 }
-function tVor(){T.demo=performance.now();for(const f of T.F.values())f.g.remove();T.F.clear();N.tab='ra';if(N.sicht==='karte')N.radar=N.hoch?'beide':'tal';render()}
+function tVor(){T.demo=performance.now();for(const f of T.F.values())f.g.remove();T.F.clear();N.tab='ra';if(N.sicht==='karte'&&(N.radar!=='auto'||N.form==='schmal'))N.radar=N.hoch?'beide':'tal';render()}
 function nRadarListe(){
  const b=data&&data.board;if(!b)return '';
  const now=Date.now(),A=(b.arrivals||[]).map(a=>({f:a,w:nAnk(a)})).filter(x=>!x.w.aus&&(!x.w.da||now-x.w.zeit<10*60000)&&x.w.zeit>now-90*60000).sort((x,y)=>(y.w.da?1:0)-(x.w.da?1:0)||x.w.zeit-y.w.zeit);
@@ -448,7 +448,7 @@ function nTag(){
   if(!x.c&&lx!=null&&tx+w(tn)>W)tx=lx-14-w(tn);
   return{x,lx,o,c,d,tx,tn,a0:Math.min(o,tx,lx!=null?lx-10:o),a1:Math.max(x.c?c:tx+w(tn),x.f?d+12:0,lx!=null?lx+10:0)}}).sort((p,q)=>p.a0-q.a0);
  for(const i of I){let n=Z.findIndex(e=>e<=i.a0-6);if(n<0)n=Z.push(0)-1;Z[n]=i.a1;i.n=n}
- const zh=Math.max(20,Math.min(34,Math.floor(($('#nTa').clientHeight-(N.form==='breit'?152:140))/Math.max(1,Z.length))));   // Zeilen passen sich der Höhe des Fensters an
+ N.tagZ=Z.length;const zh=Math.max(20,Math.min(34,Math.floor(($('#nTa').clientHeight-(N.form==='breit'?152:140))/Math.max(1,Z.length))));   // Zeilen passen sich der Höhe des Fensters an
  // Wie viele Check-ins sind gleichzeitig offen?
  const K=[...new Set(L.filter(x=>!nAus(x.f)).flatMap(x=>[x.c.open,x.c.close]))].sort((p,q)=>p-q),S=[];
  for(let i=1;i<K.length;i++){const m=(K[i-1]+K[i])/2,n=L.filter(x=>!nAus(x.f)&&x.c.open<=m&&x.c.close>m).length,v=S[S.length-1];if(v&&v.n===n)v.b=K[i];else S.push({a:K[i-1],b:K[i],n})}
@@ -501,7 +501,7 @@ function nEinst(){
  ab('Erinnern',`<small>${esc(nt)}</small>`+fe('Bevor ein Check-in schließt','',nWahl('vorZu',ci,[[0,'Aus'],[5,'5 min'],[10,'10 min'],[15,'15 min'],[20,'20 min']]))+fe('Bevor ein Flieger landet','',nWahl('vorLand',la,[[0,'Aus'],[5,'5 min'],[10,'10 min'],[15,'15 min'],[20,'20 min']])))+
  ab('Radar',fe('Karte zeigt rundherum','',nWahl('umkreis',st.range,[[50,'50 km'],[100,'100 km'],[200,'200 km'],[1000,'Europa']]))+fe('Flieger auf der Karte','',nWahl('andere',st.others?1:0,[[0,'Nur Innsbruck'],[1,'Alle']]))+we('vor','Inntal-Vorführung','Eine Landung und ein Start im Zeitraffer'))+
  ab('Anzeige',fe('Farben','',nWahl('thema',N.thema,[['auto','Wie Gerät'],['hell','Hell'],['dunkel','Dunkel']]))+('wakeLock' in navigator?fe('Bildschirm','Bleibt an, solange Bandplan offen ist',nWahl('wach',N.wach?1:0,[[0,'Normal'],[1,'Immer an']])):'')+(N.form!=='schmal'&&document.fullscreenEnabled?fe('Fenster','',nWahl('voll',document.fullscreenElement?1:0,[[0,'Normal'],[1,'Vollbild']])):''))+
- (N.form!=='schmal'?ab('Fenster am Computer',we('anpassen','Fenster anpassen','Verschieben, Größe ändern, ausblenden')+fe('Inntal am Radar','',nWahl('talAuto',N.talAuto?1:0,[[1,'Nur wenn ein Flieger kommt'],[0,'Immer']]))+fe('Größe der Fenster','',nWahl('dyn',N.dyn?1:0,[[1,'Passt sich an'],[0,'Bleibt fest']]))+fe('Anordnung','',nWahl('anord',N.art,[['standard','Standard'],['unter',N.form==='breit'?'Tafel unter Radar':'Tag ganz unten'],...(N.art==='eigen'?[['eigen','Eigene']]:[])]))+`<div class="fe"><span>Sichtbar</span><div class="nwa viel" role="group">${fAlle().map(p=>`<button data-w="fenster" data-v="${p}" aria-pressed="${!N.zu[p]}">${FEN[p][1]}</button>`).join('')}</div></div>`):'')+
+ (N.form!=='schmal'?ab('Fenster am Computer',we('anpassen','Fenster anpassen','Verschieben, Größe ändern, ausblenden')+fe('Größe der Fenster','',nWahl('dyn',N.dyn?1:0,[[1,'Passt sich an'],[0,'Bleibt fest']]))+fe('Anordnung','',nWahl('anord',N.art,[['standard','Standard'],['unter',N.form==='breit'?'Tafel unter Radar':'Tag ganz unten'],...(N.art==='eigen'?[['eigen','Eigene']]:[])]))+`<div class="fe"><span>Sichtbar</span><div class="nwa viel" role="group">${fAlle().map(p=>`<button data-w="fenster" data-v="${p}" aria-pressed="${!N.zu[p]}">${FEN[p][1]}</button>`).join('')}</div></div>`):'')+
  ab('Daten',we('quellen','Datenquellen','Woher Flieger und Flugtafel kommen, Zustand gerade')+`<a class="we" href="./"><span>Zur bisherigen Ansicht<small>Die normale App, unverändert</small></span><i aria-hidden="true"></i></a>`)+
  `<div class="cr">${cr?cr.innerHTML.replace(/ id="[^"]*"/g,'').replace(/<details[\s\S]*<\/details>/,''):''}<br>Wetter: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0)</div>`;
  bx.querySelector('.blatt').scrollTop=y;
@@ -511,7 +511,6 @@ function nEinAuf(auf){const b=$('#nEin');if(auf){nVor=document.activeElement;b.h
 async function nWaehle(k,v){
  if(k==='liste'){N.liste=v;store.set('neuListe',v)}
  else if(k==='anord'){if(v!=='eigen'){store.del('neuAnord_'+N.form);store.del('neuTal_'+N.form);N.talH=0;if(v==='standard')store.del('neuFenster_'+N.form);else store.set('neuFenster_'+N.form,{b:fVor(v),art:v});nBau()}}
- else if(k==='talAuto'){N.talAuto=v==='1';store.set('neuTalAuto',N.talAuto)}
  else if(k==='dyn'){N.dyn=v==='1';store.set('neuDyn',N.dyn)}
  else if(k==='fenster'){N.zu[v]?fHer(v):fAus(v);return}
  else if(k==='gross'){N.gross=+v;store.set('neuGross',N.gross)}
@@ -642,15 +641,29 @@ function nTalAktiv(){
  if(an)N.talBis=now+60000;return now<N.talBis;
 }
 // Höhe des Radars ändern: die Fenster darüber und darunter geben Platz her oder bekommen ihn. N.bau (die eigene Aufteilung) bleibt, wie sie ist
+// So hoch wäre ein Fenster, damit alles hineinpasst (ohne aufgeklappte Infos)
+const fWill=(n,O)=>{
+ if(typeof n!=='string')return n.k.map(k=>fWill(k,O)).reduce((a,b)=>n.d==='r'?Math.max(a,b):a+b);
+ const z=N.form==='breit'?N.z:1,e=$(FEN[n][0]);if(n==='tag')return(150+(N.tagZ||0)*(N.form==='breit'?32:30))*z;if(n==='kopf'||!e)return O[n][3];
+ const R=[...e.querySelectorAll('.nfz,.nz,.nmehr,.npa')].filter(x=>x.offsetParent),er=e.querySelector('.nfz,.nz');if(!er)return Math.min(O[n][3],150*z);const h=e.getBoundingClientRect().top-e.scrollTop,l=er.getBoundingClientRect(),kopf=l.top-(e.scrollHeight>e.clientHeight?h:e.getBoundingClientRect().top);
+ return kopf+R.filter(x=>!x.closest('.fk')).reduce((a,x)=>a+x.getBoundingClientRect().height,0)+14;
+};
 function fDyn(ziel,O){
  const w=$('#nGr .fen[data-p=radar]');if(!w)return false;let e=w;while(e.parentElement&&e.parentElement.id!=='nGr'&&!e.parentElement.classList.contains('c'))e=e.parentElement;
  const c=e.parentElement;if(!c||c.id==='nGr')return false;const n=c._n,E=[...c.children].filter(x=>!x.classList.contains('tr')),i=E.indexOf(e),S=n.k.map(k=>fRect(k,O)[3]),M=n.k.map(k=>fMin(k,1)),ges=S.reduce((a,b)=>a+b,0);
+ if(ziel==='frei'){                                                      // kein Inntal: jedes Fenster wird so hoch wie sein Inhalt, den Rest bekommt die Karte, mindestens aber knapp die Hälfte der Spalte
+  const kart=Math.max(M[i],Math.min(S[i],ges*.46)),W=S.map((v,x)=>x===i?0:Math.max(M[x],fWill(n.k[x],O))),su=W.reduce((a,b)=>a+b,0),platz=ges-kart;
+  if(su<=platz)S.forEach((v,x)=>{S[x]=x===i?ges-su:W[x]});                // alles passt: der Rest gehört der Karte
+  else{const A=S.map((v,x)=>x===i?0:Math.min(v,W[x])),F=W.map((v,x)=>x===i?0:v-A[x]),f=F.reduce((a,b)=>a+b,0)||1,m=platz-A.reduce((a,b)=>a+b,0);S.forEach((v,x)=>{S[x]=x===i?kart:A[x]+m*F[x]/f})}   // sonst teilen sie sich den Rest, keines wird dabei kleiner als eingestellt
+  ziel=null;
+  const G=S.map(v=>(v/ges*100).toFixed(3));if(E.every((x,q)=>Math.abs(parseFloat(x.style.flexGrow)-G[q])<.4))return false;E.forEach((x,q)=>{x.style.flex=`${G[q]} 1 0px`});return true;
+ }
  let d=ziel==null?0:ziel-S[i];if(d>0)d=Math.min(d,S.reduce((a,v,x)=>a+(x===i?0:Math.max(0,v-M[x])),0));else d=Math.max(d,Math.min(0,M[i]-S[i]));
  if(d>0){const F=S.map((v,x)=>x===i?0:Math.max(0,v-M[x])),f=F.reduce((a,b)=>a+b,0)||1;S.forEach((v,x)=>{S[x]=x===i?v+d:v-d*F[x]/f})}else if(d<0){const f=ges-S[i];S.forEach((v,x)=>{S[x]=x===i?v+d:v-d*v/f})}
  const G=S.map(v=>(v/ges*100).toFixed(3));if(E.every((x,q)=>Math.abs(parseFloat(x.style.flexGrow)-G[q])<.05))return false;
  E.forEach((x,q)=>{x.style.flex=`${G[q]} 1 0px`});return true;
 }
-function nMitlauf(ms){                                                  // während sich Fenster bewegen, zeichnet die Karte mit
+function nMitlauf(ms){N.laeuft=performance.now()+ms;                                                  // während sich Fenster bewegen, zeichnet die Karte mit
  const bis=performance.now()+ms;N.lauf=(N.lauf||0)+1;const nr=N.lauf,z=()=>{if(nr!==N.lauf)return;if(performance.now()>=bis){$('#nGr').classList.remove('dyn');N.html.nTa=null;nZeichne();return}if(N.sicht!=='tal'&&N.bild==='2d')renderScope();requestAnimationFrame(z)};requestAnimationFrame(z);
 }
 function nBau(){
@@ -736,21 +749,22 @@ function nForm(){
  N.z=f==='breit'?Math.max(1,Math.min(2.4,w/2100,h/1120)):1;$('#neu').style.setProperty('--z',N.z.toFixed(3));
  if(f!==N.form){N.form=f;N.html={};N.talH=store.get('neuTal_'+f,0);nBau()}else if(f!=='schmal'&&N.art!=='eigen'&&N.bauFuer!==w+'x'+h)nBau();
  if(f!=='schmal'){
-  const O=fLage(N.bau,0,0,w,h-($('#nZu').offsetHeight||0)),basis=O.radar?O.radar[3]:0,braucht=(464+(f==='breit'?0:66))*N.z,auto=N.radar==='beide'&&!N.anp,an=!N.talAuto||nTalAktiv();let ziel=null;
+  const O=fLage(N.bau,0,0,w,h-($('#nZu').offsetHeight||0)),basis=O.radar?O.radar[3]:0,braucht=(464+(f==='breit'?0:66))*N.z,auto=(N.radar==='beide'||N.radar==='auto')&&!N.anp,an=N.radar!=='auto'||nTalAktiv();let ziel=null;
+  const allein=(($('#nGr .fen[data-p=radar]')||{}).parentElement||{classList:{contains(){}}}).classList.contains('c');if(N.radar==='karte'&&N.dyn&&!N.anp&&allein)ziel='frei';
   if(auto&&N.dyn&&basis){                                               // Inntal da: der Radar wird hoch genug für beides. Sonst bekommt die Karte seinen Platz, und die anderen Fenster auch etwas davon
-   if(an)ziel=Math.max(basis,braucht);else if(basis>=braucht&&($('#nGr .fen[data-p=radar]').parentElement||{}).classList.contains('c'))ziel=basis-.4*(N.talH?N.talH*h:Math.max(180,Math.min(300,basis/N.z*.42))*N.z);
+   if(an)ziel=Math.max(basis,braucht);else if(allein)ziel='frei';
   }
   const moegl=Math.max(basis,Math.min(auto&&N.dyn?braucht:0,h-fMin(N.bau,1)+fMin('radar',1)));   // so hoch kann er werden
-  N.hoch=(N.radar==='beide'&&auto?moegl:basis)>=(464+(f==='breit'?0:66)-(N.hoch?20:0))*N.z;
-  const vor=N.sicht;N.sicht=N.radar==='beide'?(!an&&!N.anp?'karte':N.hoch?'beide':'tal'):N.radar;
+  N.hoch=(auto?moegl:basis)>=(464+(f==='breit'?0:66)-(N.hoch?20:0))*N.z;
+  const vor=N.sicht;N.sicht=N.radar==='beide'||N.radar==='auto'?(!an&&!N.anp?'karte':N.hoch?'beide':'tal'):N.radar;
   const neu=N.erst===f+N.radar&&vor!==N.sicht&&(vor==='beide'||N.sicht==='beide')&&auto&&!RUHIG.matches;N.erst=f+N.radar;
   if(N.geht){if(performance.now()<N.geht&&N.sicht==='karte')N.sicht='beide';else N.geht=0}else if(neu&&N.sicht==='karte'){N.geht=performance.now()+640;N.sicht='beide';nTalWeg()}
   if(neu&&N.sicht==='beide'&&!N.geht)N.kommt=true;
-  if(neu)$('#nGr').classList.add('dyn');fDyn(ziel,O);if(neu)nMitlauf(780);
+  const G=$('#nGr'),ruhe=N.masse!==w+'x'+h+N.anp||RUHIG.matches;N.masse=w+'x'+h+N.anp;if(!ruhe)G.classList.add('dyn');if(fDyn(ziel,O)&&!ruhe||neu)nMitlauf(780);else if(!(N.laeuft>performance.now()))G.classList.remove('dyn');   // nur bei gleicher Fenstergröße sanft
   N.radH=Math.max(basis,an&&ziel||0)/N.z;
   if(f==='breit'){const K=$('#nKopf'),b=K.parentElement.clientWidth,H=K.parentElement.clientHeight,m=Math.max(1,K.childElementCount),[zo,sp]=[4,3,2,1].filter(s=>s<=m).map(s=>[Math.min(b/(s*410),H/(Math.ceil(m/s)*272)),s]).sort((a,b)=>b[0]-a[0])[0]||[1,1];K.style.gridTemplateColumns=`repeat(${sp},minmax(0,1fr))`;K.style.zoom=Math.max(.4,zo).toFixed(3)}   // die großen Blöcke wachsen mit ihrem Fenster
  }else N.hoch=false;
- if(f==='schmal')N.sicht=N.radar==='beide'?'tal':N.radar;N.beide=N.sicht==='beide'
+ if(f==='schmal')N.sicht=N.radar==='karte'?'karte':'tal';N.beide=N.sicht==='beide'
  $('#neu').className=[f,N.tab,N.sicht==='tal'?'':N.bild==='2d'?'karte':'drei',N.hoch?'hoch':'',N.fl==='dep'?'fdep':'farr',f==='schmal'?'':N.beide?'beide':'eins',N.anp?'anp':'',quer?'quer':''].filter(Boolean).map(k=>'n-'+k).join(' ');
 }
 // Inntal auf- und zuklappen
@@ -759,7 +773,7 @@ function nTalKommt(){N.kommt=false;const e=$('#nTal'),h=getComputedStyle(e).heig
 function nZeichne(){
  nForm();const F=N.form,gr=F!=='schmal';
  document.querySelectorAll('.nnav button').forEach(b=>b.dataset.n===N.tab?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
- document.querySelectorAll('[data-radar]').forEach(b=>{const auto=gr&&N.talAuto&&!N.anp;if(b.dataset.radar==='beide')b.textContent=auto?'Auto':'Beide';b.setAttribute('aria-pressed',String(b.dataset.radar===(gr&&N.hoch&&N.radar==='beide'?'beide':N.sicht)))});document.querySelectorAll('.nart [data-art]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.art===N.bild)));
+ document.querySelectorAll('[data-radar]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.radar===(gr&&(N.radar==='auto'||N.radar==='beide'&&N.hoch)?N.radar:N.sicht))));document.querySelectorAll('.nart [data-art]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.art===N.bild)));
  document.querySelectorAll('[data-fl]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.fl===N.fl)));
  if(gr||N.tab==='ci'){nSet('nKopf',nKopf());nSet('nListe',nListe())}
  if(gr||N.tab==='ra'){
@@ -802,7 +816,7 @@ $('#neu').addEventListener('click',e=>{
  if(x=t('[data-auf]'))return nAufklappen(x.dataset.auf);
  if(x=t('[data-fr]')){N.fr[x.dataset.fr]=!N.fr[x.dataset.fr];return render()}
  if(x=t('.nart [data-art]')){N.bild=x.dataset.art;store.set('neuArt',N.bild);return render()}
- if(x=t('[data-radar]')){N.radar=x.dataset.radar;store.set('neuRadar',N.radar);if(N.radar==='tal'){st.sel=null;st.selF=null}return render()}
+ if(x=t('[data-radar]')){N.radar=x.dataset.radar;store.set('neuRadar2',N.radar);if(N.radar==='tal'){st.sel=null;st.selF=null}return render()}
  if(t('[data-fertig]'))return nAnpassen(false);
  if(x=t('[data-aus]'))return fAus(x.dataset.aus);
  if(x=t('[data-her]'))return fHer(x.dataset.her);
