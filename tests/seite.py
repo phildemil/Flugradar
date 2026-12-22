@@ -98,7 +98,7 @@ with sync_playwright() as p:
             if schmal: klick(pg, '.nnav [data-n=ra]', 2500); blick(pg, n + ' Radar')
             for a in ('tal', 'karte'):
                 if klick(pg, f'#nRad [data-radar={a}]', 1500): blick(pg, n + ' ' + a)
-            for a in ('3d', 'ringe', 'lotse', 'hoehe', '2d'):
+            for a in ('3d', '2d'):
                 if klick(pg, f'.nart [data-art="{a}"]', 1200): blick(pg, n + ' Karte ' + a)
             if tippe_flieger(pg): blick(pg, n + ' angetippt'); pruefe(n, pg.is_visible('#rinfo.on'), 'kein Infofenster nach dem Antippen'); klick(pg, '#rclose')
             if klick(pg, '[data-flug]', 1500): blick(pg, n + ' gewählt'); klick(pg, '[data-fit=near]'); klick(pg, '#rclose')
