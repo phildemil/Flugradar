@@ -142,6 +142,15 @@ test('Meldungen: nur bekannte Zustelldienste, verschwundene und abgelaufene Ger�
   netz.push404 = true; assert.equal((await post('/push', { abo: g.abo, zu: 10, test: 1 })).s, 502); netz.push404 = false; assert.equal((await hol('/stand')).j.meldungen.geraete, 0);
   await post('/push', { abo: g.abo, zu: 10, tag: '2026-12-20' }); assert.ok(await bis(async () => (await hol('/stand')).j.meldungen.geraete === 0), 'von gestern: muss weg sein');
 });
+test('beim Start gesehen, fliegt aber woandershin: loslassen, der richtige Flieger bekommt den Flug', async () => {
+  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bp-')), 'w.mjs'); fs.writeFileSync(f, fs.readFileSync(new URL('../worker/worker.js', import.meta.url), 'utf8').replace('export class Tracker', 'class Tracker').replace('export default {', 'const HAUPT = {') + '\nexport { zuordnen };');
+  const { zuordnen } = await import(f), um = h => Date.parse(`2026-12-23T${h}:00+01:00`), id = 'arr:U2 8693@10:00', kn = ['A', 'EGKK', 'LGW', 5, null];
+  const board = { day: '2026-12-23', arrivals: [{ time: '10:00', flights: ['U2 8693'], place: 'London LGW', type: 'A320', info: 'erwartet 09:30' }], departures: [] }, bound = { 'U28693@2026-12-23': { hex: '408052', cs: 'EZY13GR', reg: 'G-UZLV', ap: 'LGW', t: um('08:02') } };
+  const lauf = (z, zeit, falsch, echt) => zuordnen(z, { board, bound, snap: { flights: [] }, adb: {}, now: um(zeit), trk: { 408052: { a: { cs: 'EZY13GR', reg: 'G-UZLV', type: 'A320', alt: 37000, ground: false, gs: 430, vr: 0, at: um(zeit) / 1000 - 5, ...falsch } }, 407793: { kn, a: { cs: 'EZY21NY', reg: 'G-UZLA', type: 'A320', alt: 37000, ground: false, gs: 450, vr: 0, at: um(zeit) / 1000 - 5, ...echt } } } });
+  let z = lauf(null, '08:06', { lat: 51.25, lon: 0.6, trk: 110 }, { lat: 51.2, lon: 1.2, trk: 110 }); assert.equal(z.m[id].reg, 'G-UZLV', 'gleich nach dem Start spricht noch nichts dagegen');
+  z = lauf(z, '08:40', { lat: 48.6, lon: -3, trk: 206 }, { lat: 50, lon: 7, trk: 135 }); assert.equal(z.m[id].reg, 'G-UZLA'); assert.equal(z.m[id].how, 'kn');
+  z = lauf(z, '08:41', { lat: 48.5, lon: -3.1, trk: 95, at: um('08:35') / 1000 }, { lat: 49.9, lon: 7.2, trk: 135 }); assert.equal(z.m[id].reg, 'G-UZLA', 'der falsche kommt auch später nicht zurück');
+});
 test('Meldungen: Check-in-Zeiten, Einstellungen und Texte', async () => {
   const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bp-')), 'w.mjs'); fs.writeFileSync(f, fs.readFileSync(new URL('../worker/worker.js', import.meta.url), 'utf8').replace('export class Tracker', 'class Tracker').replace('export default {', 'const HAUPT = {') + '\nexport { meldungen, meldText };');
   const { meldungen, meldText } = await import(f), F = (n, time, place, info = '') => ({ flights: [n], time, place, info }), T = { t: {}, z: { m: { 'arr:OS 0678@13:35': { land: Date.parse('2026-12-21T13:31:00+01:00') / 1000 } } } }, um = h => Date.parse(`2026-12-21T${h}:00+01:00`);

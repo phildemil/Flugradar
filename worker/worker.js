@@ -398,7 +398,7 @@ async function startsBeobachten(obs, snap) {
   for (const f of snap.flights) if (f.dep && f.sched && !(f.src && (obs.deps[f.key + '@' + f.sched.slice(0, 10)] || {}).kind === 'Start')) obs.deps[f.key + '@' + f.sched.slice(0, 10)] = { ap: f.ap, dep: f.dep, sched: f.sched, kind: f.depKind };
   for (const [k, v] of Object.entries(obs.deps)) if (now - Date.parse(v.dep) > (v.ap === 'AMS' ? 20 : 36) * 3600e3) delete obs.deps[k];   // Schiphol erlaubt höchstens 24 h
   for (const [k, v] of Object.entries(obs.bound)) if (now - v.t > (v.ap === 'AMS' ? 20 : 36) * 3600e3) delete obs.bound[k];
-  const taken = new Set(Object.values(obs.bound).map(v => v.hex));
+  const taken = new Set(Object.values(obs.bound).filter(v => now - v.t < 3 * 3600e3).map(v => v.hex));   // nur eben erst Gestartete: morgen fliegt oft dasselbe Flugzeug dieselbe Strecke
   for (const [k, v] of Object.entries(obs.deps)) {
     const el = (now - Date.parse(v.dep)) / 60000; if (!OBS_APT[v.ap] || v.kind !== 'Start' || obs.bound[k] || el > 30 || el < -1) continue;
     const ic = CS_ICAO[k.slice(0, 2)], [la, lo] = OBS_APT[v.ap]; if (!ic) { log.push(k + ': Airline unbekannt'); continue; }
@@ -573,10 +573,14 @@ function zuordnen(z, q) {
     const id = zuId('A', f), k = flugKey(f.flights[0]), inf = f.info || ''; if (zuWeg(f)) { delete m[id]; continue; }
     const g = /gelandet\s*(\d{1,2}:\d{2})?/i.exec(inf), nah = x => Math.abs(Date.parse(x) - pT(f)) < 6 * 3600e3; let o = m[id];
     const B = Bo.find(([x, v]) => x.split('@')[0] === k && now - v.t < 12 * 3600e3 && Math.abs(v.t - T(f)) < 8 * 3600e3);
-    if (g && !o && B) merk(id, { hex: B[1].hex, cs: B[1].cs, reg: B[1].reg }, 'obs');      // schon gelandet, beim Start aber gesehen: für den Rückflug trotzdem merken
+    if (g && !o && B && !nie[id + B[1].hex]) merk(id, { hex: B[1].hex, cs: B[1].cs, reg: B[1].reg }, 'obs');      // schon gelandet, beim Start aber gesehen: für den Rückflug trotzdem merken
     if (!g && !(o && o.land)) {
       const S = ((snap && snap.flights) || []).find(x => x.key === k && x.reg && nah(x.sched)), X = Object.values(adb || {}).find(x => x.key === k && x.dir === 'A' && x.hex && nah(x.sa) && x.dep && Date.parse(x.dep) <= now); let p;
-      if (B) o = merk(id, { hex: B[1].hex, cs: B[1].cs, reg: B[1].reg }, 'obs');
+      if (B) {                                                                            // beim Start gesehen gilt nur, solange er wirklich herkommt: gleiche Airline und Zeit reichen nicht, wenn er woanders hinfliegt
+        const h = B[1].hex, x = by.get(h), falsch = x && !(x.ground && x.d <= 15) && !okA(x, f, false);
+        if (falsch && x.d > 250 && !nie[id + h]) { if (o && o.hex === h) { raus(id, h, 'fliegt woandershin', 1); o = null; } else nie[id + h] = 1; }
+        if (!falsch && !nie[id + h]) o = merk(id, { hex: h, cs: B[1].cs, reg: B[1].reg }, 'obs');
+      }
       if (p = P.find(p => nummer(p, f) && okA(p, f))) o = merk(id, p, 'cs');
       if (S && (p = P.find(p => zuReg(p.reg) === zuReg(S.reg) && okA(p, f, false)))) o = merk(id, p, 'pre');
       if (p = P.find(p => p.kn && p.kn[0] === 'A' && p.kn[4] === k && okA(p, f))) o = merk(id, p, 'kn');
