@@ -49,6 +49,8 @@ function gKomm({f,a}){
 }
 
 // ---------- Jetzt am Band ----------
+// Handy und Computer sehen gleich aus. Hat der Computer Platz und die Liste ist lang, steht sie in zwei oder drei Spalten, von oben nach unten gelesen
+const gLi=(L,alt)=>{const c=N.form==='schmal'||N.tab==='alles'||N.tab==='radar'||L.length<11?1:L.length<27||innerWidth/N.z<1400?2:3;return `<ul class="li${alt?' alt':''}${c>1?'':' eins'}"${c>1?` style="grid-template-rows:repeat(${Math.ceil(L.length/c)},auto);grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);column-gap:16px"`:''}>${L.join('')}</ul>`};
 const gBalken=c=>`<i class="bk" aria-hidden="true"><i style="width:${Math.round(parseFloat(nVollP(c)))}%"></i></i>`;   // wird voller, bis der Check-in schließt
 function gAnh(x,art,gr){
  const {f,c}=x,dicht=gr==='dicht',k=art==='eben'?{t:'seit '+hmMs(c.close),da:gKomm(x).da}:gKomm(x),m=nBis(c.close),u=art==='eben'?'fertig':art==='gleich'?(dicht?'':'noch ')+m+' min':art==='offen'?(dicht?'':'bis ')+hmMs(c.close):'ab '+hmMs(c.open);
@@ -59,17 +61,17 @@ function gBand(){
  const B=data&&data.board;if(!B)return `<div class="leer"><p>${loadErr?'Die Flugtafel ist gerade nicht erreichbar.':'Lade Flüge …'}</p></div>`;
  if(nGestern())return '<div class="leer"><p>Der Plan für heute kommt gleich.</p><p class="kl">Die Flugtafel ist noch von gestern.</p></div>';
  const {L,off,bald,eben}=nStand(),now=Date.now(),erst=bald[0],weiss=bald.filter(x=>nBis(x.c.open)<=GLEICH||!off.length&&x.c.open-erst.c.open<=GLEICH*60000);
- const Z=[...eben.map(x=>[x,'eben']),...off.map(x=>[x,nBis(x.c.close)<=GLEICH?'gleich':'offen']),...weiss.map(x=>[x,'bald'])],schmal=N.form==='schmal',el=$('#band'),W=el.clientWidth-(schmal?28:32),sp=schmal?Math.max(2,Math.floor(W/178)):3;
- const platz=(schmal?innerHeight-64-60-96:el.clientHeight-56-190)/Math.max(1,Math.ceil(Z.length/sp))-9,art=platz>=150&&(schmal||Z.length<=6)?'gross':platz>=122?'mittel':'dicht';
+ const Z=[...eben.map(x=>[x,'eben']),...off.map(x=>[x,nBis(x.c.close)<=GLEICH?'gleich':'offen']),...weiss.map(x=>[x,'bald'])],schmal=N.form==='schmal',el=$('#band'),W=el.clientWidth-(schmal?28:32),sp=schmal?Math.max(2,Math.floor(W/178)):N.tab==='alles'?3:Math.max(3,Math.floor(W/215));
+ const platz=(schmal?innerHeight-64-60-96:(N.tab==='alles'?el.clientHeight:innerHeight/N.z/1.25-56)-56-190)/Math.max(1,Math.ceil(Z.length/sp))-9,art=platz>=150&&(schmal||Z.length<=6)?'gross':platz>=122?'mittel':'dicht';
  let h='';if(!schmal)h+=`<h2 class="gr">${off.length?'Jetzt am Band':'Check-in'}</h2>`;
  if(!off.length)h+=`<div class="leer"><p>${erst?'Gerade ist nichts offen.':L.length?'Für heute ist alles fertig.':'Heute ist kein Check-in.'}</p>${erst?`<p class="kl">Um <b>${hmMs(erst.c.open)}</b> geht es weiter, in ${nMin((erst.c.open-now)/60000)}.</p>`:L.length?`<p class="kl">Letztes Gepäck war um <b>${hmMs(Math.max(...L.filter(x=>!nAus(x.f)).map(x=>x.c.close)))}</b>.</p>`:''}</div>`;
  if(Z.length)h+=`<ul class="gitter ${art}" style="grid-template-columns:repeat(${sp},minmax(0,1fr))">${Z.map(([x,a])=>gAnh(x,a,art)).join('')}</ul>`;
  const danach=L.filter(x=>!weiss.includes(x)&&(bald.includes(x)||nAus(x.f)&&x.c.close>now)).sort((a,b)=>a.c.open-b.c.open||a.c.close-b.c.close);
  const pause=nLuecken(L).filter(g=>g[0]>now);                             // dazwischen, wann nichts offen ist
- if(danach.length)h+=`<h2>Öffnet danach</h2><ul class="li">${danach.map(x=>{const k=gKomm(x),i=pause.findIndex(g=>g[1]===x.c.open&&!nAus(x.f)),g=i<0?null:pause.splice(i,1)[0];return (g?`<li class="pause"><span>${hmMs(g[0])} bis ${hmMs(g[1])} nichts offen</span><b>${nMin((g[1]-g[0])/60000)}</b></li>`:'')+gZeile(hmMs(x.c.open),x.f,k.rot&&!nEng(x.f,nAnk(x.a))||k.da?k:{})}).join('')}</ul>`;
+ if(danach.length)h+=`<h2>Öffnet danach</h2>`+gLi(danach.flatMap(x=>{const k=gKomm(x),i=pause.findIndex(g=>g[1]===x.c.open&&!nAus(x.f)),g=i<0?null:pause.splice(i,1)[0];return [...(g?[`<li class="pause"><span>${hmMs(g[0])} bis ${hmMs(g[1])} nichts offen</span><b>${nMin((g[1]-g[0])/60000)}</b></li>`]:[]),gZeile(hmMs(x.c.open),x.f,k.rot&&!nEng(x.f,nAnk(x.a))||k.da?k:{})]}));
  else if(off.length&&!bald.length)h+=`<p class="ende">Danach kommt heute nichts mehr.<br>Letztes Gepäck um <b>${hmMs(Math.max(...off.map(x=>x.c.close)))}</b>.</p>`;
  const fertig=L.filter(x=>nZu(x)&&!nAus(x.f)&&!eben.includes(x)).sort((a,b)=>b.c.close-a.c.close),n=schmal?(W<340?4:5):8;
- if(fertig.length)h+=`<button class="fertig" data-fr="ci" aria-expanded="${N.fr.ci}"><b>Fertig</b> <span>${N.fr.ci?'ausblenden':fertig.slice(0,n).map(x=>esc(nKurz(x.f.place))).join(', ')+(fertig.length>n?` und ${fertig.length-n} weitere`:'')}</span></button>`+(N.fr.ci?`<ul class="li alt">${fertig.map(x=>gZeile(hmMs(x.c.close),x.f,{t:(nFrei(x.f)?'weg ':'fliegt ')+hmMs(fTime(x.f)),kl:'alt'})).join('')}</ul>`:'');
+ if(fertig.length)h+=`<button class="fertig" data-fr="ci" aria-expanded="${N.fr.ci}"><b>Fertig</b> <span>${N.fr.ci?'ausblenden':fertig.slice(0,n).map(x=>esc(nKurz(x.f.place))).join(', ')+(fertig.length>n?` und ${fertig.length-n} weitere`:'')}</span></button>`+(N.fr.ci?gLi(fertig.map(x=>gZeile(hmMs(x.c.close),x.f,{t:(nFrei(x.f)?'weg ':'fliegt ')+hmMs(fTime(x.f)),kl:'alt'})),true):'');
  return h;
 }
 
@@ -86,7 +88,7 @@ function gTag(){
  const now=Date.now(),L=nStand().L.sort((x,y)=>x.c.open-y.c.open||x.c.close-y.c.close||x.c.std-y.c.std),auf=L.filter(x=>!nAus(x.f)&&x.c.open<=now&&x.c.close>now).length;if(!L.length)return gBand();
  return `<div class="leg"><h2>Alle Check-ins heute</h2><span><i class="offen"></i>${auf} offen</span><span><i class="gleich"></i>schließt gleich</span><span><i class="bald"></i>kommt noch</span></div>`+gSpalten($('#tag'),L,{b:60,h:4.9,oben:52*N.z,kopf:'<p class="tl"><span>Flug</span><span></span><span>ab</span><span>bis</span><span>Flieger</span></p>',z:x=>{
   const {f,c}=x,aus=nAus(f),zu=c.close<=now,of=!aus&&!zu&&c.open<=now,k=gKomm(x),kl=aus?'aus':zu?'zu':of?nBis(c.close)<=GLEICH?'gleich':'offen':'bald';
-  return `<li><button class="tl ${kl}" data-mehr="${esc(fid(f))}"><b class="o">${esc(nKurz(f.place))}</b><span class="n">${esc(gNr(f))}</span><span>${hmMs(c.open)}</span><b class="b">${hmMs(c.close)}</b><span class="k${k.rot&&!zu?' rot':''}">${zu&&!aus?'fertig':k.h||esc(k.t)}</span>${kl==='offen'||kl==='gleich'?gBalken(c):''}</button></li>`}});
+  return `<li><button class="tl ${kl}" data-mehr="${esc(fid(f))}"><b class="o">${esc(nKurz(f.place))}</b><span class="n">${esc(gNr(f))}</span><span>${hmMs(c.open)}</span><b class="b">${hmMs(c.close)}</b><span class="k${k.rot&&!zu?' rot':''}">${zu&&!aus?'fertig':k.h||esc(k.t)}</span></button></li>`}});
 }
 
 // ---------- Ankünfte und Abflüge: rechts die Meldung genau wie auf der Tafel des Flughafens ----------
@@ -101,9 +103,9 @@ function gFluege(kind){
 function gTafel(kind){
  const wort=kind==='arr'?'Ankünfte':'Abflüge';if(!data||!data.board)return `<div class="leer"><p>${loadErr?'Die Flugtafel ist gerade nicht erreichbar.':'Lade Flüge …'}</p></div>`;
  const X=gFluege(kind),stand=`Meldungen vom Flughafen, Stand ${hm(data.board.fetched||data.generated)}`,z=x=>gZeile(nZeitT(x.f),x.f,{...x.o,neu:nSpaet(x.f)&&nNeu(x.f)&&!x.alt&&!nAus(x.f),kl:x.alt?'alt':x.o.kl});
- if(N.form!=='schmal'&&N.tab===kind)return `<div class="leg"><h2>${wort} heute</h2><span>${stand}</span></div>`+gSpalten($('#'+kind),X,{b:46,h:4.6,oben:52*N.z,z});
+ if(TAFEL&&N.form!=='schmal'&&N.tab===kind)return `<div class="leg"><h2>${wort} heute</h2><span>${stand}</span></div>`+gSpalten($('#'+kind),X,{b:46,h:4.6,oben:52*N.z,z});
  const A=X.filter(x=>x.alt),R=X.filter(x=>!x.alt);
- return `<div class="tkopf">`+(N.form==='schmal'?'':`<h2 class="gr">${wort}</h2>`)+(A.length?`<button class="fertig" data-fr="${kind}" aria-expanded="${N.fr[kind]}"><span>${N.fr[kind]?'Frühere ausblenden':A.length===1?'1 früheren anzeigen':A.length+' frühere anzeigen'}</span></button>`:'')+`</div><ul class="li">${N.fr[kind]?A.map(z).join(''):''}${R.map(z).join('')}</ul>${R.length?'':'<p class="ende">Heute keine mehr.</p>'}<p class="stand">${stand}</p>`;
+ return `<div class="tkopf">`+(N.form==='schmal'?'':`<h2 class="gr">${wort}</h2>`)+(A.length?`<button class="fertig" data-fr="${kind}" aria-expanded="${N.fr[kind]}"><span>${N.fr[kind]?'Frühere ausblenden':A.length===1?'1 früheren anzeigen':A.length+' frühere anzeigen'}</span></button>`:'')+`</div>${gLi([...(N.fr[kind]?A:[]),...R].map(z))}${R.length?'':'<p class="ende">Heute keine mehr.</p>'}<p class="stand">${stand}</p>`;
 }
 
 // ---------- Radar: Inntal, flache Karte, 3D ----------
@@ -175,7 +177,7 @@ function gZu(id){const b=$(id);if(b.hidden)return;b.hidden=true;if(id==='#mehr')
 // ---------- Zeichnen und Bedienen ----------
 function gForm(){
  const w=innerWidth,h=innerHeight,s=w<900,z=s?1:Math.max(.88,Math.min(3,w/1440,h/900)),A=$('#app');N.z=z;N.form=s?'schmal':z>1.12?'breit':'mittel';MASS.k=z;if(s&&N.tab==='alles')N.tab='ci';
- A.className=(s?'schmal':'weit')+' t-'+N.tab+(N.form==='breit'?' breit':'');A.style.setProperty('--z',z.toFixed(3));document.body.dataset.form=N.form;
+ A.className=(s?'schmal':'weit')+' t-'+N.tab+(N.form==='breit'?' breit':'')+(TAFEL?' tafel':'');A.style.setProperty('--z',z.toFixed(3));document.body.dataset.form=N.form;
 }
 function gReiter(){const t=nOffen()?'ein':N.tab;document.querySelectorAll('[data-tab],#unten .rad').forEach(b=>(b.dataset.tab||'ein')===t?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));document.body.style.setProperty('--leiste',($('#unten').offsetHeight||0)+'px')}
 function nZeichne(){
@@ -184,7 +186,7 @@ function nZeichne(){
  fe('uhr',()=>hmMs(Date.now()));
  if(weit)fe('wann',()=>`<span>${new Date().toLocaleDateString('de-AT',{timeZone:TZ,weekday:'long',day:'numeric',month:'long'})}</span>${gWetter()}`);
  else fe('titel',()=>t==='ci'?(data&&data.board&&!nGestern()?(n=>n?'Jetzt am Band'+(n>8?`: ${n}`:''):'Check-in')(nStand().off.length):'Check-in'):t==='arr'?'Ankünfte':t==='dep'?'Abflüge':'Radar');
- if(t==='alles'||!weit&&t==='ci')fe('band',gBand);if(weit&&t==='ci')fe('tag',gTag);
+ const tag=TAFEL&&weit&&t==='ci';if(t==='alles'||t==='ci'&&!tag)fe('band',gBand);if(tag)fe('tag',gTag);
  for(const k of['arr','dep'])if(t===k||t==='alles'||weit&&t==='radar'&&k==='arr')fe(k,()=>gTafel(k));
  if(t==='radar'||t==='alles')sicher('Radar',gRadar);
  sicher('Mehr',gMehrZeichnen);
