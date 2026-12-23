@@ -541,7 +541,7 @@ function zuordnen(z, q) {
   const P = Object.entries(trk || {}).filter(([, x]) => x.a).map(([hex, x]) => { const a = x.a, d = distKm(a.lat, a.lon, APT.lat, APT.lon); return { ...a, hex, kn: x.kn, d, age: now / 1000 - a.at, zu: a.trk == null || d < 3 ? null : adiffW(a.trk, brg(a.lat, a.lon, APT.lat, APT.lon)) }; }), by = new Map(P.map(p => [p.hex, p]));
   const sag = s => { z.log = z.log.concat([new Date(now).toLocaleTimeString('de-AT', { timeZone: 'Europe/Vienna' }) + ' ' + s]).slice(-60); };
   const merk = (id, p, how) => {
-    const o = m[id]; if (o && o.hex === p.hex) { if (ZU_RANG[how] < ZU_RANG[o.how]) o.how = how; if (p.cs) o.cs = p.cs; if (p.reg) o.reg = p.reg; return o; }
+    const o = m[id]; if (nie[id + p.hex]) return o || null; if (o && o.hex === p.hex) { if (ZU_RANG[how] < ZU_RANG[o.how]) o.how = how; if (p.cs) o.cs = p.cs; if (p.reg) o.reg = p.reg; return o; }
     if (o && ZU_RANG[o.how] < ZU_RANG[how]) return o;                                    // Besseres bleibt
     for (const [k, v] of Object.entries(m)) if (k !== id && v.hex === p.hex && k.slice(0, 3) === id.slice(0, 3) && !v.land && !v.ziel && !(k[0] === 'd' && v.weg)) { if (ZU_RANG[v.how] <= ZU_RANG[how]) return o || null; delete m[k]; sag(k + ' frei'); }   // ein Flugzeug fliegt nur einen Flug
     sag(id + ' → ' + (p.reg || p.hex) + ' (' + how + ')'); return m[id] = { hex: p.hex, cs: p.cs || '', reg: p.reg || '', how, t: Math.round(now / 1000) };
@@ -573,23 +573,21 @@ function zuordnen(z, q) {
     const id = zuId('A', f), k = flugKey(f.flights[0]), inf = f.info || ''; if (zuWeg(f)) { delete m[id]; continue; }
     const g = /gelandet\s*(\d{1,2}:\d{2})?/i.exec(inf), nah = x => Math.abs(Date.parse(x) - pT(f)) < 6 * 3600e3; let o = m[id];
     const B = Bo.find(([x, v]) => x.split('@')[0] === k && now - v.t < 12 * 3600e3 && Math.abs(v.t - T(f)) < 8 * 3600e3);
-    if (g && !o && B && !nie[id + B[1].hex]) merk(id, { hex: B[1].hex, cs: B[1].cs, reg: B[1].reg }, 'obs');      // schon gelandet, beim Start aber gesehen: für den Rückflug trotzdem merken
+    if (g && !o && B) merk(id, { hex: B[1].hex, cs: B[1].cs, reg: B[1].reg }, 'obs');      // schon gelandet, beim Start aber gesehen: für den Rückflug trotzdem merken
     if (!g && !(o && o.land)) {
       const S = ((snap && snap.flights) || []).find(x => x.key === k && x.reg && nah(x.sched)), X = Object.values(adb || {}).find(x => x.key === k && x.dir === 'A' && x.hex && nah(x.sa) && x.dep && Date.parse(x.dep) <= now); let p;
       if (B) {                                                                            // beim Start gesehen gilt nur, solange er wirklich herkommt: gleiche Airline und Zeit reichen nicht, wenn er woanders hinfliegt
-        const h = B[1].hex, x = by.get(h), falsch = x && !(x.ground && x.d <= 15) && !okA(x, f, false);
-        if (falsch && x.d > 250 && !nie[id + h]) { if (o && o.hex === h) { raus(id, h, 'fliegt woandershin', 1); o = null; } else nie[id + h] = 1; }
-        if (!falsch && !nie[id + h]) o = merk(id, { hex: h, cs: B[1].cs, reg: B[1].reg }, 'obs');
+        const x = by.get(B[1].hex); if (!x || x.ground && x.d <= 15 || okA(x, f, false)) o = merk(id, { hex: B[1].hex, cs: B[1].cs, reg: B[1].reg }, 'obs');
       }
       if (p = P.find(p => nummer(p, f) && okA(p, f))) o = merk(id, p, 'cs');
       if (S && (p = P.find(p => zuReg(p.reg) === zuReg(S.reg) && okA(p, f, false)))) o = merk(id, p, 'pre');
       if (p = P.find(p => p.kn && p.kn[0] === 'A' && p.kn[4] === k && okA(p, f))) o = merk(id, p, 'kn');
       if (X && (p = by.get(X.hex)) && okA(p, f)) o = merk(id, p, 'kn');
       // Passt nicht mehr, oder vorbeigeflogen (war nah und entfernt sich wieder): loslassen
-      if (o && o.how !== 'obs' && (p = by.get(o.hex))) {
+      if (o && (p = by.get(o.hex)) && !(o.how === 'obs' && p.ground && p.d <= 15)) {
         if (!p.ground && p.d > 3) o.dm = Math.min(o.dm || 9999, Math.round(p.d));
         if (p.age < 90 && !p.ground && (p.d > Math.max(85, o.dm + 30) && p.zu > 100 || p.d > 60 && p.alt < 8000 && p.vr <= 0 && distKm((ll(f) || [0, 0])[0], (ll(f) || [0, 0])[1], p.lat, p.lon) > 150)) raus(id, p.hex, 'vorbeigeflogen', 1);
-        else if (p.age < 90 && (!okA(p, f, false) || o.how === 'kn' && !p.ground && !(p.kn && p.kn[4]) && (ank(p) - T(f)) / ZU_M < -45)) raus(id, p.hex, 'verworfen');
+        else if (p.age < 90 && (!okA(p, f, false) || o.how === 'kn' && !p.ground && !(p.kn && p.kn[4]) && (ank(p) - T(f)) / ZU_M < -45)) raus(id, p.hex, 'verworfen', o.how === 'obs' && (p.ground || p.d > 250));   // beim Start gesehen und dann woanders gelandet oder weit weg: der war es sicher nicht
       }
     }
   }

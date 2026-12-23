@@ -150,6 +150,12 @@ test('beim Start gesehen, fliegt aber woandershin: loslassen, der richtige Flieg
   let z = lauf(null, '08:06', { lat: 51.25, lon: 0.6, trk: 110 }, { lat: 51.2, lon: 1.2, trk: 110 }); assert.equal(z.m[id].reg, 'G-UZLV', 'gleich nach dem Start spricht noch nichts dagegen');
   z = lauf(z, '08:40', { lat: 48.6, lon: -3, trk: 206 }, { lat: 50, lon: 7, trk: 135 }); assert.equal(z.m[id].reg, 'G-UZLA'); assert.equal(z.m[id].how, 'kn');
   z = lauf(z, '08:41', { lat: 48.5, lon: -3.1, trk: 95, at: um('08:35') / 1000 }, { lat: 49.9, lon: 7.2, trk: 135 }); assert.equal(z.m[id].reg, 'G-UZLA', 'der falsche kommt auch später nicht zurück');
+  const nur = (z, zeit, a) => { z = zuordnen(z, { board, bound, snap: { flights: [] }, adb: {}, now: um(zeit), trk: { 408052: { kn: ['A', '', 'LGW', 0, 'U28693', 1], a: { cs: 'EZY13GR', reg: 'G-UZLV', type: 'A320', alt: 36000, ground: false, gs: 430, vr: 0, at: um(zeit) / 1000 - 5, ...a } } } }); return z; };
+  const los = nur(null, '08:06', { lat: 51.25, lon: 0.6, trk: 110 }), kopie = () => JSON.parse(JSON.stringify(los));
+  z = nur(kopie(), '08:50', { lat: 49, lon: 8.5, trk: 135 }); assert.equal(z.m[id].reg, 'G-UZLV', 'auf dem Weg hierher bleibt er');
+  assert.equal(nur(nur(z, '09:10', { lat: 47.9, lon: 11.2, trk: 150, alt: 14000, vr: -1200 }), '09:20', { lat: 47.5, lon: 11.9, trk: 200, alt: 9500, vr: -800 }).m[id].reg, 'G-UZLV', 'auch im Bogen übers Unterinntal');
+  z = nur(kopie(), '09:10', { lat: 48.3, lon: 11.3, trk: 80, alt: 6000, vr: -900 }); assert.equal(z.m[id], undefined, 'sinkt nach München'); assert.equal(nur(z, '09:20', { lat: 48.35, lon: 11.78, alt: 0, ground: true, gs: 10 }).m[id], undefined);
+  z = nur(nur(kopie(), '09:15', { lat: 47.4, lon: 10.8, trk: 170 }), '09:25', { lat: 46.0, lon: 11, trk: 175, alt: 12000, vr: -1500 }); assert.equal(z.m[id], undefined, 'fliegt über uns weg nach Verona'); assert.equal(nur(z, '09:35', { lat: 45.4, lon: 10.9, alt: 0, ground: true, gs: 10 }).m[id], undefined);
 });
 test('Meldungen: Check-in-Zeiten, Einstellungen und Texte', async () => {
   const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bp-')), 'w.mjs'); fs.writeFileSync(f, fs.readFileSync(new URL('../worker/worker.js', import.meta.url), 'utf8').replace('export class Tracker', 'class Tracker').replace('export default {', 'const HAUPT = {') + '\nexport { meldungen, meldText };');
