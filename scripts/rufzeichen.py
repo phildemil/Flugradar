@@ -1,12 +1,21 @@
 #!/usr/bin/env python3
-"""Welche Rufzeichen flogen an einem Tag nach und von Innsbruck? Liest das offene Tagesarchiv von adsb.lol (ODbL 1.0) und schreibt je An- und Abflug eine Zeile.
+"""Rufzeichen-Verzeichnis: Welche Rufzeichen flogen von wo nach Innsbruck, und wann landeten sie? Damit erkennt der Server einen Flieger schon am Stand,
+sobald er sein Rufzeichen sendet, auch wenn er die Flugnummer zum ersten Mal sieht. Quelle ist das offene Tagesarchiv von adsb.lol (ODbL 1.0).
 
-  python3 rufzeichen.py 2026-12-19 > tag.json      braucht `gh` (Umgebungsvariable GH_TOKEN) und Internet, rund 4 GB Daten laufen nur durch, nichts wird gespeichert
+  python3 rufzeichen.py tag 2026-12-19 > tag.json          einen Tag lesen (braucht `gh` mit GH_TOKEN; rund 4 GB laufen nur durch, nichts davon wird gespeichert)
+  python3 rufzeichen.py fehlt alt.json                      welche der letzten 28 Tage fehlen noch? höchstens 20 auf einmal, als JSON-Liste
+  python3 rufzeichen.py sammeln alt.json tag1.json … > neu.json   zusammenführen, älter als 42 Tage fällt weg
 
-Ausgabe: [Art A/D, Zeit an der Bahn (UTC-Sekunden), Rufzeichen, Kennung, Kennzeichen, Typ, erster bzw. letzter Ort (Breite, Länge, Höhe), Zeit dort, tiefste Höhe, kleinster Abstand km]"""
-import gzip, json, math, re, subprocess, sys, tarfile
+Zeile: [Art A/D, Tag, Minuten seit Mitternacht (Wien) an der Bahn, Rufzeichen, Flughafen am anderen Ende, Kennung, Kennzeichen]. Nur Airlines der Flugtafel, keine Privatflüge."""
+import gzip, json, math, os, re, subprocess, sys, tarfile
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 INN = (47.2602, 11.3439)
+SERVER = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../worker/worker.js"), encoding="utf-8").read()
+teil = lambda name: re.search(r"^const " + name + r" = \{(.*?)\};", SERVER, re.M | re.S).group(1)
+AIRLINES = set(re.findall(r"'([A-Z]{3})'", teil("CS_ICAO")))   # dieselben Tabellen wie der Server
+FLUGHAFEN = {k: (float(a), float(b)) for k, a, b in re.findall(r"([A-Z]{3}): \[(-?[\d.]+), (-?[\d.]+)\]", teil("OBS_APT"))}
 NAH = re.compile(rb",47\.[123]\d*,11\.[1-6]\d*,")   # irgendein Punkt im Inntal: alles andere gar nicht erst zerlegen
 km = lambda a, b: math.hypot((a[0] - b[0]) * 111.2, (a[1] - b[1]) * 111.2 * math.cos(math.radians((a[0] + b[0]) / 2)))
 
@@ -39,10 +48,14 @@ def lies(roh):
         if not art:
             continue
         x, b = (z, a) if art == "A" else (a, z)
-        yield [art, round(x[0]), cs, j.get("icao"), j.get("r"), j.get("t"), [round(b[1], 3), round(b[2], 3), b[3]], round(b[0]), min(q[3] for _, q in tief), round(min(d for d, _ in n), 1)]
+        ap, d = min(((k, km(b[1:3], v)) for k, v in FLUGHAFEN.items()), key=lambda q: q[1])
+        if cs[:3] not in AIRLINES or d > 40 or b[3] is None or b[3] > 9000:
+            continue
+        z = datetime.fromtimestamp(x[0], ZoneInfo("Europe/Vienna"))
+        yield [art, z.strftime("%Y-%m-%d"), z.hour * 60 + z.minute, cs, ap, j.get("icao"), j.get("r") or ""]
 
 
-def main(tag):
+def lese_tag(tag):
     marke = f"v{tag.replace('-', '.')}-planes-readsb-prod-0"
     A = json.loads(subprocess.check_output(["gh", "api", f"repos/adsblol/globe_history_{tag[:4]}/releases/tags/{marke}"]))["assets"]
     A = sorted((a for a in A if ".tar" in a["name"]), key=lambda a: a["name"])
@@ -61,8 +74,31 @@ def main(tag):
             except (ValueError, KeyError, TypeError, IndexError) as e:
                 print(m.name, repr(e)[:80], file=sys.stderr)
     print(n, "Flugzeuge,", len(E), "Flüge", file=sys.stderr)
-    print(json.dumps({"tag": tag, "f": sorted(E, key=lambda x: x[1])}, ensure_ascii=False, separators=(",", ":")))
+    return {"tage": [tag], "f": sorted(E, key=lambda x: x[1:3])}
+
+
+def lade(datei):
+    try:
+        with open(datei, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {"tage": [], "f": []}
+
+
+def sammeln(dateien):
+    ab, tage, F = str(date.today() - timedelta(days=42)), set(), {}
+    for z in map(lade, dateien):
+        tage |= set(z["tage"])
+        for f in z["f"]:
+            F[f[0], f[1], f[3]] = f
+    return {"quelle": "adsb.lol globe_history, ODbL 1.0", "tage": sorted(t for t in tage if t >= ab), "f": sorted((f for f in F.values() if f[1] >= ab), key=lambda x: x[1:3])}
+
+
+def fehlt(alt):
+    da, heute = set(lade(alt)["tage"]), date.today()
+    return [t for t in (str(heute - timedelta(days=i)) for i in range(1, 29)) if t not in da][:20]
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    was, *rest = sys.argv[1:]
+    print(json.dumps({"tag": lambda: lese_tag(*rest), "sammeln": lambda: sammeln(rest), "fehlt": lambda: fehlt(*rest)}[was](), ensure_ascii=False, separators=(",", ":")))

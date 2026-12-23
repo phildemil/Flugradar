@@ -1,23 +1,71 @@
 name: Rufzeichen
+
+# Jede Nacht: das offene Tagesarchiv von adsb.lol lesen und das Rufzeichen-Verzeichnis im Zweig „rufzeichen“ ergänzen (scripts/rufzeichen.py).
+# Das Archiv eines Tages erscheint gegen 3:30 UTC des nächsten. Fehlende Tage werden von selbst nachgeholt.
 on:
+  schedule:
+    - cron: '41 4 * * *'
+    - cron: '17 9 * * *'
   workflow_dispatch:
-    inputs:
-      tage: { description: 'Tage, durch Leerzeichen getrennt', required: true }
-permissions: { contents: read }
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rufzeichen
+  cancel-in-progress: false
+
 jobs:
   liste:
     runs-on: ubuntu-latest
-    outputs: { tage: "${{ steps.t.outputs.tage }}" }
+    timeout-minutes: 5
+    outputs:
+      tage: ${{ steps.t.outputs.tage }}
     steps:
+      - uses: actions/checkout@v5
       - id: t
-        env: { T: "${{ inputs.tage }}" }
-        run: echo "tage=$(printf '%s\n' $T | grep -E '^20[0-9]{2}-[0-9]{2}-[0-9]{2}$' | jq -Rcn '[inputs]')" >> "$GITHUB_OUTPUT"
+        run: |
+          git fetch -q --depth 1 origin rufzeichen && git show FETCH_HEAD:rufzeichen.json > alt.json || true
+          echo "tage=$(python3 scripts/rufzeichen.py fehlt alt.json)" >> "$GITHUB_OUTPUT"
+
   tag:
     needs: liste
+    if: needs.liste.outputs.tage != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
-    strategy: { fail-fast: false, max-parallel: 4, matrix: { tag: "${{ fromJSON(needs.liste.outputs.tage) }}" } }
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        tag: ${{ fromJSON(needs.liste.outputs.tage) }}
     steps:
-      - uses: actions/checkout@v4
-      - env: { GH_TOKEN: "${{ github.token }}", TAG: "${{ matrix.tag }}" }
-        run: python3 scripts/rufzeichen.py "$TAG" > "$TAG.json" && cat "$TAG.json"
+      - uses: actions/checkout@v5
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ matrix.tag }}
+        run: python3 scripts/rufzeichen.py tag "$TAG" > "$TAG.json"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: tag-${{ matrix.tag }}
+          path: ${{ matrix.tag }}.json
+          retention-days: 2
+
+  sammeln:
+    needs: tag
+    if: ${{ !cancelled() && needs.tag.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write   # nur für den Zweig „rufzeichen“
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          path: neu
+          merge-multiple: true
+      - run: |
+          git fetch -q --depth 1 origin rufzeichen && git show FETCH_HEAD:rufzeichen.json > alt.json || true
+          python3 scripts/rufzeichen.py sammeln alt.json neu/*.json > /tmp/rufzeichen.json
+          git switch -q --orphan ablage && git clean -fdxq && cp /tmp/rufzeichen.json .
+          git config user.name rufzeichen && git config user.email rufzeichen@users.noreply.github.com
+          git add rufzeichen.json && git commit -qm "Rufzeichen-Verzeichnis" && git push -q --force origin HEAD:refs/heads/rufzeichen
