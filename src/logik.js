@@ -165,11 +165,11 @@ function tJetzt(){                                                      // wer i
  if(T.demo){const L=tDemo((performance.now()-T.demo)/1000);if(L)return L;T.demo=0}
  const now=Date.now(),L=[];
  for(const p of planes){
-  const k=kindOf(p);const S=nSteig(p);if(k==='oth'||p.ghost||posAge(p)>(S?200:ALT))continue;
+  const k=kindOf(p);const S=nSteig(p);if(k==='oth'||p.ghost||posAge(p)>(S||k==='dep'&&p.ground?200:ALT))continue;
   const f=T.F.get(p.hex),name=nKurz(p.fl.place)+' '+p.fl.flights[0];
   if(p.ground){
    if(!(p.d<8))continue;
-   if(k==='dep'){if(p.gs>35)L.push({hex:p.hex,p,k,name,km:0,m:581,gs:p.gs,vr:0,ost:f?f.ost:p.trk==null||Math.sin(p.trk*R)>=0,boden:true,roll:true})}
+   if(k==='dep'){if(p.gs>2||/gate geschl/i.test(p.fl.info||''))L.push({hex:p.hex,p,k,name,km:0,m:581,gs:p.gs,vr:0,ost:f?f.ost:p.trk==null||Math.sin(p.trk*R)>=0,boden:true,roll:true})}
    else{const w=nAnk(p.fl),z=w&&w.da?w.zeit:null;if(f&&(!f.land||now-f.landT<NACH)||z&&now-z<NACH&&now>=z)L.push({hex:p.hex,p,k,name,km:0,m:581,gs:p.gs||0,vr:0,ost:f?f.ost:false,boden:true,zeit:z||now})}
    continue;
   }
@@ -280,10 +280,11 @@ function tText(f){
  if(f.k==='arr'){
   if(f.land){a='Gelandet '+hmMs(f.zeit||f.landT)}
   else{const s=q.eta==null?null:Math.max(0,q.eta*60);if(s!=null){const z=now+s*1000;f.lz=f.lz==null||Math.abs(f.lz-z)>9000?z:f.lz+(z-f.lz)*.05;if(T.demo)f.lz=z;const r=Math.max(0,(f.lz-now)/1000);a=r<1?'Jetzt':r<180?`${Math.floor(r/60)}:${String(Math.floor(r%60)).padStart(2,'0')} min`:nMin(r/60)}else a=q.p?nBei(...livePos(q.p)):''}
- }else a=f.boden||q.boden||f.m<1500?'Startet':'Steigflug';
+ }else a=f.boden||q.boden?tRollt(q.gs):f.m<1500?'Startet':'Steigflug';
  if(!f.boden&&!f.land)b=`${nZahl(Math.round(f.m/10)*10)} m, ${Math.round(f.gs*1.852/5)*5} km/h`;
  if(f.$t1.textContent!==a)f.$t1.textContent=a;if(f.$t3.textContent!==b)f.$t3.textContent=b;
 }
+const tRollt=v=>v>35?'Startet':v>2?'Rollt zum Start':'Startet gleich';
 function tOrte(){                                                       // Orte folgen der Kamera, überlappende bleiben weg
  const k=[T.sp.toFixed(2),T.W].join();if(k===T.ort)return;T.ort=k;const R1=[[T.W/2-32,T.W/2+32]],an={};
  for(const n of TVOR){const o=NTAL.find(o=>o[0]===n),x=tX(nKmO(o[2])),w=n.length*7.8/2+(T.eng?5:12);an[n]={x,s:x>-2&&x<T.W+2&&!R1.some(r=>x-w<r[1]&&x+w>r[0])};if(an[n].s)R1.push([x-w,x+w])}
@@ -318,7 +319,7 @@ function tBild(t,starr){
   // Lot zum Boden
   const lot=!f.land&&!f.boden&&T.fl-y>34;f.$lot.style.opacity=lot?.7:0;f.$fuss.style.opacity=lot?1:0;for(const [k,v]of[['x1',x],['x2',x],['y1',y+12*T.big],['y2',T.fl-3]])f.$lot.setAttribute(k,v.toFixed(3));f.$fuss.setAttribute('cx',x.toFixed(3));f.$fuss.setAttribute('cy',T.fl);
   // Lauflicht zur Bahn, sobald es ernst wird (beim Start von der Bahn weg)
-  const nah=arr?!f.land&&Math.abs(f.km)<22&&f.m<2600:f.boden||f.m<2000,s=arr?(f.km>0?1:-1):(f.ost?1:-1),x0=T.W/2,le=arr?Math.min(Math.abs(x-x0)-34,T.eng?130:260):T.eng?130:240;f.$lauf.classList.toggle('an',nah&&le>40);
+  const nah=arr?!f.land&&Math.abs(f.km)<22&&f.m<2600:f.boden?q.gs>35:f.m<2000,s=arr?(f.km>0?1:-1):(f.ost?1:-1),x0=T.W/2,le=arr?Math.min(Math.abs(x-x0)-34,T.eng?130:260):T.eng?130:240;f.$lauf.classList.toggle('an',nah&&le>40);
   if(nah&&le>40)f.$li.forEach((c,i)=>{const u=arr?1-i/8:i/8;c.setAttribute('cx',(x0+s*(28+u*le)).toFixed(1));c.setAttribute('cy',T.fl)});
   // Schrift
   tText(f);if(f.dx!=null){const g=starr?1:zu(.35);f.dx+=(f.zdx-f.dx)*g;f.dy+=(f.zdy-f.dy)*g;if(f.t1l!==f.$t1.textContent){f.t1l=f.$t1.textContent;f.t1w=f.$t1.getComputedTextLength()}const w=f.t1w;f.$tx.setAttribute('transform',`translate(${Math.max(4,Math.min(T.W-Math.max(w,60)-4,x+f.dx)).toFixed(3)} ${(y+f.dy).toFixed(3)})`)}
@@ -393,11 +394,9 @@ function nLandCheck(){
  if(!melAn()||MEL.push||!MEL.land||!data||!data.board)return;
  for(const a of data.board.arrivals||[]){const w=nAnk(a),g=MEL.land===1;if(!w||w.aus||(g?!w.da||Date.now()-w.zeit>15*60000:w.da||w.m==null||w.m>MEL.land))continue;meldeSelbst('land:'+a.flights[0]+'@'+a.time+'@'+(data.board.day||''),g?`${nKurz(a.place)} ist gelandet`:w.m<1?`${nKurz(a.place)} landet jetzt`:`${nKurz(a.place)} landet in ${nMin(w.m)}`,`${a.flights[0]} um ${hmMs(w.zeit)}`)}
 }
-// Am Handy hat nur eine Ansicht Platz: dort zählt erst, wer wirklich im Bild ist (oder in 6 min landet), sonst ist die Karte nützlicher
+// Auto zeigt das Inntal, sobald dort ein Flieger zu sehen ist: ein Abflug ab dem ersten Signal am Boden, eine Ankunft im Tal oder 6 min vor der Landung. Auf allen Geräten gleich
 function nTalAktiv(){
- const eng=N.form==='schmal';
  if(T.demo)return true;const b=data&&data.board;if(!b)return false;const now=Date.now(),L=tJetzt();let an=L.length>0;const unten=an&&L.every(q=>q.k==='arr'&&q.boden);
- if(!an)an=planes.some(p=>{if(kindOf(p)!=='arr'||p.ghost||p.ground||posAge(p)>ALT||(nAnk(p.fl)||{}).da)return false;const e=nEta(p);return e!=null&&e<(eng?6:11)});           // gleich im Tal
- N.gate=N.gate||{};if(!an&&!eng)an=(b.departures||[]).some(f=>{if(nFrei(f)||nAus(f)||!/gate geschl/i.test(f.info||''))return false;const id=fid(f);return now-(N.gate[id]=N.gate[id]||now)<25*60000});   // Gate zu: startet gleich
+ if(!an)an=planes.some(p=>{if(kindOf(p)!=='arr'||p.ghost||p.ground||posAge(p)>ALT||(nAnk(p.fl)||{}).da)return false;const e=nEta(p);return e!=null&&e<6});           // gleich im Tal
  if(an)N.talBis=unten?0:now+20000;return an||now<N.talBis;                 // nach einer Landung gleich zurück auf die Karte, sonst kurz warten, falls nur das Signal stockt
 }

@@ -276,6 +276,15 @@ with sync_playwright() as p:
         hoch = [int(''.join(q for q in w[2].split(' m')[0] if q.isdigit())) for w in W if w and w[2]]; pruefe(n, all(W) and len(hoch) == 20 and hoch == sorted(hoch) and hoch[-1] - hoch[0] > 900, f'{W}'); (gelb if s else blick)(pg, n)
         if not s: r = pg.evaluate("(()=>{const S=document.querySelector('#nTal svg')||document.querySelector('#nTal'),b=document.querySelector('#nTal .t1').parentNode.getBoundingClientRect(),z=document.querySelector('#nTal .fz').getBoundingClientRect(),i=[...document.querySelectorAll('#nTal text')].find(e=>e.textContent==='INN').getBoundingClientRect(),A=[z.x+z.width/2,z.y+z.height/2],B=[i.x+i.width/2,i.y];let n=0;for(let k=0;k<=40;k++){const x=A[0]+(B[0]-A[0])*k/40,y=A[1]+(B[1]-A[1])*k/40;if(x>b.x&&x<b.right&&y>b.y&&y<b.bottom)n++}return n})()"); pruefe(n, r == 0, f'die Schrift liegt auf der Spur ({r} Stellen)')
         c.close()
+    # Auto: „Gate geschlossen“ allein ändert nichts, das erste Signal vom Abflug am Boden bringt das Inntal, am Handy und am Laptop gleich
+    def rollt(F):
+        abgehoben(F); F['rx'] = F['trk'][0]; F['rx'].update(lat=47.2595, lon=11.351, alt=0, gs=9, vr=0, ground=True, tr=[]); F['zu']['p'] and F['zu']['f'][F['zu']['p'][F['rx']['hex']]].pop('weg', None); F['trk'] = []; F['aircraft'] = []
+    for s in ('', 'gelb/'):
+        for g in ('Handy', 'Laptop'):
+            n = f'Rollt zum Start {"Gelb" if s else "Original"} {g}'; print(n); H = {}; c, pg = oeffne(b, 'wt_1704', g, seite=s, aendern=lambda F: (H.update(F=F), rollt(F)))
+            if s or g == 'Handy': klick(pg, ('#unten [data-tab=radar]' if g == 'Handy' else '[data-tab=radar]') if s else '.nnav [data-n=ra]', 900)
+            lauf(pg, 3000); im = "(()=>{const e=document.querySelector('#nTal svg');return !!e&&e.getClientRects().length>0})()"; pruefe(n, not pg.evaluate(im), 'Inntal schon ohne Signal')
+            H['F']['rx']['at'] = H['F']['t']; H['F']['trk'] = [H['F']['rx']]; lauf(pg, 25000); t = pg.evaluate("document.querySelector('#nTal .t1')?.textContent"); pruefe(n, pg.evaluate(im) and t == 'Rollt zum Start', f'kein Inntal beim ersten Signal: {t}'); (gelb if s else blick)(pg, n); c.close()
     # Markiert, Tab eine Stunde im Hintergrund, inzwischen gelandet und ohne Signal: darf nicht an der alten Stelle stehen bleiben
     for s in ('', 'gelb/'):
         n = 'Markierter Flieger nach einer Stunde ' + ('Gelb' if s else 'Original'); print(n); H = {}; c, pg = oeffne(b, 'wt_1704', 'Laptop', seite=s, aendern=lambda F: H.update(F=F))
