@@ -81,7 +81,7 @@ const nGel=a=>{const t=a.zu&&a.zu.land?a.zu.land*1000:0;return t&&t<=Date.now()&
 function nAnk(a){
  if(!a)return null;
  const land=/gelandet\s*(\d{1,2}:\d{2})?/i.exec(a.info||''),P=nP(a),p=P&&!P.ghost?P:null,luft=p&&!p.ground,now=Date.now();
- const mit=(o,zeit)=>({zeit,t:(o.da?'gelandet ':'landet ')+hmMs(zeit),wo:'',lauf:false,p:P,m:o.da?null:Math.max(0,(zeit-now)/60000),...o});
+ const mit=(o,zeit)=>({zeit,t:(o.da?'gelandet ':'landet ')+hmMs(zeit),wo:'',lauf:false,p:P,m:o.da?null:Math.max(0,(zeit-now)/60000),spaet:!o.da&&!o.lauf&&nSpaet(a),...o});
  const en=luft&&nEnd(p),gel=land&&land[1]?tOf(land[1]):nGel(a);
  if(en&&en.da)return mit({da:true},gel||en.at);                          // Signal kurz vor der Bahn weg: er ist unten, überall gleich angezeigt
  if(luft&&p.d>5&&!((land||gel)&&posAge(p)>40)){const e=nEta(p);return mit({wo:nWo(p),lauf:true},e==null?fTime(a):now+Math.max(0,e)*60000)}
@@ -112,6 +112,8 @@ const nSicht=f=>{const p=nP(f);return !!p&&!p.ghost&&p.lat!=null};   // gerade a
 const nPaar=f=>{const a=f&&f.an;return a&&!(nFrei(f)&&!/gelandet/i.test(a.info||'')&&fTime(a)>fTime(f))?a:null};
 const nAbT=f=>(nFrei(f)?'weg ':'Abflug ')+hmMs(fTime(f));
 const nNeu=f=>Math.abs(fTime(f)-tOf(f.time))>=60000&&/erwartet|verspätet|neue zeit|voraussichtlich/i.test(f.info||'');   // andere Zeit als geplant
+const nSpaet=f=>/verspätet|delayed/i.test(f&&f.info||'');                // so steht es auf der Flugtafel
+const nOhne=w=>!w.da&&!w.aus&&!w.p&&w.m!=null&&w.m<120;                // landet bald, aber noch kein Flieger zugeordnet
 const nEng=(f,w)=>w&&!w.da&&!w.aus&&fTime(f)-w.zeit<25*60000;           // Flieger landet so spät, dass sich der Abflug kaum ausgeht
 
 // ---------- Check-in: was ist offen, was kommt ----------
@@ -132,7 +134,7 @@ function nUhr(){const B=data&&data.board;if(!data)return '';const alt=Date.now()
 const nGestern=()=>{const d=data&&data.board&&data.board.day;return !!d&&d<viennaDay()};   // Flugtafel noch vom Vortag
 // Der passende Flieger in zwei, drei Wörtern, für enge Zeilen und die Tafel
 function nKommt(a,w){
- if(!w)return '';if(w.aus)return 'Flieger gestrichen';if(w.da)return 'Flieger da';const p=nPhase(a);
+ if(!w)return '';if(w.aus)return 'Flieger gestrichen';if(w.da)return 'Flieger da';if(w.spaet)return 'verspätet '+hmMs(w.zeit);const p=nPhase(a);
  return p&&p.t==='im Landeanflug'?p.t:/^landet \d/.test(w.t)?'landet '+hmMs(w.zeit):w.t;
 }
 

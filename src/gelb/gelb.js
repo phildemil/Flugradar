@@ -37,10 +37,11 @@ function gLage(a){
 function gKomm({f,a}){
  const w=nAnk(a),da=!!(w&&w.da),spaet=fTime(f)-tOf(f.time)>=15*60000;
  if(nAus(f))return{t:'gestrichen',rot:true,da};
- if(spaet&&nNeu(f))return{t:'fliegt '+hmMs(fTime(f)),rot:true,da};
- if(/verspätet|delayed/i.test(f.info||''))return{t:'verspätet',rot:true,da};
+ if(spaet&&nNeu(f))return{t:(nSpaet(f)?'verspätet ':'fliegt ')+hmMs(fTime(f)),rot:true,da};
+ if(nSpaet(f))return{t:nNeu(f)?'verspätet '+hmMs(fTime(f)):'verspätet',rot:true,da};
  if(!w)return{t:'',da};if(w.aus)return{t:'Flieger fehlt',rot:true,da};if(da)return{t:'Flieger da',da};
  const l=gLage(a);if(l&&l.rot)return{t:l.t.startsWith('kreist')?'Flieger kreist':'durchgestartet',k:l.t.startsWith('kreist')?'kreist':'startet durch',rot:true,da};
+ if(w.spaet)return{t:'Flieger verspätet '+hmMs(w.zeit),k:GFL+hmMs(w.zeit),h:GFL+'verspätet '+hmMs(w.zeit),rot:true,da};
  if(l&&l.t==='im Landeanflug')return{t:l.t,k:'landet',da};
  return{t:w.t,k:/^landet \d/.test(w.t)?GFL+hmMs(w.zeit):'',rot:nEng(f,w),da};
 }
@@ -48,7 +49,7 @@ function gKomm({f,a}){
 // ---------- Jetzt am Band ----------
 function gAnh(x,art,dicht){
  const {f,c}=x,k=gKomm(x),m=nBis(c.close),u=art==='gleich'?(dicht?'':'noch ')+m+' min':art==='offen'?(dicht?'':'bis ')+hmMs(c.close):'ab '+hmMs(c.open);
- return `<li><button class="anh ${art}" data-mehr="${esc(fid(f))}"><i class="loch${k.da?' da':''}">${k.da?GFL:''}</i><b class="o">${esc(nKurz(f.place))}</b><span class="n">${esc(gNr(f))}</span><b class="u">${u}</b><span class="k${k.rot?' rot':''}">${dicht&&k.k||esc(k.t)}</span></button></li>`;
+ return `<li><button class="anh ${art}" data-mehr="${esc(fid(f))}"><i class="loch${k.da?' da':''}">${k.da?GFL:''}</i><b class="o">${esc(nKurz(f.place))}</b><span class="n">${esc(gNr(f))}</span><b class="u">${u}</b><span class="k${k.rot?' rot':''}">${dicht&&k.k||k.h||esc(k.t)}</span></button></li>`;
 }
 const gZeile=(z,f,o={})=>`<li><button class="zl${o.kl?' '+o.kl:''}" data-mehr="${esc(fid(f))}"><b${o.durch?' class="durch"':''}>${z}</b><b class="o${nAus(f)?' durch':''}">${esc(nKurz(f.place))}</b><span class="n">${esc(gNr(f))}</span><span class="s">${o.t?`<span${o.rot?' class="rot"':''}>${esc(o.t)}</span>`:''}${o.u?`<small${o.urot?' class="rot"':''}>${esc(o.u)}</small>`:''}</span></button></li>`;
 function gBand(){
@@ -142,7 +143,7 @@ function gMehr(){
  if(ab)ci();                                                            // Abflug: erst der Check-in, dann der Flieger dazu. Ankunft: erst die Landung, dann womit es weitergeht
  if(a){
   const d=w.zeit-tOf(a.time),typ=[a.type,nP(a)&&nP(a).reg].filter(Boolean).join(', ');Z.push([w.da?'Gelandet':'Landet',w.aus?'gestrichen':w.da||/^landet \d/.test(w.t)?hmMs(w.zeit):w.t,w.aus||Math.abs(d)<60000?'':`geplant war ${a.time}`]);
-  const wo=l?[l.t,w.wo&&w.wo!==l.t&&!l.t.includes(w.wo)&&w.wo!=='unterwegs'?w.wo:''].filter(Boolean).join(', '):w.wo;if(wo)Z.push(['Gerade',wo,'']);
+  const wo=l?[l.t,w.wo&&w.wo!==l.t&&!l.t.includes(w.wo)&&w.wo!=='unterwegs'?w.wo:''].filter(Boolean).join(', '):w.wo;if(wo)Z.push(['Gerade',wo,'']);else if(nOhne(w))Z.push(['Radar','noch nicht erkannt','']);
   if(ab)Z.push(['Flieger',`${gNr(a)} aus ${nOrt(a.place)}`,typ]);else if(typ)Z.push(['Flieger',typ,'']);
  }else if(!nAus(f))Z.push(['Flieger','noch nicht sicher','']);
  if(!ab&&!w.aus)Z.push(['Weiter als',f?`${gNr(f)} nach ${nOrt(f.place)}`:'noch nicht sicher','']);

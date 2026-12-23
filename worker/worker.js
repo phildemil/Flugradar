@@ -557,6 +557,13 @@ function zuordnen(z, q) {
     if (p.d > 120 && p.zu != null && p.zu > 50) { const l = ll(f); if (l && distKm(l[0], l[1], p.lat, p.lon) > 150) return false; }   // unterwegs, aber nicht Richtung Innsbruck
     return !quer(p, f, 150) && !(zeit && p.d > 150 && Math.abs(off) > 60);
   };
+  // Die Tafel am Abflughafen geht vor: Meldet sie einen Start, muss jeder Flieger dazu passen, den der Server nur von früheren Tagen kennt
+  const ab = new Map(), abflug = f => { if (!ab.has(f)) { const K = (f.flights || []).map(flugKey), S = ((snap && snap.flights) || []).find(x => K.includes(x.key) && x.dep && Math.abs(Date.parse(x.sched) - pT(f)) < 6 * 3600e3 && Date.parse(x.dep) <= now + ZU_M); ab.set(f, S ? Date.parse(S.dep) + (S.depKind === 'Pushback' ? 12 * ZU_M : 0) : null); } return ab.get(f); };
+  const zumStart = (p, f) => {
+    const t = abflug(f), l = ll(f); if (!t || !l) return true; const weit = distKm(l[0], l[1], p.lat, p.lon), um = p.at * 1000;
+    if (p.ground) return p.d <= 15 || um - t < 20 * ZU_M; if (p.d < 100) return true;      // längst gemeldet und steht noch dort: der ist es nicht. Nahe bei uns verfälschen Bogen und Warteschleife die Rechnung
+    const off = (um - t) / ZU_M - weit / 12.8 - 4; return off > -20 && off < 25;            // aus Strecke und Zeit zurückgerechnet: gestartet, als die Tafel es sagt?
+  };
   const okD = (p, f) => {
     if (p.ground) return p.d < 15; if (quer(p, f, 50)) return false;
     const s = /(gestartet|abgeflogen)\s*(\d{1,2}:\d{2})/i.exec(f.info || ''); if (s) { const x = (now - p.age * 1000 - V(s[2])) / ZU_M; return x > p.d / 16 - 6 && x < p.d / 5 + 40; }
@@ -581,20 +588,21 @@ function zuordnen(z, q) {
       }
       if (p = P.find(p => nummer(p, f) && okA(p, f))) o = merk(id, p, 'cs');
       if (S && (p = P.find(p => zuReg(p.reg) === zuReg(S.reg) && okA(p, f, false)))) o = merk(id, p, 'pre');
-      if (p = P.find(p => p.kn && p.kn[0] === 'A' && p.kn[4] === k && okA(p, f))) o = merk(id, p, 'kn');
+      if (p = P.find(p => p.kn && p.kn[0] === 'A' && p.kn[4] === k && okA(p, f) && zumStart(p, f))) o = merk(id, p, 'kn');
       if (X && (p = by.get(X.hex)) && okA(p, f)) o = merk(id, p, 'kn');
       // Passt nicht mehr, oder vorbeigeflogen (war nah und entfernt sich wieder): loslassen
       if (o && (p = by.get(o.hex)) && !(o.how === 'obs' && p.ground && p.d <= 15)) {
         if (!p.ground && p.d > 3) o.dm = Math.min(o.dm || 9999, Math.round(p.d));
         if (p.age < 90 && !p.ground && (p.d > Math.max(85, o.dm + 30) && p.zu > 100 || p.d > 60 && p.alt < 8000 && p.vr <= 0 && distKm((ll(f) || [0, 0])[0], (ll(f) || [0, 0])[1], p.lat, p.lon) > 150)) raus(id, p.hex, 'vorbeigeflogen', 1);
+        else if (p.age < 90 && (o.how === 'kn' || o.how === 'est') && !zumStart(p, f)) raus(id, p.hex, 'passt nicht zur Abflugzeit:');
         else if (p.age < 90 && (!okA(p, f, false) || o.how === 'kn' && !p.ground && !(p.kn && p.kn[4]) && (ank(p) - T(f)) / ZU_M < -45)) raus(id, p.hex, 'verworfen', o.how === 'obs' && (p.ground || p.d > 250));   // beim Start gesehen und dann woanders gelandet oder weit weg: der war es sicher nicht
       }
     }
   }
   const offenA = () => A.filter(f => !zuWeg(f) && !/gelandet/i.test(f.info || '') && !m[zuId('A', f)]);
-  eindeutig(offenA(), 'arr', 'kn', (p, f) => { if (!p.kn || p.kn[0] !== 'A' || p.kn[4] || !icao(f).includes(p.cs.slice(0, 3)) || (ort(f) ? p.kn[2] !== ort(f) : !p.kn[2]) || !okA(p, f)) return null; const off = (ank(p) - T(f)) / ZU_M; return off > (p.ground ? -70 : -45) && off < 75 ? Math.abs(off) : null; }, 20);   // in der Luft so viel zu früh: dann ist es ein anderer Flug
+  eindeutig(offenA(), 'arr', 'kn', (p, f) => { if (!p.kn || p.kn[0] !== 'A' || p.kn[4] || !icao(f).includes(p.cs.slice(0, 3)) || (ort(f) ? p.kn[2] !== ort(f) : !p.kn[2]) || !okA(p, f) || !zumStart(p, f)) return null; const off = (ank(p) - T(f)) / ZU_M; return off > (p.ground ? -70 : -45) && off < 75 ? Math.abs(off) : null; }, 20);   // in der Luft so viel zu früh: dann ist es ein anderer Flug
   const fam = x => CS_FAM[x] || x, typ = (p, f) => !p.type || !f.type || fam(p.type) === fam(f.type) || p.type.slice(0, 3) === String(f.type).slice(0, 3);
-  eindeutig(offenA(), 'arr', 'est', (p, f) => { if (p.ground || p.age > 120 || p.d > 70 || p.alt > 15500 || p.kn && p.kn[2] && ort(f) && p.kn[2] !== ort(f) || !(p.vr < -150) || p.zu == null || p.zu > 60 || !icao(f).includes((p.cs || '').slice(0, 3)) || !typ(p, f)) return null; const off = Math.abs(now + (p.d / (Math.max(p.gs, 120) * 1.852 / 60) + 2) * ZU_M - T(f)) / ZU_M; return off < 20 ? off : null; }, 99);
+  eindeutig(offenA(), 'arr', 'est', (p, f) => { if (p.ground || p.age > 120 || p.d > 70 || p.alt > 15500 || p.kn && p.kn[2] && ort(f) && p.kn[2] !== ort(f) || !(p.vr < -150) || p.zu == null || p.zu > 60 || !icao(f).includes((p.cs || '').slice(0, 3)) || !typ(p, f) || !zumStart(p, f)) return null; const off = Math.abs(now + (p.d / (Math.max(p.gs, 120) * 1.852 / 60) + 2) * ZU_M - T(f)) / ZU_M; return off < 20 ? off : null; }, 99);
   for (const f of A) {                                                                    // Landung: Tafel, am Boden gesehen, oder Signal kurz vor der Bahn abgerissen
     const o = m[zuId('A', f)]; if (!o) continue; const g = /gelandet\s*(\d{1,2}:\d{2})/i.exec(f.info || ''), p = by.get(o.hex);
     if (g) {                                                                              // Tafel sagt gelandet: war dieses Flugzeug da überhaupt in der Nähe?

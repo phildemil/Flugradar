@@ -220,6 +220,18 @@ with sync_playwright() as p:
         c.close()
         n = 'Wieder geöffnet ' + ('Gelb' if s else 'Original'); print(n); c, pg = oeffne(b, 'wt_1704', 'Handy', seite=s); klick(pg, '[data-tab=radar]' if s else '.nnav [data-n=ra]', 1500); pruefe(n, tal(), 'im Anflug fehlt das Inntal')
         zu = "z=>{Object.defineProperty(document,'hidden',{value:z,configurable:true});document.dispatchEvent(new Event('visibilitychange'));return !!document.querySelector('#nTal').getClientRects().length}"; pg.evaluate(zu, True); pg.zustand['server'] = 'weg'; pg.clock.fast_forward(300000); pruefe(n, not pg.evaluate(zu, False), 'zeigt beim Öffnen noch den Anflug von vorhin')   # sofort, noch bevor neue Daten da sind; c.close()
+    def verspaetet(F):                                                    # Flieger verspätet: das steht auch beim Check-in, nicht nur auf der Flugtafel. U2 8700 selbst ist noch pünktlich
+        for f in F['board']['arrivals']:
+            if 'BA 2622' in f['flights']: f['info'] = 'verspätet 18:25'
+        for k, h in list(F['zu']['p'].items()):
+            if h.startswith('arr:BA 2622'): del F['zu']['p'][k]; F['zu']['f'].pop(h)
+        for f in F['board']['departures']:
+            if 'BA 2623' in f['flights']: f['info'] = ''
+    for s in ('', 'gelb/'):
+        for g in ('Handy', 'Handy klein', 'Laptop'):
+            n = f'Flieger verspätet {"Gelb" if s else "Original"} {g}'; print(n); c, pg = oeffne(b, 'wt_1704', g, seite=s, aendern=verspaetet); q = '#band [data-mehr*="BA 2623"]' if s else '.nz:has([data-auf*="BA 2623"])'; t = pg.inner_text(q).replace('\n', ' '); pruefe(n, 'verspätet' in t and '18:25' in t, t); (gelb if s else blick)(pg, n)
+            if s: pruefe(n, pg.evaluate("q=>[...document.querySelectorAll(q+' .k svg')].every(e=>e.getBoundingClientRect().width<=14)", q), 'Symbol zu groß')
+            klick(pg, '#band [data-mehr*="BA 2623"]' if s else '[data-auf*="BA 2623"]', 900); t = pg.inner_text('#mehr' if s else '.nde'); pruefe(n, 'noch nicht erkannt' in t, t[:200]); (gelb if s else blick)(pg, n + ' Mehr'); c.close()
     print('Gelb: Warteschleife'); c, pg = oeffne(b, 'wt_1704', 'Laptop', seite='gelb/', aendern=kreist); t = pg.inner_text('#band') + pg.inner_text('#arr'); pruefe('Warteschleife', 'Flieger kreist' in t and 'kreist bei Kufstein' in t and pg.is_visible('#scopeBox'), 'wird nicht erkannt oder nicht auf der Karte gezeigt'); gelb(pg, 'Gelb Warteschleife'); c.close()
     print('Gelb: Server fällt aus'); c, pg = oeffne(b, 'wt_1704', 'Handy', server='weg', seite='gelb/'); lauf(pg, 5000); t = pg.inner_text('#app'); pruefe('Gelb Server weg', 'U2 8700' in t and 'nicht erreichbar' in t, t[:200]); gelb(pg, 'Gelb Server weg'); c.close()
 
