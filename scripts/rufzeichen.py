@@ -44,6 +44,16 @@ def wien(t):
     return z.strftime("%Y-%m-%d"), z.hour * 60 + z.minute
 
 
+def gelandet(L):   # letzter Punkt in der Luft nahe Innsbruck, bevor er am Boden ist oder das Signal lange fehlt. Danach steht er oft noch eine Stunde mit demselben Rufzeichen da
+    t = None
+    for x, y in zip(L, L[1:] + [None]):
+        if x[3] not in (0, None) and km(x[1:3], INN) < 40:
+            t = x[0]
+            if y is None or y[3] == 0 or y[0] - x[0] > 600:
+                break
+    return t
+
+
 def lies(roh):
     if not NAH.search(roh):
         return
@@ -56,7 +66,7 @@ def lies(roh):
         art = "A" if d0 > 80 and d1 < 40 else "D" if d1 > 80 and d0 < 40 else "X" if d0 > 80 else None
         if not art or art != "X" and not any(x[3] is not None and x[3] < 11500 and km(x[1:3], INN) < 35 for x in L):
             continue
-        x, b = (a, z) if art == "D" else (z, a)
+        b = z if art == "D" else a
         ap, d = min(((k, km(b[1:3], v)) for k, v in FLUGHAFEN.items()), key=lambda q: q[1])
         if d > 40 or b[3] is None or b[3] > 9000:
             continue
@@ -69,7 +79,10 @@ def lies(roh):
                 continue
             yield [art, wien(ab)[0], wien(ab)[1], cs, ap, j.get("icao"), j.get("r") or "", wien(an)[1], wien(ab)[1]]
             continue
-        yield [art, *wien(x[0]), cs, ap, j.get("icao"), j.get("r") or "", wien(an)[1], wien(ab)[1] if ab else None]
+        t = ab if art == "D" else gelandet(L)
+        if not t:
+            continue
+        yield [art, *wien(t), cs, ap, j.get("icao"), j.get("r") or "", wien(an)[1], wien(ab)[1] if ab else None]
 
 
 def lese_tag(tag):
@@ -91,13 +104,14 @@ def lese_tag(tag):
             except (ValueError, KeyError, TypeError, IndexError) as e:
                 print(m.name, repr(e)[:80], file=sys.stderr)
     print(n, "Flugzeuge,", len(E), "Flüge", file=sys.stderr)
-    return {"tage": [tag], "f": sorted((f for f in E if f[0] != "X"), key=lambda x: x[1:3]), "alle": [f for f in E if f[0] == "X"]}
+    return {"v": 2, "tage": [tag], "f": sorted((f for f in E if f[0] != "X"), key=lambda x: x[1:3]), "alle": [f for f in E if f[0] == "X"]}
 
 
 def lade(datei):
     try:
         with open(datei, encoding="utf-8") as f:
-            return json.load(f)
+            z = json.load(f)
+            return z if z.get("v") == 2 else {"tage": [], "f": [], "x": {}}   # anderer Aufbau: neu lesen
     except (OSError, ValueError):
         return {"tage": [], "f": [], "x": {}}
 
@@ -115,7 +129,7 @@ def sammeln(dateien):
     F = sorted((f for f in F.values() if f[1] >= ab), key=lambda x: x[1:3])
     wer = {(f[4], f[3][:3]) for f in F}                                            # welche Airline fliegt von wo nach Innsbruck? Nur deren andere Flüge zählen
     X = {t: {k: " ".join(sorted(c for c in v if (k, c[:3]) in wer)) for k, v in sorted(x.items())} for t, x in sorted(X.items()) if t >= ab}
-    return {"quelle": "adsb.lol globe_history, ODbL 1.0", "tage": sorted(t for t in tage if t >= ab), "f": F, "x": {t: {k: v for k, v in x.items() if v} for t, x in X.items()}}
+    return {"v": 2, "quelle": "adsb.lol globe_history, ODbL 1.0", "tage": sorted(t for t in tage if t >= ab), "f": F, "x": {t: {k: v for k, v in x.items() if v} for t, x in X.items()}}
 
 
 def fehlt(alt):
