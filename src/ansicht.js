@@ -92,7 +92,8 @@ function nListe(){
  if(N.liste==='reihe'){N.dicht=false;$('#nListe').classList.remove('dicht');return auf+nReihe(L)}
  const G=nLuecken(L).filter(g=>g[1]>now);const gr=(t,M,art,k='')=>M.length?`<h3 class="ngr">${t}${k?`<small>${k}</small>`:''}</h3>`+(art===null?'':M.map(x=>nZeile(x,art)).join('')):'',Z=off.filter(zeigen),P=bald.filter(zeigen),eilt=Z.filter(x=>nBis(x.c.close)<=N.gross),off2=Z.filter(x=>!eilt.includes(x)),gleich=P.filter(x=>nBis(x.c.open)<=NBALD),erkl='Balken voll = Check-in zu';
  N.dicht=N.form==='schmal'&&off.length>5;$('#nListe').classList.toggle('dicht',N.dicht);   // Handy an vollen Tagen: niedrigere Zeilen, damit alle Offenen auf einen Blick passen
- let h=auf+gr('Schließt bald',eilt,'zu',erkl)+gr('Öffnet gleich',gleich,'auf')+gr('Jetzt offen',off2,'',eilt.length?'':erkl)+gr('Später',P.filter(x=>!gleich.includes(x)),null);
+ // der Reihe nach: was zuerst schließt steht oben, was erst öffnet darunter
+ let h=auf+gr('Schließt bald',eilt,'zu',erkl)+gr('Jetzt offen',off2,'',eilt.length?'':erkl)+gr('Öffnet gleich',gleich,'auf')+gr('Später',P.filter(x=>!gleich.includes(x)),null);
  for(const x of bald){const g=G.find(g=>g[1]===x.c.open&&g[0]>now);if(g){h+=`<p class="npa">${hmMs(g[0])} bis ${hmMs(g[1])} nichts offen</p>`;G.splice(G.indexOf(g),1)}if(zeigen(x)&&!gleich.includes(x))h+=nZeile(x)}
  return h+(alt.length?`<button class="nmehr" data-fr="ci">${N.fr.ci?'Frühere ausblenden':alt.length===1?'1 früheren anzeigen':alt.length+' frühere anzeigen'}</button>${N.fr.ci?alt.map(x=>nZeile(x)).join(''):''}`:'');
 }

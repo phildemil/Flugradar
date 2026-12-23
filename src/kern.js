@@ -1,6 +1,6 @@
 // ================= Kern: Daten holen, Zeiten rechnen, flache Karte =================
 // Der Server liefert alles fertig: Flugtafel, Flieger mit Spur und die Zuordnung Flugzeug ↔ Flug. Hier wird nur gerechnet, was angezeigt wird.
-const FASSUNG='3.7 · 23.12.2026';                                       // bei jeder Änderung erhöhen
+const FASSUNG='3.8 · 23.12.2026';                                       // bei jeder Änderung erhöhen
 const SERVER='https://flugradar.phildemil.workers.dev';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -378,6 +378,8 @@ function clampView(){
  view.cx=Math.max(-MAPLIM+hx,Math.min(MAPLIM-hx,view.cx));
  view.cy=Math.max(-MAPLIM+hy,Math.min(MAPLIM-hy,view.cy));
 }
+const nMitte=weg=>$('#nMap').classList.toggle('weg',weg);
+const verschoben=()=>!st.range&&(Math.hypot(view.cx,view.cy)>8*view.u||Math.abs(view.u*(Math.min(VW,VH)/2-14)/(store.get('range',100)||100)-1)>.04);   // ein Antippen mit unruhigem Finger zählt nicht
 function setRange(r){const s=KARTE;VW=s.clientWidth||400;VH=s.clientHeight||400;view.cx=0;view.cy=0;view.u=r/(Math.min(VW,VH)/2-14)}
 let BUBS=[];
 // Schlichte Beschriftung: nur die Flugnummer neben dem Flieger. Überlappt sie überall, bleibt sie weg
@@ -423,7 +425,7 @@ function renderScopeSoon(){if(!rafPending){rafPending=true;requestAnimationFrame
 function renderScope(){
  const svg=$('#scope');if(!KARTE.clientWidth)return;
  if(KARTE.clientWidth!==VW||KARTE.clientHeight!==VH){const keep=view.u*Math.min(VW,VH);VW=KARTE.clientWidth;VH=KARTE.clientHeight;view.u=keep/Math.min(VW,VH)}
- buildKm();clampView();svg.setAttribute('viewBox',`0 0 ${VW} ${VH}`);
+ buildKm();clampView();nMitte(verschoben());svg.setAttribute('viewBox',`0 0 ${VW} ${VH}`);
  let h=`<rect width="${VW}" height="${VH}" fill="${KM?'var(--sea)':'var(--land)'}"/>`;
  if(KM){
   h+=`<path d="${geoPath(KM.land,true)}" fill="var(--land)" fill-rule="evenodd"/>`;
@@ -521,7 +523,7 @@ function zoomAt(f,sx,sy){
  const box=KARTE,pts=new Map();let moved=0,last=null;
  const pos=e=>{const r=box.getBoundingClientRect();return[(e.clientX-r.left)/MASS.k,(e.clientY-r.top)/MASS.k]};
  box.addEventListener('wheel',e=>{if(e.target.closest('#rinfo'))return;e.preventDefault();zoomAt(Math.exp(e.deltaY*.0015),VW/2,VH/2)},{passive:false}); // Mitte bleibt fix
- box.addEventListener('pointerdown',e=>{if(e.target.closest('.mctl,#rinfo'))return;box.setPointerCapture(e.pointerId);pts.set(e.pointerId,pos(e));moved=0;last=null;box.classList.add('drag')});
+ box.addEventListener('pointerdown',e=>{if(e.target.closest('#rinfo'))return;box.setPointerCapture(e.pointerId);pts.set(e.pointerId,pos(e));moved=0;last=null;box.classList.add('drag')});
  box.addEventListener('pointermove',e=>{
   if(!pts.has(e.pointerId))return;
   const prev=pts.get(e.pointerId),cur=pos(e);pts.set(e.pointerId,cur);
@@ -538,9 +540,10 @@ function zoomAt(f,sx,sy){
   if(wasClick){const t=document.elementFromPoint(e.clientX,e.clientY)?.closest('.pt');if(t)waehle(t.dataset.hex);else if(st.sel||st.selF){st.sel=null;st.selF=null;render()}}
  });
  box.addEventListener('pointercancel',end);
- $('#zin').addEventListener('click',()=>zoomAt(1/1.5,VW/2,VH/2));
- $('#zout').addEventListener('click',()=>zoomAt(1.5,VW/2,VH/2));
- $('#zhome').addEventListener('click',()=>{st.range=store.get('range',100)||100;setRange(st.range);renderScope()});
+ // Eine Leiste für beide Karten. Zentrieren ist nur da, solange die Karte verschoben oder vergrößert ist
+ const drei=()=>N.bild==='3d',klick=(id,f)=>$(id).addEventListener('click',()=>{N.tipp=Date.now();f()});
+ klick('#zin',()=>drei()?dNaeher(1.5):zoomAt(1/1.5,VW/2,VH/2));klick('#zout',()=>drei()?dNaeher(1/1.5):zoomAt(1.5,VW/2,VH/2));
+ klick('#zhome',()=>{if(drei())return dZurueck();st.range=store.get('range',100)||100;setRange(st.range);renderScope()});
  window.addEventListener('resize',renderScopeSoon);
 }
 setInterval(()=>{if(!document.hidden&&KARTE.clientWidth&&!KARTE.classList.contains('drag'))sicher('Karte',renderScope)},1000);

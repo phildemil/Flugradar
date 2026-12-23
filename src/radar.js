@@ -186,22 +186,24 @@ function dBild(t){
  if(bk!==DR.bk){DR.bk=bk;const b=DR.base||(DR.base=document.createElement('canvas'));b.width=W*dpr;b.height=H*dpr;const q=b.getContext('2d');q.setTransform(dpr,0,0,dpr,0,0);dBasis3(q)}
  g.drawImage(DR.base,0,0,W,H);d3D(g,RUHIG.matches?0:t);
  if(!DR.F.size)dT(g,'Gerade ist kein Flieger von oder nach Innsbruck in der Luft',W/2,H-18*DR.s,W<520?15:19,{an:'center',w:500});
- el.classList.toggle('hand',DR.hand);
+ nMitte(DR.hand);
  if(!document.hidden&&!RUHIG.matches)setTimeout(()=>{if(!DR.raf)DR.raf=requestAnimationFrame(dBild)},DR.zieh?0:30);
 }
 function dZeigen(){                                                     // vom Zeichnen der Seite aufgerufen
- if(GEO&&(!KM||KM.apt!==apt.icao))buildKm();const el=$('#nDrei');if(!el.firstChild)el.innerHTML='<canvas role="img"></canvas><button class="nzen" aria-label="Ansicht zurücksetzen" title="Ansicht zurücksetzen"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>';
+ if(GEO&&(!KM||KM.apt!==apt.icao))buildKm();const el=$('#nDrei');if(!el.firstChild)el.innerHTML='<canvas role="img"></canvas>';
  const l='Blick von schräg oben'+[...DR.F.values()].map(f=>`. ${f.name} ${dWort(f)}`).join('');el.firstChild.setAttribute('aria-label',l);
  if(!DR.raf)DR.raf=requestAnimationFrame(dBild);
 }
 // Bedienung mit der Maus: drehen mit der linken Taste, verschieben mit der mittleren (oder Umschalt und links).
 // Mit den Fingern wie bei Fotos: einer schiebt, zwei vergrößern und drehen, und was unter den Fingern liegt, bleibt unter den Fingern.
+function greif(){if(!DR.hand){DR.hand=true;nMitte(true);if(DR.pass)DR.zo=DR.pass/DR.dist}}   // von der jetzigen Ansicht aus weiter, ohne Ruck
+function dNaeher(f){greif();DR.zo=Math.max(.3,Math.min(DR.max3||8,DR.zo*f))}
+function dZurueck(){DR.hand=false;DR.zo=1;DR.mx=DR.my=0;nMitte(false)}
 {const el=$('#nDrei'),Z=new Map();let weit=0,ab=0,mi=null,schieb=false;
  const ort=e=>{const r=el.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]},grenz=(v,g)=>Math.max(-g,Math.min(g,v));
  const rueck=(a,b)=>{                                                    // der Punkt unter dem Zeiger bleibt unter dem Zeiger
   greif();const K=dKamera(),o=Math.max(0,K.rand-Math.min(a[1],b[1])),p=K.boden(a[0],a[1]+o),q=K.boden(b[0],b[1]+o);mitte(p,q)};
  const mitte=(p,q)=>{DR.mx=grenz(DR.mx+p[0]-q[0],2200);DR.my=grenz(DR.my+p[1]-q[1],2200)};
- const greif=()=>{if(!DR.hand){DR.hand=true;if(DR.pass)DR.zo=DR.pass/DR.dist}};                        // von der jetzigen Ansicht aus weiter, ohne Ruck
  const zwei=(a,b,f,dw)=>{                                                // zwei Finger: Mitte a wandert nach b, Abstand mal f, gedreht um dw Grad
   greif();const K=dKamera(),o=Math.max(0,K.rand-Math.min(a[1],b[1])),p=K.boden(a[0],a[1]+o);
   DR.zo=Math.max(.3,Math.min(DR.max3||8,DR.zo*f));DR.dist=DR.pass/DR.zo;DR.az=(DR.az-dw+540)%360-180;mitte(p,dKamera().boden(b[0],b[1]+o))};
@@ -209,17 +211,16 @@ function dZeigen(){                                                     // vom Z
   const l=spur[spur.length-1],a=spur.find(q=>l&&l[2]-q[2]<90);spur=[];if(!l||!a||l[2]-a[2]<15||performance.now()-l[2]>60||RUHIG.matches)return;
   let x=(l[0]-a[0])/(l[2]-a[2]),y=(l[1]-a[1])/(l[2]-a[2]);const v=Math.hypot(x,y);if(v<.25)return;const g=Math.min(1,2/v);x*=g;y*=g;let t=performance.now();const nr=++schw;
   const z=()=>{if(nr!==schw||N.bild!=='3d')return;const n=performance.now(),d=Math.min(50,n-t);t=n;rueck([l[0],l[1]],[l[0]+x*d,l[1]+y*d]);const e=Math.exp(-d/220);x*=e;y*=e;if(Math.hypot(x,y)>.02)requestAnimationFrame(z)};requestAnimationFrame(z)};
- const naeher=f=>{greif();DR.zo=Math.max(.3,Math.min(DR.max3||8,DR.zo*f))};
- el.addEventListener('pointerdown',e=>{if(e.target.closest('.nzen')||e.button>1)return;schw++;Z.set(e.pointerId,ort(e));if(Z.size===1){weit=0;mehr=false}else mehr=true;spur=[];mi=null;schieb=e.button===1||e.shiftKey||e.pointerType==='touch';el.setPointerCapture(e.pointerId);DR.zieh=true;if(schieb)el.style.cursor='grabbing';if(Z.size===2){const[a,b]=[...Z.values()];ab=Math.hypot(a[0]-b[0],a[1]-b[1]);mi=[(a[0]+b[0])/2,(a[1]+b[1])/2];wk=wi(a,b);dreh=0}});
+ el.addEventListener('pointerdown',e=>{if(e.button>1)return;schw++;Z.set(e.pointerId,ort(e));if(Z.size===1){weit=0;mehr=false}else mehr=true;spur=[];mi=null;schieb=e.button===1||e.shiftKey||e.pointerType==='touch';el.setPointerCapture(e.pointerId);DR.zieh=true;if(schieb)el.style.cursor='grabbing';if(Z.size===2){const[a,b]=[...Z.values()];ab=Math.hypot(a[0]-b[0],a[1]-b[1]);mi=[(a[0]+b[0])/2,(a[1]+b[1])/2];wk=wi(a,b);dreh=0}});
  el.addEventListener('pointermove',e=>{const v=Z.get(e.pointerId),p=ort(e);if(!v){const hi=DR.hit.map(q=>[Math.hypot(q.x-p[0],q.y-p[1]),q.f.hex]).sort((a,b)=>a[0]-b[0])[0];DR.hov=hi&&hi[0]<24*DR.s?hi[1]:'';el.style.cursor=DR.hov?'pointer':'grab';return}const dx=p[0]-v[0],dy=p[1]-v[1];weit+=Math.abs(dx)+Math.abs(dy);Z.set(e.pointerId,p);if(weit<(e.pointerType==='touch'&&!mehr?9:5))return;
   if(Z.size===2){const[a,b]=[...Z.values()],n=Math.hypot(a[0]-b[0],a[1]-b[1]),m=[(a[0]+b[0])/2,(a[1]+b[1])/2],w=wi(a,b);let d=(w-wk+540)%360-180;wk=w;if(n<40)d=0;   // Finger dicht beisammen: Winkel ist nur Zittern
    if(Math.abs(dreh)<6){dreh+=d;d=Math.abs(dreh)<6?0:dreh-Math.sign(dreh)*6}                 // erst ab 6° dreht sich etwas, damit die Karte beim Vergrößern gerade bleibt
    if(mi&&ab)zwei(mi,m,n/ab,d);ab=n;mi=m}
-  else if(schieb){rueck(v,p);if(e.pointerType==='touch'){spur.push([p[0],p[1],performance.now()]);if(spur.length>12)spur.shift()}}else{DR.hand=true;DR.az-=dx*.25;DR.ti=Math.max(14,Math.min(82,DR.ti+dy*.2))}});
+  else if(schieb){rueck(v,p);if(e.pointerType==='touch'){spur.push([p[0],p[1],performance.now()]);if(spur.length>12)spur.shift()}}else{greif();DR.az-=dx*.25;DR.ti=Math.max(14,Math.min(82,DR.ti+dy*.2))}});
  const los=e=>{if(!Z.delete(e.pointerId))return;mi=null;ab=0;DR.zieh=Z.size>0;el.style.cursor='';if(Z.size)spur=[];else if(e.type==='pointerup'&&e.pointerType==='touch'&&!mehr)schwung();if(e.type==='pointerup'&&!mehr&&weit<(e.pointerType==='touch'?9:5)&&e.button!==1){const p=ort(e),q=DR.hit.map(q=>[Math.hypot(q.x-p[0],q.y-p[1]),q]).sort((a,b)=>a[0]-b[0])[0];if(q&&q[0]<28*DR.s)nKarte(q[1].f.p)}};
  el.addEventListener('pointerleave',()=>{DR.hov=''});el.addEventListener('pointerup',los);el.addEventListener('pointercancel',los);
  $('#nMap').addEventListener('mousedown',e=>{if(e.button===1)e.preventDefault()});   // mittlere Taste: kein Rollmodus des Browsers
- el.addEventListener('wheel',e=>{e.preventDefault();naeher(Math.exp(-e.deltaY*.0012))},{passive:false});
- const zur=()=>{DR.hand=false;DR.zo=1;DR.mx=DR.my=0};el.addEventListener('click',e=>{if(e.target.closest('.nzen'))zur()});el.addEventListener('dblclick',zur);
+ el.addEventListener('wheel',e=>{e.preventDefault();dNaeher(Math.exp(-e.deltaY*.0012))},{passive:false});
+ el.addEventListener('dblclick',dZurueck);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&N.bild==='3d'&&!DR.raf)DR.raf=requestAnimationFrame(dBild)});
 }

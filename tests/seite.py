@@ -89,7 +89,7 @@ for(const e of document.querySelectorAll('button,input:not([type=checkbox]),.num
   if(c.borderTopLeftRadius!=='0px')F.push('rund: '+nam(e));if(![kante,ink].includes(c.borderTopColor))F.push('anderer Rahmen: '+nam(e)+' '+c.borderTopColor);
   const fest=e.matches('.btn,.los,.nfe input')?44:e.closest('.nfe,#settings')?40:kh;if(Math.abs(e.offsetHeight-fest)>1)F.push(`Höhe ${e.offsetHeight} statt ${fest}: `+nam(e))}
  if((e.getAttribute('aria-pressed')==='true'||e.getAttribute('aria-current')==='page')&&c.backgroundColor!==wahl)F.push('gewählt sieht anders aus: '+nam(e)+' '+c.backgroundColor)}
-const r=q=>{const e=[...document.querySelectorAll(q)].find(sicht);return e&&e.getBoundingClientRect()},u=r('#nRad h2'),l=r('.nart'),st=r('.fen.eck[data-p=radar]')&&r('#nStift'),K=[r('.mctl'),r('.nzen')].filter(Boolean);
+const r=q=>{const e=[...document.querySelectorAll(q)].find(sicht);return e&&e.getBoundingClientRect()},u=r('#nRad h2'),l=r('.nart'),st=r('.fen.eck[data-p=radar]')&&r('#nStift'),K=[r('.mctl')].filter(Boolean);
 if(u&&l&&Math.abs(u.left-l.left)>1.5)F.push(`Umschalter nicht bündig: ${u.left} ${l.left}`);for(const k of K)if(st&&Math.abs(k.right-st.right)>1.5)F.push(`Knöpfe rechts nicht bündig: ${k.right} ${st.right}`);
 return [...new Set(F)].slice(0,6)})()"""
 
@@ -176,6 +176,22 @@ with sync_playwright() as p:
                 x = pg.evaluate("i=>{document.querySelector('#haupt [data-mehr=\"'+i+'\"]').click();const r=[document.querySelector('.wer').innerText,document.querySelector('#mehr dl').innerText];document.querySelector('#mehr .zu').click();return r}", i[0])
                 pruefe(f'Gelb mehr {fall} {t}', wohin in x[0] and (zeile in x[1] or 'gestrichen' in x[1]), f'{i[0]}: {x}')
         c.close()
+    c, pg = oeffne(b, 'wt_1704', 'Handy'); t = pg.inner_text('#nListe'); O = [t.find(x) for x in ('Schließt bald', 'Jetzt offen', 'Öffnet gleich')]; pruefe('Reihenfolge', -1 not in O and O == sorted(O), f'nicht der Reihe nach: {O}'); c.close()
+    print('Zentrieren: in der flachen Karte und in 3D gleich, nur da, wenn die Karte nicht in der Mitte ist')
+    for s in ('', 'gelb/'):
+        for g in ('Handy', 'Laptop'):
+            c, pg = oeffne(b, 'wt_1704', g, seite=s, ls={'neuBild': '2d'}); handy = g == 'Handy'
+            if handy: klick(pg, '#unten [data-tab=radar]' if s else '.nnav [data-n=ra]', 1500)
+            for art in ('2d', '3d'):
+                n = f'Zentrieren {"Gelb" if s else "Original"} {g} {art}'
+                if s: klick(pg, f'[data-radar="{art}"]', 2500)
+                else: klick(pg, '[data-radar=karte]', 1500); pruefe(n, klick(pg, f'[data-art="{art}"]', 2500), 'Umschalter fehlt')
+                da = lambda: pg.is_visible('#zhome'); feld = '#scopeBox' if art == '2d' else '#nDrei'; q = pg.evaluate("f=>{const r=document.querySelector(f).getBoundingClientRect();return [r.left+r.width*.5,r.top+r.height*.7]}", feld)
+                pruefe(n, not da() and pg.is_visible('#zin') != handy, 'am Anfang falsche Knöpfe')
+                pg.mouse.move(*q); pg.mouse.down(); pg.mouse.move(q[0] + 60, q[1] - 30, steps=6); pg.mouse.up(); lauf(pg, 1500); pruefe(n, da(), 'nach dem Verschieben fehlt der Knopf'); blick(pg, n) if not s else gelb(pg, n)
+                klick(pg, '#zhome', 1500); pruefe(n, not da(), 'nach dem Zentrieren ist der Knopf noch da')
+                if not handy: klick(pg, '#zin', 1500); pruefe(n, da(), 'nach dem Vergrößern fehlt der Knopf'); klick(pg, '#zhome', 1500); pruefe(n, not da(), 'nach dem Zentrieren ist der Knopf noch da')
+            c.close()
     def spaet(F): F['board']['departures'].append({**next(f for f in F['board']['departures'] if 'OS 0108' in f['flights']), 'flights': ['OS 0110'], 'time': '22:30', 'info': ''})   # letzter Check-in zu um 18:50, der nächste öffnet um 20:30
     for s in ('', 'gelb/'):
         c, pg = oeffne(b, 'wt_1704', 'Handy', seite=s, aendern=spaet); t = pg.inner_text('#nListe' if not s else '#band'); pruefe('Pause ' + (s or 'Original'), '18:50 bis 20:30 nichts offen' in t and t.index('nichts offen') < t.index('OS 110' if s else 'OS 0110') and (not s or '1:40 h' in t), 'Pause zwischen den Check-ins fehlt: ' + t[-300:].replace('\n', ' ')); c.close()
