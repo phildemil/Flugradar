@@ -254,6 +254,16 @@ with sync_playwright() as p:
             klick(pg, f'{q} [data-mehr*="U2 8"]' if s else f'{q} [data-det*="U2 8"]'); t = pg.inner_text('#mehr' if s else f'{q} .nde'); pruefe(n, len(t) > 20 and 'Check-in' not in t, f'{art} Mehr: {t[:300]}'); mal(pg, f'{n} {art} Mehr')
             if s: klick(pg, '#mehr .zu')
         c.close()
+    # Das Handy verwirft im Hintergrund manchmal Bildspeicher (23.12., 10:50): Die Karte in 3D muss von selbst wiederkommen. Und die Spur eines Abflugs beginnt in 2D wie in 3D am Flughafen
+    haken = "window.__C=[];const cE=document.createElement.bind(document);document.createElement=(t,...a)=>{const e=cE(t,...a);if(t==='canvas')__C.push(e);return e}"
+    def steigt(F): x = next(t for t in F['trk'] if 'dep:EW 9715' in str(F['zu']['p'].get(t['hex']))); x.update(lat=47.62, lon=10.7, trk=315, alt=24000, vr=1800, at=F['t'] - 3, tr=[[47.31, 11.1, F['t'] - 200, 8000], [47.45, 10.9, F['t'] - 120, 15000], [47.62, 10.7, F['t'] - 3, 24000]])
+    for s in ('', 'gelb/'):
+        n = '3D nach Speicherverlust ' + ('Gelb' if s else 'Original'); print(n); c, pg = oeffne(b, 'wt_1704', 'Handy', seite=s, extra=haken, aendern=steigt)
+        if s: klick(pg, '#unten [data-tab=radar]'); klick(pg, '[data-radar="2d"]', 1500)
+        else: klick(pg, '.nnav [data-n=ra]'); klick(pg, '[data-radar=karte]', 1500)
+        weg = pg.evaluate("(()=>{const S=document.querySelector('#scope'),i=[...S.querySelectorAll('g')].find(g=>g.textContent==='INN').getAttribute('transform').match(/-?[\\d.]+/g).map(Number);return Math.min(...[...S.querySelectorAll('path[stroke-width=\"2.2\"]')].map(p=>p.getAttribute('d').match(/-?[\\d.]+/g).slice(0,2).map(Number)).map(q=>Math.hypot(q[0]-i[0],q[1]-i[1])))})()"); pruefe(n, weg < 2, f'die Spur beginnt {weg:.0f} Punkte neben dem Flughafen')
+        klick(pg, '[data-radar="3d"]' if s else '[data-art="3d"]', 12000); probe = "(()=>{const c=document.querySelector('#nDrei canvas'),g=c.getContext('2d');return [[.04,.97],[.96,.97],[.5,.99]].map(([x,y])=>[...g.getImageData(c.width*x|0,c.height*y|0,1,1).data].join()).join(' ')})()"; vor = pg.evaluate(probe)
+        pg.evaluate("[...__C,document.querySelector('#nDrei canvas')].forEach(c=>{c.width=c.width})"); lauf(pg, 6000); nach = pg.evaluate(probe); pruefe(n, vor == nach and '0,0,0,0' not in nach, f'vorher {vor}, nachher {nach}'); (gelb if s else blick)(pg, n); c.close()
     print('Gelb: Warteschleife'); c, pg = oeffne(b, 'wt_1704', 'Laptop', seite='gelb/', aendern=kreist); t = pg.inner_text('#band') + pg.inner_text('#arr'); pruefe('Warteschleife', 'Flieger kreist' in t and 'kreist bei Kufstein' in t and pg.is_visible('#scopeBox'), 'wird nicht erkannt oder nicht auf der Karte gezeigt'); gelb(pg, 'Gelb Warteschleife'); c.close()
     print('Gelb: Server fällt aus'); c, pg = oeffne(b, 'wt_1704', 'Handy', server='weg', seite='gelb/'); lauf(pg, 5000); t = pg.inner_text('#app'); pruefe('Gelb Server weg', 'U2 8700' in t and 'nicht erreichbar' in t, t[:200]); gelb(pg, 'Gelb Server weg'); c.close()
 

@@ -1,6 +1,6 @@
 // ================= Kern: Daten holen, Zeiten rechnen, flache Karte =================
 // Der Server liefert alles fertig: Flugtafel, Flieger mit Spur und die Zuordnung Flugzeug ↔ Flug. Hier wird nur gerechnet, was angezeigt wird.
-const FASSUNG='3.12 · 23.12.2026';                                       // bei jeder Änderung erhöhen
+const FASSUNG='3.13 · 23.12.2026';                                       // bei jeder Änderung erhöhen
 const SERVER='https://flugradar.phildemil.workers.dev';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -485,7 +485,8 @@ function renderScope(){
   items.sort((a,b)=>(b.k==='oth')-(a.k==='oth'));{const Q=items.filter(q=>q.k!=='oth').sort((a,b)=>a.x-b.x);for(let n=0;n<4;n++)for(let i=0;i<Q.length;i++)for(let j=i+1;j<Q.length;j++){const a=Q[i],b=Q[j],dx=b.x-a.x,dy=b.y-a.y,l=Math.hypot(dx,dy);if(l>=25)continue;const w=(25-l)/2+.2,ux=l>2?dx/l:1,uy=l>2?dy/l:0;a.x-=ux*w;b.x+=ux*w;a.y-=uy*w;b.y+=uy*w}}
   for(const {p,k,x,y,out} of items)if(k==='arr'&&!out&&!p.ground&&st.sel===p.hex)h+=`<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${ax.toFixed(1)}" y2="${ay.toFixed(1)}" stroke="var(--arr)" stroke-width="1.6" stroke-dasharray="3 4" stroke-linecap="round" opacity=".85"/>`;
   for(const {p,k,x,y,out} of items){
-   const tr=trailBis(p,...livePos(p));const full=TRK.has(p.hex);if((out&&!full)||!tr||tr.length<2||(p.ground&&!full))continue;
+   let tr=trailBis(p,...livePos(p));const full=TRK.has(p.hex);if((out&&!full)||!tr||tr.length<2||(p.ground&&!full))continue;
+   const ab=k==='dep'&&dist(tr[0][0],tr[0][1],apt.lat,apt.lon);if(ab>2&&ab<45)tr=[[apt.lat,apt.lon],...tr];   // das erste Signal kommt oft erst im Steigflug: die Spur beginnt trotzdem in Innsbruck, wie in 3D
    const d=tr.map(([la,lo])=>{const [kx,ky]=km(la,lo);return px(kx).toFixed(1)+' '+py(ky).toFixed(1)}).join(' L')+(full&&!out?` L${x.toFixed(1)} ${y.toFixed(1)}`:'');   // Spur bis zum Flieger durchziehen
    h+=`<path d="M${d}" fill="none" stroke="${COL[k]}" stroke-width="${st.sel===p.hex?3:2.2}" stroke-linejoin="round" stroke-linecap="round" opacity="${st.sel===p.hex?.9:TRK.has(p.hex)&&k!=='oth'?.65:.4}"/>`;
   }

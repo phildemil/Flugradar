@@ -17,7 +17,7 @@ function dDaten(){                                                      // Flieg
   const k=kindOf(p);if(k==='oth'||p.ghost||p.ground&&p.d<15)continue;const e=k==='arr'?nEnd(p):null;if(e&&e.da&&now-e.at>180000)continue;
   const w=k==='arr'?nAnk(p.fl):null,m=k==='arr'?(p.ground?w&&w.m:nEta(p)):Math.max(0,(now-fTime(p.fl))/60000);let f=DR.F.get(p.hex);da.add(p.hex);
   const tr=(TRAIL.get(p.hex)||[]).map(t=>{const[a,b]=km(t[0],t[1]);return[a,-b,t[3]==null?(p.alt||0)*.3048:t[3]*.3048,t[2]]});
-  if(k==='dep'){const c=tr[0];if(!c||Math.hypot(c[0],c[1])>2)tr.unshift([0,0,581,c?c[3]-Math.min(8,Math.hypot(c[0],c[1])/6)*60000:now-60000])}
+  if(k==='dep'){const c=tr[0];if(!c||Math.hypot(c[0],c[1])>2&&Math.hypot(c[0],c[1])<45)tr.unshift([0,0,581,c?c[3]-Math.min(8,Math.hypot(c[0],c[1])/6)*60000:now-60000])}
   if(!f)DR.F.set(p.hex,f={hex:p.hex});
   Object.assign(f,{p,k,m:m==null?null:m,tr,tr0:tr,name:nKurz(p.fl.place)+' '+p.fl.flights[0],kz:nKurz(p.fl.place),nr:p.fl.flights[0],ort:nOrt(p.fl.place),land:e&&e.da?e.at:0,ph:k==='dep'?nPhase(p.fl):null,zeit:k==='arr'?(w?w.zeit:fTime(p.fl)):fTime(p.fl),am:p.ground});
  }
@@ -163,7 +163,7 @@ function d3D(g,t){
  for(let n=0;n<4;n++)for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const a=L[i],b=L[j],l=Math.abs(b.x-a.x),h=Math.abs(b.y-a.y)/(16*s),m=20*s*(1-h*h);if(h>=1||l>=m)continue;const k=a.f.hex+b.f.hex;if(!n&&(l>5*s||!SE.has(k)))SE.set(k,b.x>=a.x?1:-1);const v=SE.get(k),w=(m-(b.x-a.x)*v)/2;if(w>0){a.x-=v*w;b.x+=v*w}}
  for(const q of L){const v=q.x-q.x0;q.f.nx=q.f.nx==null?v:q.f.nx+(v-q.f.nx)*dSanft(.3);q.x=q.x0+q.f.nx}
  for(const q of L)dModell(g,q.x,q.y,q.dx,q.dy,q.f.am&&q.f.k==='arr'?dDeck(C.arr,.6):C[q.f.k],q.f.am?1.9:2.3);
- const BX=da?[[inn[0]-24*s,inn[1]+4*s,inn[0]+24*s,inn[1]+36*s]]:[];DR.hit=L;dSchild(g,L.filter(q=>q.x>0&&q.x<DR.W&&q.y>0&&q.y<DR.H),BX,f=>f.am||f.land?dUnter(f):dM(f.h));dNamen(g,DR.namen||[],BX);
+ const BX=da?[[inn[0]-24*s,inn[1]+4*s,inn[0]+24*s,inn[1]+36*s]]:[];DR.hit=L;dSchild(g,L.filter(q=>q.x>0&&q.x<DR.W&&q.y>0&&q.y<DR.H),BX,f=>f.am||f.land?dUnter(f):dM(f.h));dNamen(g,DR.namen||[],BX);dRand(g,K,L);
 }
 // Kamera so weit weg wie nötig: alle Flieger samt Höhe und Innsbruck sind im Bild
 function dPassend(){
@@ -173,17 +173,33 @@ function dPassend(){
  const q=DR.sperr,unter=d=>{DR.dist=d;const K=dKamera();return q&&[...DR.F.values()].some(f=>{const z=K.pr(f.x,f.y,Math.max(0,f.h-581));return z[0]>q[0]-14*s&&z[0]<q[2]+14*s&&z[1]<q[3]+12*s})};for(let i=0;i<14&&b<2600&&unter(b);i++)b*=1.07;   // keiner versteckt sich unter dem Umschalter
  DR.dist=al;return Math.max(26,b);
 }
+// Wer außerhalb ist, bekommt einen Pfeil am Rand, genau wie auf der flachen Karte
+function dRand(g,K,L){
+ const s=DR.s,{W,H}=DR,m=20*s,P=[],F=[...DR.F.values()].filter(f=>{const q=L.find(q=>q.f===f);return !q||q.x<8||q.x>W-8||q.y<8||q.y>H-8});
+ for(const f of F){
+  const c=K.cam(f.x,f.y,Math.max(0,f.h-581)),z=K.pr(f.x,f.y,Math.max(0,f.h-581)),vorn=c[2]>K.nah,dx=vorn?z[0]-W/2:c[0]||.1,dy=vorn?z[1]-H/2:Math.abs(c[2])+K.nah,k=Math.min((W/2-m)/Math.abs(dx||1e-6),(H/2-m)/Math.abs(dy||1e-6));let x=W/2+dx*k,y=H/2+dy*k;
+  const name=nName(f.p),re=x>W*.6;g.font=`600 ${15*s}px ${MASS.schrift}`;const lw=g.measureText(name).width+24*s,xa=re?x-lw:x-10*s,xb=re?x+10*s:x+lw;   // Pfeil samt Name weicht den Knöpfen aus
+  for(const q of [DR.sperr,DR.sperr2])if(q&&xb>q[0]&&xa<q[2]&&y>q[1]-14*s&&y<q[3]+14*s)y=q[3]+16*s;
+  for(let i=0;i<8;i++){const o=P.find(o=>Math.abs(o.x-x)<90*s&&Math.abs(o.y-y)<24*s);if(!o)break;y=o.y+(o.y<H-60*s?25:-25)*s}
+  P.push({x,y});g.save();g.translate(x,y);g.rotate(Math.atan2(dx,-dy));g.scale(s,s);g.beginPath();g.moveTo(0,-9);g.lineTo(7.5,6);g.lineTo(-7.5,6);g.closePath();g.fillStyle=DR.C[f.k];g.fill();g.lineWidth=1.4;g.lineJoin='round';g.strokeStyle=DR.C.ink;g.stroke();g.restore();
+  dT(g,name,x+(re?-15:15)*s,y+5*s,15,{w:600,an:re?'right':'left'});L.push({f,x,y});
+ }
+}
+let PROBE=null;
 function dBild(t){
  DR.raf=0;const el=$('#nDrei');if(N.bild!=='3d'||!el.clientWidth)return;
+ {const c=el.querySelector('canvas'),weg=x=>x&&x.isContextLost&&x.isContextLost();if(weg(c.getContext('2d'))){const n=c.cloneNode();c.replaceWith(n);DR.W=0}if(weg(DR.bg))DR.base=null;
+  if(DR.base&&t-(DR.probe||0)>1000){DR.probe=t;const q=PROBE||(PROBE=document.createElement('canvas').getContext('2d',{willReadFrequently:true}));q.clearRect(0,0,1,1);q.drawImage(DR.base,4,4,1,1,0,0,1,1);if(!q.getImageData(0,0,1,1).data[3])DR.base=null}}   // das Handy hat das Kartenbild weggeräumt (es ist nie durchsichtig): neu anlegen
  const c=el.querySelector('canvas'),W=el.clientWidth,H=el.clientHeight,dpr=Math.min(2,devicePixelRatio||1);if(DR.W!==W||DR.H!==H||DR.dpr!==dpr){DR.W=W;DR.H=H;DR.dpr=dpr;c.width=W*dpr;c.height=H*dpr;DR.bk=''}
  DR.s=(N.form==='breit'?N.z:1)*(W<520?.86:1);if(t-DR.plan>1000||!DR.C){DR.plan=t;dFarben();dDaten()}for(const f of DR.F.values())dStand(f);
- {const q=$('.nart').getBoundingClientRect(),e=el.getBoundingClientRect();DR.sperr=[q.left-e.left-4,q.top-e.top-4,q.right-e.left+4,q.bottom-e.top+4]}
+ {const q=$('.nart').getBoundingClientRect(),e=el.getBoundingClientRect();DR.sperr=[q.left-e.left-4,q.top-e.top-4,q.right-e.left+4,q.bottom-e.top+4];const m=$('.mctl').getBoundingClientRect();DR.sperr2=m.width?[m.left-e.left-4,m.top-e.top-4,m.right-e.left+4,m.bottom-e.top+4]:null}
  const g=c.getContext('2d'),dt=Math.min(.2,Math.max(0,(t-DR.last)/1000)),ein=DR.last?1-Math.exp(-dt/.8):1;DR.last=t;DR.dt=dt;g.setTransform(dpr,0,0,dpr,0,0);
  {const z=1/(1+Math.max(0,DR.F.size-4)*.12);DR.hk=DR.hk?DR.hk+(z-DR.hk)*ein:z}   // viele Flieger: flacher gezeichnet, dann bleibt es übersichtlich
  const r=dRichtung();if(!DR.hand||!DR.pass)DR.pass=dPassend();DR.max3=Math.max(1,DR.pass/7);const wd=DR.pass/DR.zo;DR.dist+=(wd-DR.dist)*(DR.hand?1:ein);
  if(!DR.hand&&r.l>.25){const z=Math.atan2(r.x,r.y)/R,d=((z-DR.az+540)%360)-180;DR.az+=d*ein;DR.ti+=(Math.min(56,36+Math.max(0,DR.F.size-3)*5)-DR.ti)*ein}
  const bk=[W,H,DR.s,DR.az.toFixed(1),DR.ti.toFixed(1),DR.dist.toFixed(DR.dist<60?1:0),DR.mx.toFixed(2),DR.my.toFixed(2),DR.C.land,!!KM,DR.F.size].join();
- if(bk!==DR.bk){DR.bk=bk;const b=DR.base||(DR.base=document.createElement('canvas'));b.width=W*dpr;b.height=H*dpr;const q=b.getContext('2d');q.setTransform(dpr,0,0,dpr,0,0);dBasis3(q)}
+ if(bk!==DR.bk||!DR.base){DR.bk=bk;const b=DR.base||(DR.base=document.createElement('canvas'));b.width=W*dpr;b.height=H*dpr;const q=DR.bg=b.getContext('2d');q.setTransform(dpr,0,0,dpr,0,0);dBasis3(q)}
+ g.fillStyle=DR.C.sea;g.fillRect(0,0,W,H);                               // immer zuerst wischen, damit nie zwei Bilder übereinander stehen
  g.drawImage(DR.base,0,0,W,H);d3D(g,RUHIG.matches?0:t);
  if(!DR.F.size)dT(g,'Gerade ist kein Flieger von oder nach Innsbruck in der Luft',W/2,H-18*DR.s,W<520?15:19,{an:'center',w:500});
  nMitte(DR.hand);
@@ -222,5 +238,5 @@ function dZurueck(){DR.hand=false;DR.zo=1;DR.mx=DR.my=0;nMitte(false)}
  $('#nMap').addEventListener('mousedown',e=>{if(e.button===1)e.preventDefault()});   // mittlere Taste: kein Rollmodus des Browsers
  el.addEventListener('wheel',e=>{e.preventDefault();dNaeher(Math.exp(-e.deltaY*.0012))},{passive:false});
  el.addEventListener('dblclick',dZurueck);
- document.addEventListener('visibilitychange',()=>{if(!document.hidden&&N.bild==='3d'&&!DR.raf)DR.raf=requestAnimationFrame(dBild)});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)return;DR.base=null;DR.W=0;if(N.bild==='3d'&&!DR.raf)DR.raf=requestAnimationFrame(dBild)});   // zurück in der App: alles frisch zeichnen
 }
