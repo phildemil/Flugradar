@@ -837,7 +837,7 @@ export class Tracker {
     const snap = await this.L.get('snap');
     if (u.pathname === '/stand') {
       const obs = await this.L.get('obs');
-      return json({ jetzt: wien(now), stand: this.stand(snap), zuordnung: (T.z && T.z.log) || [], sicht: await this.L.get('sicht'), ersatz: await this.L.get('adb').then(a => ({ heute: a.day, abfragen: a.n, zuletzt: a.last && wien(a.last), rest: a.left, neu: a.reset && wien(a.reset), fehler: a.err, fluege: Object.fromEntries(Object.entries(a.flights || {}).filter(([, f]) => !PARTNER[f.ap]).map(([k, f]) => [k, [f.ap, f.st, f.dep, f.dk, f.land, f.hex, f.reg]])) })), starts: { eigen: obs.eigen || {}, bound: obs.bound || {}, deps: Object.fromEntries(Object.entries(obs.deps || {}).filter(([, v]) => v.ap !== 'AMS')), log: obs.log || [] }, zuhause: this.c.funk || null, verzeichnis: await this.L.get('verz').then(v => ({ bis: v.bis, innsbruck: Object.keys(v.inn || {}).length, woanders: Object.values(v.weg || {}).join(' ').split(' ').length, geholt: v.t && wien(v.t), fehler: v.err })), rufzeichen: await this.L.get('cslog'), meldungen: await this.L.get('push').then(P => ({ geraete: Object.keys(P.a || {}).length, letzte: P.letzte || null, fehler: P.fehler || null })), fehler: await this.L.get('fehler') });
+      return json({ jetzt: wien(now), stand: this.stand(snap), zuordnung: (T.z && T.z.log) || [], sicht: await this.L.get('sicht'), ersatz: await this.L.get('adb').then(a => ({ heute: a.day, abfragen: a.n, zuletzt: a.last && wien(a.last), rest: a.left, neu: a.reset && wien(a.reset), fehler: a.err, fluege: Object.fromEntries(Object.entries(a.flights || {}).filter(([, f]) => !PARTNER[f.ap]).map(([k, f]) => [k, [f.ap, f.st, f.dep, f.dk, f.land, f.hex, f.reg]])) })), starts: { eigen: obs.eigen || {}, bound: obs.bound || {}, deps: Object.fromEntries(Object.entries(obs.deps || {}).filter(([, v]) => v.ap !== 'AMS')), log: obs.log || [] }, zuhause: this.c.funk || null, woher: { ...(await this.L.get('woher')), ...(this.c.woher || {}) }, verzeichnis: await this.L.get('verz').then(v => ({ bis: v.bis, innsbruck: Object.keys(v.inn || {}).length, woanders: Object.values(v.weg || {}).join(' ').split(' ').length, geholt: v.t && wien(v.t), fehler: v.err })), rufzeichen: await this.L.get('cslog'), meldungen: await this.L.get('push').then(P => ({ geraete: Object.keys(P.a || {}).length, letzte: P.letzte || null, fehler: P.fehler || null })), fehler: await this.L.get('fehler') });
     }
     const full = u.searchParams.get('tr') === '1', zug = new Set(Object.values((T.z && T.z.m) || {}).map(o => o.hex)), trk = Object.values(T.t).filter(x => s - x.a.at < 1500 && (!x.a.ground || zug.has(x.a.hex) || distKm(x.a.lat, x.a.lon, APT.lat, APT.lon) < 15)).map(x => ({ ...x.a, kn: x.kn, ...(full ? { tr: x.p } : {}) }));
     return json({ at: T.at, trk, zu: zuAus(T.z, now, T.b), pt: partnerZeiten(T.b, snap, now, (await this.L.get('obs')).bound), b: T.b || null, stand: this.stand(snap) });
@@ -869,6 +869,14 @@ export class Tracker {
     if (alt.t && (j.basis || 0) < alt.t) return [{ error: 'Auf einem anderen Gerät geändert', stand: alt }, 409];   // nichts überschreiben, was dieses Gerät noch nicht kennt
     const neu = cleanSettings(j); neu.t = Date.now(); await this.L.put('s', neu); return [neu];
   }
+  // ---- Welche Quelle sah einen Abflug zuerst? Getrennt für die bisherigen Netze und adsb.fi von zu Hause, ab der Landung davor. [Zeit der Position, Zeit des Empfangs, am Boden, Höhe ft] ----
+  woher(hex, q, at, ground, a) {
+    const z = this.T.z; if (!z || !z.m || distKm(a.lat, a.lon, APT.lat, APT.lon) > 45) return; const e = Object.entries(z.m).find(([k, v]) => k[0] === 'd' && v.hex === hex && !v.ziel); if (!e) return;
+    const an = Object.entries(z.m).find(([k, v]) => k[0] === 'a' && v.hex === hex && v.land); if (an && at < an[1].land + 600) return;
+    const W = this.c.woher || (this.c.woher = {}), k = z.day + ' ' + e[0], w = W[k] || (W[k] = {}), o = w[q] || (w[q] = { n: 0, erste: null, luft: null, zuletzt: 0 }); if (at <= o.zuletzt + 0.5) return;
+    const p = [Math.round(at), Math.round(Date.now() / 1000), !!ground, ground ? 0 : a.alt]; o.n++; o.zuletzt = at; if (!o.erste) o.erste = p; if (!ground && !o.luft) o.luft = p;
+    if (p[1] - (this.c.woherT || 0) > 20 || o.n < 3) { this.c.woherT = p[1]; this.L.get('woher').then(alt => this.L.put('woher', Object.fromEntries(Object.entries({ ...alt, ...W }).slice(-120)))).catch(() => {}); }
+  }
   // ---- Positionen rund um Innsbruck von zu Hause (scripts/opensky_messung.py fragt adsb.fi): dort hört eine Antenne direkt am Flughafen mit, auch beim Rollen und beim Start nach Westen ----
   // Nur mit Schlüssel, nur im Umkreis von 45 km, nur frische Meldungen, und nur Flieger, die der Server schon einem Flug zugeordnet hat
   async funk(req) {
@@ -876,7 +884,7 @@ export class Tracker {
     const j = await req.json().catch(() => null), T = this.T, s = Date.now() / 1000, H = new Set(Object.values((T.z && T.z.m) || {}).map(o => o.hex)); let n = 0; if (!j || !Array.isArray(j.ac)) return [{ error: 'kein JSON' }, 400];
     for (const raw of j.ac.slice(0, 60)) {
       const a = raw && slim(raw), at = num(raw && raw.at); if (!a || !H.has(a.hex) || at == null || at > s + 5 || s - at > 60 || distKm(a.lat, a.lon, APT.lat, APT.lon) > 45) continue;
-      const o = T.t[a.hex]; if (o && o.a && at < o.a.at + 1) continue; const alt = o && o.a, x = o || (T.t[a.hex] = { p: [], a: null, kn: null });
+      this.woher(a.hex, 'zuhause', at, a.ground, a); const o = T.t[a.hex]; if (o && o.a && at < o.a.at + 1) continue; const alt = o && o.a, x = o || (T.t[a.hex] = { p: [], a: null, kn: null });
       if (alt && (alt.ground && at - alt.at > 1200 || a.cs && alt.cs && a.cs !== alt.cs)) x.p = [];   // neuer Flug, neue Spur
       x.a = { ...a, cs: a.cs || (alt && alt.cs) || '', reg: a.reg || (alt && alt.reg) || '', at }; for (const w of ['seen', 'desc', 'rt']) delete x.a[w]; tkPoint(x, x.a, at); n++;
     }
@@ -999,7 +1007,7 @@ export class Tracker {
       const J = await r.json(), at0 = tSec(num(J.now) || now);
       for (const raw of J.ac || []) {
         const a = slim(raw); if (!a || !a.hex) continue;
-        const at = at0 - (a.seen || 0); if (at0 - at > 300) continue;
+        const at = at0 - (a.seen || 0); if (at0 - at > 300) continue; this.woher(a.hex, 'bisher', at, a.ground, a);
         const k1 = w.cs.get(a.cs) || null, k2 = w.regs.get((a.reg || '').replace(/-/g, '')) || null, kn = k2 && !(k1 && k1[4]) && (k2[5] || !(a.ground === false && !k1)) ? k2 : k1, o = T.t[a.hex];
         if (o && o.a.cs !== a.cs && a.cs && o.a.cs && at - o.a.at > 0) delete T.t[a.hex];   // neues Rufzeichen: neuer Flug, neue Spur
         const x = T.t[a.hex] || (T.t[a.hex] = { p: [], a: null, kn }); if (x.a && at < x.a.at) continue;
@@ -1029,7 +1037,7 @@ export class Tracker {
     if (!H.size) return false;
     const j = await getJSON('https://api.adsb.lol/v2/point/' + APT.lat + '/' + APT.lon + '/15').catch(() => null); if (!j) return true;
     for (const raw of j.ac || []) {
-      const a = slim(raw); if (!a || !H.has(a.hex)) continue; const at = s - (a.seen || 0), o = T.t[a.hex]; if (o && o.a && at < o.a.at + 2) continue;
+      const a = slim(raw); if (!a || !H.has(a.hex)) continue; const at = s - (a.seen || 0), o = T.t[a.hex]; this.woher(a.hex, 'bisher', at, a.ground, a); if (o && o.a && at < o.a.at + 2) continue;
       const x = o || (T.t[a.hex] = { p: [], a: null, kn: null }), b = { ...a, cs: a.cs || (o && o.a && o.a.cs) || '', reg: a.reg || (o && o.a && o.a.reg) || '' }; delete b.seen; delete b.desc; delete b.rt; if (!a.ground && a.gs > 80 && o && o.a && at - o.a.at > 480) x.p = [];   // neuer Flug, neue Spur
       x.a = { ...b, at }; tkPoint(x, x.a, at);
     }

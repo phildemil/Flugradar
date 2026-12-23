@@ -177,14 +177,15 @@ test('Anflug aus London im weiten Bogen über Osten (U2 8695 am 23.12., echte Sp
 });
 test('Positionen von zu Hause: nur mit Schlüssel, nur zugeordnete Flieger, nur frisch und nah', async () => {
   const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bp-')), 'w.mjs'); fs.writeFileSync(f, fs.readFileSync(new URL('../worker/worker.js', import.meta.url), 'utf8').replace('export default {', 'const HAUPT = {'));
-  const { Tracker } = await import(f), k = 'a'.repeat(64), W = Object.create(Tracker.prototype), s = Date.now() / 1000; W.c = {}; W.L = { get: async () => ({ hash: 'x', schluessel: k }) }; W.T = { t: {}, z: { m: { 'dep:U2 8696@16:00': { hex: '407f5f' } } } };
+  const { Tracker } = await import(f), k = 'a'.repeat(64), W = Object.create(Tracker.prototype), s = Date.now() / 1000; W.c = {}; W.L = { get: async () => ({ hash: 'x', schluessel: k }), put: async () => {} }; W.T = { t: {}, z: { day: '2026-12-23', m: { 'dep:U2 8696@16:00': { hex: '407f5f' } } } };
   const schick = (ac, key = k) => W.funk(new Request('http://w/funk', { method: 'POST', body: JSON.stringify({ ac }), headers: { Authorization: 'Bearer ' + key } })), a = { hex: '407f5f', flight: 'EZY84VV', r: 'G-EJCO', t: 'A320', lat: 47.2604, lon: 11.3459, alt_baro: 'ground', gs: 129, track: 261, at: s - 2 };
   assert.equal((await schick([a], 'b'.repeat(64)))[1], 401); assert.equal((await schick([a]))[0].n, 1); assert.equal(W.T.t['407f5f'].a.ground, true); assert.equal(W.T.t['407f5f'].a.cs, 'EZY84VV');
   assert.equal((await schick([a, { ...a, hex: '999999' }, { ...a, at: s - 300 }, { ...a, lat: 48.3, at: s }]))[0].n, 0); assert.equal((await schick([{ ...a, alt_baro: 2400, lon: 11.33, at: s }]))[0].n, 1); assert.equal(W.T.t['407f5f'].a.ground, false); assert.equal(W.T.t['407f5f'].p.length, 2);
+  const q = Object.values(W.c.woher)[0]; assert.equal(q.zuhause.n, 2); assert.equal(q.zuhause.erste[2], true, 'zuerst am Boden'); assert.equal(q.zuhause.luft[3], 2400); W.woher('407f5f', 'bisher', s + 60, false, { lat: 47.27, lon: 11.2, alt: 7000 }); assert.equal(q.bisher.luft[3], 7000);
 });
 test('Startwache: gesucht wird vor dem Abheben und nach der Startmeldung, bis der Flieger mit Rufzeichen am Radar ist', async () => {
   const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bp-')), 'w.mjs'); fs.writeFileSync(f, fs.readFileSync(new URL('../worker/worker.js', import.meta.url), 'utf8').replace('export default {', 'const HAUPT = {'));
-  const { Tracker } = await import(f), um = h => Date.parse(`2026-12-23T${h}+01:00`), id = 'dep:OS 0106@15:15', echt = globalThis.fetch, W = Object.create(Tracker.prototype); let ac = [], n = 0;
+  const { Tracker } = await import(f), um = h => Date.parse(`2026-12-23T${h}+01:00`), id = 'dep:OS 0106@15:15', echt = globalThis.fetch, W = Object.create(Tracker.prototype); let ac = [], n = 0; W.c = {}; W.L = { get: async () => ({}), put: async () => {} };
   globalThis.fetch = async () => { n++; return new Response(JSON.stringify({ now: Date.now(), ac }), { headers: { 'content-type': 'application/json' } }); };
   const lauf = async (zeit, info, weg, t = {}) => { W.T = { t, z: { day: '2026-12-23', m: { [id]: { hex: '440823', reg: 'OE-LWG', ...(weg ? { weg: um(weg) / 1000 } : {}) } } } }; const r = await W.startwache({ day: '2026-12-23', departures: [{ time: '15:15', flights: ['OS 0106'], place: 'Wien', info }] }, um(zeit), um(zeit) / 1000); return [r, W.T.t['440823']?.a?.alt]; };
   try {
