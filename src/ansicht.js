@@ -82,12 +82,6 @@ function nDetail(f,a,c){
  const p=f&&nFrei(f)&&nSicht(f)?f:nSicht(a)?a:nSicht(f)?f:null,k=p===f?'dep':'arr';
  return `<div class="nde"><dl>${R1.join('')}</dl>${p?`<button class="nkn ${k}" data-flug="${esc(fid(p))}">${NRING.replace('DREH',k==='dep'?45:-45)}Am Radar zeigen</button>`:''}</div>`;
 }
-// Lücken, in denen kein Check-in offen ist (ab 20 Minuten)
-function nLuecken(L){
- const I=L.filter(x=>!nAus(x.f)).map(x=>[x.c.open,x.c.close]).sort((a,b)=>a[0]-b[0]),G=[];let e=null;
- for(const [a,b] of I){if(e!=null&&a-e>=20*60000)G.push([e,a]);e=Math.max(e??0,b)}
- return G;
-}
 // Infos zu einem Block oben: ohne die Zeile zu wiederholen
 function nDetailBlock(x){const g=x.f||x.a;return `<div class="nkz"><b class="z">${esc(nKurz(g.place))}</b><span>${esc(g.flights[0])}</span></div>`+nDetail(x.f,x.a,x.c)}
 function nListe(){

@@ -120,6 +120,12 @@ function nStand(){
  const an=((data.board||{}).arrivals||[]).map(a=>({a,w:nAnk(a)})).filter(x=>!x.w.da&&!x.w.aus&&x.w.m!=null).sort((x,y)=>x.w.zeit-y.w.zeit);
  return{L,off,bald,an};
 }
+// Lücken, in denen kein Check-in offen ist (ab 20 Minuten)
+function nLuecken(L){
+ const I=L.filter(x=>!nAus(x.f)).map(x=>[x.c.open,x.c.close]).sort((a,b)=>a[0]-b[0]),G=[];let e=null;
+ for(const [a,b] of I){if(e!=null&&a-e>=20*60000)G.push([e,a]);e=Math.max(e??0,b)}
+ return G;
+}
 function nUhr(){const B=data&&data.board;if(!data)return '';const alt=Date.now()/1000-(B&&B.fetched||data.generated);return alt>1500&&new Date().getHours()>=5?'Stand '+hm(B&&B.fetched||data.generated):hmMs(Date.now())}
 const nGestern=()=>{const d=data&&data.board&&data.board.day;return !!d&&d<viennaDay()};   // Flugtafel noch vom Vortag
 // Der passende Flieger in zwei, drei Wörtern, für enge Zeilen und die Tafel

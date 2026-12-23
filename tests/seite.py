@@ -176,6 +176,9 @@ with sync_playwright() as p:
                 x = pg.evaluate("i=>{document.querySelector('#haupt [data-mehr=\"'+i+'\"]').click();const r=[document.querySelector('.wer').innerText,document.querySelector('#mehr dl').innerText];document.querySelector('#mehr .zu').click();return r}", i[0])
                 pruefe(f'Gelb mehr {fall} {t}', wohin in x[0] and (zeile in x[1] or 'gestrichen' in x[1]), f'{i[0]}: {x}')
         c.close()
+    def spaet(F): F['board']['departures'].append({**next(f for f in F['board']['departures'] if 'OS 0108' in f['flights']), 'flights': ['OS 0110'], 'time': '22:30', 'info': ''})   # letzter Check-in zu um 18:50, der nächste öffnet um 20:30
+    for s in ('', 'gelb/'):
+        c, pg = oeffne(b, 'wt_1704', 'Handy', seite=s, aendern=spaet); t = pg.inner_text('#nListe' if not s else '#band'); pruefe('Pause ' + (s or 'Original'), '18:50 bis 20:30 nichts offen' in t and t.index('nichts offen') < t.index('OS 110' if s else 'OS 0110') and (not s or '1:40 h' in t), 'Pause zwischen den Check-ins fehlt: ' + t[-300:].replace('\n', ' ')); c.close()
     print('Gelb: Warteschleife'); c, pg = oeffne(b, 'wt_1704', 'Laptop', seite='gelb/', aendern=kreist); t = pg.inner_text('#band') + pg.inner_text('#arr'); pruefe('Warteschleife', 'Flieger kreist' in t and 'kreist bei Kufstein' in t and pg.is_visible('#scopeBox'), 'wird nicht erkannt oder nicht auf der Karte gezeigt'); gelb(pg, 'Gelb Warteschleife'); c.close()
     print('Gelb: Server fällt aus'); c, pg = oeffne(b, 'wt_1704', 'Handy', server='weg', seite='gelb/'); lauf(pg, 5000); t = pg.inner_text('#app'); pruefe('Gelb Server weg', 'U2 8700' in t and 'nicht erreichbar' in t, t[:200]); gelb(pg, 'Gelb Server weg'); c.close()
 
