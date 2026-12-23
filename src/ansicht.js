@@ -219,7 +219,7 @@ function nInfo(){
 function nEinst(){
  const bx=$('#nEin');if(bx.hidden)return;
  const y=bx.querySelector('.blatt').scrollTop;
- bx.querySelector('.blatt').innerHTML=`<div class="ko"><h2 class="z">Einstellungen</h2><button class="zu" data-e="zu" aria-label="Schließen">${NKREUZ}</button></div>`+
+ bx.querySelector('.blatt').innerHTML=`<div class="ko"><h2 class="z">Einstellungen</h2><button class="zu" data-e="zu" aria-label="Schließen">${NKREUZ}</button></div><p class="sofort">Was du umstellst, gilt sofort auf diesem Gerät.</p>`+
  nAb('Check-in',nWe('zeiten','Zeiten pro Airline','Wann öffnet und schließt es, welche Airlines zählen')+nFe('Groß anzeigen, wenn er bald schließt','',nWahl('gross',N.gross,[[15,'15 min'],[30,'30 min'],[45,'45 min'],[60,'60 min']]))+nFe('Liste zeigt','',nWahl('liste',N.liste,[['ci','Check-ins'],['reihe','Alles der Reihe nach']])))+
  nMelHtml()+
  nAb('Radar',nFe('Karte zeigt rundherum','',nWahl('umkreis',st.range,[[50,'50 km'],[100,'100 km'],[200,'200 km'],[1000,'Europa']]))+nFe('Flieger auf der Karte','',nWahl('andere',st.others?1:0,[[0,'Nur Innsbruck'],[1,'Alle']]))+nWe('vor','Inntal-Vorführung','Eine Landung und ein Start im Zeitraffer'))+

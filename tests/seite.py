@@ -168,6 +168,14 @@ with sync_playwright() as p:
             fremd = {a for a in pg.abrufe if not any(x in a for x in ('http://app/', 'flugradar.phildemil.workers.dev', 'api.open-meteo.com'))}; pruefe(n, not fremd, f'unerwartete Abrufe {fremd}'); c.close()
     c, pg = oeffne(b, 'wt_1704', 'Handy', seite='gelb/'); t = pg.inner_text('#band'); pruefe('Gelb', 'LGW\nU2 8700\nbis 17:20\nim Landeanflug' in t and 'ab 17:05' in t and 'kreist' not in t, 'Anhänger zeigen nicht das Richtige: ' + t[:200].replace('\n', ' ')); c.close()
     c, pg = oeffne(b, 'wt_1704', 'Handy', seite='gelb/', extra=PUSH); klick(pg, '#unten [data-ein]'); klick(pg, '[data-w=mel_wie][data-v=heute]', 500); gelb(pg, 'Gelb Meldungen'); G = pg.evaluate('geschickt'); pruefe('Gelb Meldungen', len(G) == 1 and G[0]['wo'] == 'gelb/', f'Anmeldung falsch: {G}'); c.close()
+    for fall in ('wt_1704', 'sa_1220'):   # Mehr zum Flug: bei jedem Flug dieselben Zeilen, Unsicheres steht da statt zu fehlen
+        c, pg = oeffne(b, fall, 'Handy', seite='gelb/')
+        for t, wohin, zeile in (('ci', 'nach ', 'Flieger'), ('arr', 'aus ', 'Weiter als'), ('dep', 'nach ', 'Flieger')):
+            klick(pg, f'#unten [data-tab={t}]')
+            for i in pg.evaluate("[...document.querySelectorAll('#haupt [data-mehr]')].filter(e=>e.getClientRects().length).map(e=>[e.dataset.mehr,e.textContent])"):
+                x = pg.evaluate("i=>{document.querySelector('#haupt [data-mehr=\"'+i+'\"]').click();const r=[document.querySelector('.wer').innerText,document.querySelector('#mehr dl').innerText];document.querySelector('#mehr .zu').click();return r}", i[0])
+                pruefe(f'Gelb mehr {fall} {t}', wohin in x[0] and (zeile in x[1] or 'gestrichen' in x[1]), f'{i[0]}: {x}')
+        c.close()
     print('Gelb: Warteschleife'); c, pg = oeffne(b, 'wt_1704', 'Laptop', seite='gelb/', aendern=kreist); t = pg.inner_text('#band') + pg.inner_text('#arr'); pruefe('Warteschleife', 'Flieger kreist' in t and 'kreist bei Kufstein' in t and pg.is_visible('#scopeBox'), 'wird nicht erkannt oder nicht auf der Karte gezeigt'); gelb(pg, 'Gelb Warteschleife'); c.close()
     print('Gelb: Server fällt aus'); c, pg = oeffne(b, 'wt_1704', 'Handy', server='weg', seite='gelb/'); lauf(pg, 5000); t = pg.inner_text('#app'); pruefe('Gelb Server weg', 'U2 8700' in t and 'nicht erreichbar' in t, t[:200]); gelb(pg, 'Gelb Server weg'); c.close()
 

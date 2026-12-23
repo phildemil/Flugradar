@@ -137,24 +137,26 @@ function gVor(){T.demo=performance.now();for(const f of T.F.values())f.g.remove(
 // ---------- Mehr zu einem Flug: öffnet sich beim Antippen ----------
 function gMehr(){
  const g=findFlight(N.mehr);if(!g)return '';const ab=g.kind==='dep',f=ab?g:data.board.departures.find(d=>nPaar(d)===g)||null,a=ab?nPaar(g):g,c=f&&deps().includes(f)?ciOf(f):null,w=nAnk(a),l=a&&!w.da?gLage(a):null,now=Date.now(),Z=[];
- if(c)Z.push(['Check-in',nAus(f)?'gestrichen':`${hmMs(c.open)} bis ${hmMs(c.close)}`,nAus(f)?'':now<c.open?`öffnet in ${nMin((c.open-now)/60000)}`:now<c.close?`noch ${nMin((c.close-now)/60000)}`:'ist zu']);
+ const ci=()=>{if(c)Z.push(['Check-in',nAus(f)?'gestrichen':`${hmMs(c.open)} bis ${hmMs(c.close)}`,nAus(f)?'':now<c.open?`öffnet in ${nMin((c.open-now)/60000)}`:now<c.close?`noch ${nMin((c.close-now)/60000)}`:'ist zu'])};
+ if(ab)ci();                                                            // Abflug: erst der Check-in, dann der Flieger dazu. Ankunft: erst die Landung, dann womit es weitergeht
  if(a){
-  const d=w.zeit-tOf(a.time);Z.push([w.da?'Gelandet':'Landet',w.aus?'gestrichen':w.da||/^landet \d/.test(w.t)?hmMs(w.zeit):w.t,w.aus||Math.abs(d)<60000?'':`geplant war ${a.time}`]);
+  const d=w.zeit-tOf(a.time),typ=[a.type,nP(a)&&nP(a).reg].filter(Boolean).join(', ');Z.push([w.da?'Gelandet':'Landet',w.aus?'gestrichen':w.da||/^landet \d/.test(w.t)?hmMs(w.zeit):w.t,w.aus||Math.abs(d)<60000?'':`geplant war ${a.time}`]);
   const wo=l?[l.t,w.wo&&w.wo!==l.t&&!l.t.includes(w.wo)&&w.wo!=='unterwegs'?w.wo:''].filter(Boolean).join(', '):w.wo;if(wo)Z.push(['Gerade',wo,'']);
-  Z.push(['Flieger',`${gNr(a)} aus ${nOrt(a.place)}`,[a.type,nP(a)&&nP(a).reg].filter(Boolean).join(', ')]);
- }
+  if(ab)Z.push(['Flieger',`${gNr(a)} aus ${nOrt(a.place)}`,typ]);else if(typ)Z.push(['Flieger',typ,'']);
+ }else if(!nAus(f))Z.push(['Flieger','noch nicht sicher','']);
+ if(!ab&&!w.aus)Z.push(['Weiter als',f?`${gNr(f)} nach ${nOrt(f.place)}`:'noch nicht sicher','']);
+ if(!ab)ci();
  if(f)Z.push(['Abflug',nAus(f)?'gestrichen':hmMs(fTime(f)),nAus(f)?`geplant war ${f.time}`:nFrei(f)?'ist weg':nNeu(f)?`geplant war ${f.time}`:'']);
- if(f&&!ab)Z.push(['Weiter als',`${gNr(f)} nach ${nOrt(f.place)}`,'']);
  if(g.info)Z.push(['Flughafen',`„${g.info}“`,'']);
  const p=nSicht(g)?g.p:a&&nSicht(a)?a.p:null;
- return `<div class="ko"><div class="wer"><b>${esc(nKurz(g.place))}</b><span>${esc(gNr(g))}<br>${esc(g.airline||nOrt(g.place))}</span></div><button class="zu" aria-label="Schließen">${NKREUZ}</button></div><dl>${Z.map(([t,x,k])=>`<dt>${t}</dt><dd><b>${esc(x)}</b>${k?` <span>${esc(k)}</span>`:''}</dd>`).join('')}</dl>${p?`<button class="btn pri" data-zeig="${esc(p.hex)}">Am Radar zeigen</button>`:''}`;
+ return `<div class="ko"><div class="wer"><b>${esc(nKurz(g.place))}</b><span><b>${ab?'nach':'aus'} ${esc(nOrt(g.place))}</b>${esc(gNr(g))}${g.airline?'<br>'+esc(g.airline):''}</span></div><button class="zu" aria-label="Schließen">${NKREUZ}</button></div><dl>${Z.map(([t,x,k])=>`<dt>${t}</dt><dd><b>${esc(x)}</b>${k?` <span>${esc(k)}</span>`:''}</dd>`).join('')}</dl>${p?`<button class="btn pri" data-zeig="${esc(p.hex)}">Am Radar zeigen</button>`:''}`;
 }
 function gMehrZeichnen(){const b=$('#mehr');if(b.hidden)return;const h=gMehr();if(!h){b.hidden=true;return}if(N.html.mehr!==h){N.html.mehr=h;b.firstElementChild.innerHTML=h}}
 
 // ---------- Einstellungen ----------
 function gEinst(){
  const bx=$('#nEin');if(bx.hidden)return;const bl=bx.querySelector('.blatt'),y=bl.scrollTop;
- bl.innerHTML=`<div class="ko"><h2>Einstellungen</h2><button class="zu" data-e="zu" aria-label="Schließen">${NKREUZ}</button></div>`+nMelHtml()+
+ bl.innerHTML=`<div class="ko"><h2>Einstellungen</h2><button class="zu" data-e="zu" aria-label="Schließen">${NKREUZ}</button></div><p class="sofort">Was du umstellst, gilt sofort auf diesem Gerät.</p>`+nMelHtml()+
  nAb('Check-in',nWe('zeiten','Zeiten pro Airline','Wann öffnet und schließt es, welche Airlines zählen'))+
  nAb('Radar',nFe('Karte zeigt rundherum','',nWahl('umkreis',store.get('range',100),[[50,'50 km'],[100,'100 km'],[200,'200 km'],[1000,'Europa']]))+nFe('Flieger auf der Karte','',nWahl('andere',st.others?1:0,[[0,'Nur Innsbruck'],[1,'Alle']]))+nWe('vor','Inntal-Vorführung','Eine Landung und ein Start im Zeitraffer'))+
  nAb('Anzeige',nFe('Farben','',nWahl('thema',N.thema,[['auto','Wie Gerät'],['hell','Hell'],['dunkel','Dunkel']]))+('wakeLock' in navigator?nFe('Bildschirm','Bleibt an, solange Bandplan offen ist',nWahl('wach',N.wach?1:0,[[0,'Normal'],[1,'Immer an']])):'')+(N.form!=='schmal'&&document.fullscreenEnabled?nFe('Fenster','',nWahl('voll',document.fullscreenElement?1:0,[[0,'Normal'],[1,'Vollbild']])):''))+
