@@ -21,11 +21,11 @@ const nBis=t=>Math.max(0,Math.ceil((t-Date.now())/60000));            // volle M
 // Orte im Inntal von West nach Ost (Name, Breite, Länge)
 const NTAL=[['Landeck',47.140,10.565],['Imst',47.245,10.738],['Silz',47.267,10.931],['Telfs',47.307,11.072],['Zirl',47.273,11.241],['Hall',47.281,11.507],['Wattens',47.294,11.590],['Schwaz',47.346,11.710],['Jenbach',47.391,11.772],['Rattenberg',47.439,11.894],['Wörgl',47.489,12.067],['Kufstein',47.583,12.169]];
 const nKmO=lon=>(lon-apt.lon)*Math.cos(apt.lat*R)*111.2;                // Kilometer östlich (+) bzw. westlich (−) von INN
-function nImTal(la,lo,alt){                                            // im Tal = höchstens 12 km neben der Linie Landeck–Kufstein und unter 5000 m
+function nImTal(la,lo,alt,breit=12){                                   // im Tal = höchstens 12 km neben der Linie Landeck–Kufstein und unter 5000 m
  if(alt!=null&&alt>5000)return false;
  const c=Math.cos(47.3*R)*111.2,P=NTAL.map(o=>[o[2]*c,o[1]*111.2]),x=lo*c,y=la*111.2;
  if(lo<10.5||lo>12.25)return false;
- for(let i=1;i<P.length;i++){const [ax,ay]=P[i-1],[bx,by]=P[i],l=(bx-ax)**2+(by-ay)**2,t=Math.max(0,Math.min(1,((x-ax)*(bx-ax)+(y-ay)*(by-ay))/l));if(Math.hypot(x-ax-t*(bx-ax),y-ay-t*(by-ay))<12)return true}
+ for(let i=1;i<P.length;i++){const [ax,ay]=P[i-1],[bx,by]=P[i],l=(bx-ax)**2+(by-ay)**2,t=Math.max(0,Math.min(1,((x-ax)*(bx-ax)+(y-ay)*(by-ay))/l));if(Math.hypot(x-ax-t*(bx-ax),y-ay-t*(by-ay))<breit)return true}
  return false;
 }
 const nM=ft=>ft==null?null:ft*0.3048;
@@ -396,7 +396,10 @@ function nLandCheck(){
 }
 // Auto zeigt das Inntal, sobald dort ein Flieger zu sehen ist: ein Abflug ab dem ersten Signal am Boden, eine Ankunft im Tal oder 6 min vor der Landung. Auf allen Geräten gleich
 function nTalAktiv(){
- if(T.demo)return true;const b=data&&data.board;if(!b)return false;const now=Date.now(),L=tJetzt();let an=L.length>0;const unten=an&&L.every(q=>q.k==='arr'&&q.boden);
+ if(T.demo)return true;const b=data&&data.board;if(!b)return false;const now=Date.now(),A=tJetzt(),L=A.filter(q=>q.k!=='dep'||!q.p||q.boden||q.m<3000&&nImTal(...livePos(q.p),null,6));let an=L.length>0;const unten=an&&L.every(q=>q.k==='arr'&&q.boden);
  if(!an)an=planes.some(p=>{if(kindOf(p)!=='arr'||p.ghost||p.ground||posAge(p)>ALT||(nAnk(p.fl)||{}).da)return false;const e=nEta(p);return e!=null&&e<6});           // gleich im Tal
- if(an)N.talBis=unten?0:now+20000;return an||now<N.talBis;                 // nach einer Landung gleich zurück auf die Karte, sonst kurz warten, falls nur das Signal stockt
+ if(an){N.talBis=unten?0:now+20000;N.talWer=L.map(q=>q.hex)}
+ // Nach einer Landung oder wenn ein Abflug aus dem Tal hinaus ist (über 3000 m oder seitlich weg), sofort zurück auf die Karte. Nur wenn sein Signal stockt, kurz warten
+ else if((N.talWer||[]).some(h=>planes.some(p=>p.hex===h&&!p.ghost&&!p.ground&&posAge(p)<60)))N.talBis=0;
+ return an||now<N.talBis;
 }

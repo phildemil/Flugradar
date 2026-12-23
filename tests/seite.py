@@ -284,7 +284,9 @@ with sync_playwright() as p:
             n = f'Rollt zum Start {"Gelb" if s else "Original"} {g}'; print(n); H = {}; c, pg = oeffne(b, 'wt_1704', g, seite=s, aendern=lambda F: (H.update(F=F), rollt(F)))
             if s or g == 'Handy': klick(pg, ('#unten [data-tab=radar]' if g == 'Handy' else '[data-tab=radar]') if s else '.nnav [data-n=ra]', 900)
             lauf(pg, 3000); im = "(()=>{const e=document.querySelector('#nTal svg');return !!e&&e.getClientRects().length>0})()"; pruefe(n, not pg.evaluate(im), 'Inntal schon ohne Signal')
-            H['F']['rx']['at'] = H['F']['t']; H['F']['trk'] = [H['F']['rx']]; lauf(pg, 25000); t = pg.evaluate("document.querySelector('#nTal .t1')?.textContent"); pruefe(n, pg.evaluate(im) and t == 'Rollt zum Start', f'kein Inntal beim ersten Signal: {t}'); (gelb if s else blick)(pg, n); c.close()
+            H['F']['rx']['at'] = H['F']['t']; H['F']['trk'] = [H['F']['rx']]; lauf(pg, 25000); t = pg.evaluate("document.querySelector('#nTal .t1')?.textContent"); pruefe(n, pg.evaluate(im) and t == 'Rollt zum Start', f'kein Inntal beim ersten Signal: {t}'); (gelb if s else blick)(pg, n)
+            x = H['F']['rx']; x.update(lat=47.256, lon=11.3, alt=4000, gs=165, vr=2500, trk=270, ground=False, at=H['F']['t'] + 28); lauf(pg, 16000); pruefe(n, pg.evaluate(im), 'im Steigflug über Zirl fehlt das Inntal')
+            x.update(lat=47.2933, lon=11.128, alt=10025, trk=310, gs=240, at=H['F']['t'] + 46); H['F']['um'] = H['F']['t'] + 46; lauf(pg, 18000); pruefe(n, not pg.evaluate(im), 'aus dem Tal hinaus, aber noch immer das Inntal'); c.close()
     # Markiert, Tab eine Stunde im Hintergrund, inzwischen gelandet und ohne Signal: darf nicht an der alten Stelle stehen bleiben
     for s in ('', 'gelb/'):
         n = 'Markierter Flieger nach einer Stunde ' + ('Gelb' if s else 'Original'); print(n); H = {}; c, pg = oeffne(b, 'wt_1704', 'Laptop', seite=s, aendern=lambda F: H.update(F=F))
