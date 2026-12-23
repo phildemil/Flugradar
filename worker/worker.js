@@ -832,11 +832,12 @@ export class Tracker {
     if (u.pathname === '/code') return json(...await this.code(await req.json().catch(() => ({}))));
     if (u.pathname === '/plan') return json(await this.plan(now));
     if (u.pathname === '/push') return json(...await (req.method === 'POST' ? this.abo(await req.json().catch(() => ({}))) : this.pushSchluessel().then(v => [{ key: v.pub }])));
+    if (u.pathname === '/funk') return json(...await this.funk(req));
     if (u.pathname === '/fehler') { await this.fehler(await req.text()); return new Response(null, { status: 204, headers: CORS }); }
     const snap = await this.L.get('snap');
     if (u.pathname === '/stand') {
       const obs = await this.L.get('obs');
-      return json({ jetzt: wien(now), stand: this.stand(snap), zuordnung: (T.z && T.z.log) || [], sicht: await this.L.get('sicht'), ersatz: await this.L.get('adb').then(a => ({ heute: a.day, abfragen: a.n, zuletzt: a.last && wien(a.last), rest: a.left, neu: a.reset && wien(a.reset), fehler: a.err, fluege: Object.fromEntries(Object.entries(a.flights || {}).filter(([, f]) => !PARTNER[f.ap]).map(([k, f]) => [k, [f.ap, f.st, f.dep, f.dk, f.land, f.hex, f.reg]])) })), starts: { eigen: obs.eigen || {}, bound: obs.bound || {}, deps: Object.fromEntries(Object.entries(obs.deps || {}).filter(([, v]) => v.ap !== 'AMS')), log: obs.log || [] }, verzeichnis: await this.L.get('verz').then(v => ({ bis: v.bis, innsbruck: Object.keys(v.inn || {}).length, woanders: Object.values(v.weg || {}).join(' ').split(' ').length, geholt: v.t && wien(v.t), fehler: v.err })), rufzeichen: await this.L.get('cslog'), meldungen: await this.L.get('push').then(P => ({ geraete: Object.keys(P.a || {}).length, letzte: P.letzte || null, fehler: P.fehler || null })), fehler: await this.L.get('fehler') });
+      return json({ jetzt: wien(now), stand: this.stand(snap), zuordnung: (T.z && T.z.log) || [], sicht: await this.L.get('sicht'), ersatz: await this.L.get('adb').then(a => ({ heute: a.day, abfragen: a.n, zuletzt: a.last && wien(a.last), rest: a.left, neu: a.reset && wien(a.reset), fehler: a.err, fluege: Object.fromEntries(Object.entries(a.flights || {}).filter(([, f]) => !PARTNER[f.ap]).map(([k, f]) => [k, [f.ap, f.st, f.dep, f.dk, f.land, f.hex, f.reg]])) })), starts: { eigen: obs.eigen || {}, bound: obs.bound || {}, deps: Object.fromEntries(Object.entries(obs.deps || {}).filter(([, v]) => v.ap !== 'AMS')), log: obs.log || [] }, zuhause: this.c.funk || null, verzeichnis: await this.L.get('verz').then(v => ({ bis: v.bis, innsbruck: Object.keys(v.inn || {}).length, woanders: Object.values(v.weg || {}).join(' ').split(' ').length, geholt: v.t && wien(v.t), fehler: v.err })), rufzeichen: await this.L.get('cslog'), meldungen: await this.L.get('push').then(P => ({ geraete: Object.keys(P.a || {}).length, letzte: P.letzte || null, fehler: P.fehler || null })), fehler: await this.L.get('fehler') });
     }
     const full = u.searchParams.get('tr') === '1', zug = new Set(Object.values((T.z && T.z.m) || {}).map(o => o.hex)), trk = Object.values(T.t).filter(x => s - x.a.at < 1500 && (!x.a.ground || zug.has(x.a.hex) || distKm(x.a.lat, x.a.lon, APT.lat, APT.lon) < 15)).map(x => ({ ...x.a, kn: x.kn, ...(full ? { tr: x.p } : {}) }));
     return json({ at: T.at, trk, zu: zuAus(T.z, now, T.b), pt: partnerZeiten(T.b, snap, now, (await this.L.get('obs')).bound), b: T.b || null, stand: this.stand(snap) });
@@ -867,6 +868,19 @@ export class Tracker {
     const j = await req.json().catch(() => null), alt = await this.L.get('s'); if (!j) return [{ error: 'kein JSON' }, 400];
     if (alt.t && (j.basis || 0) < alt.t) return [{ error: 'Auf einem anderen Gerät geändert', stand: alt }, 409];   // nichts überschreiben, was dieses Gerät noch nicht kennt
     const neu = cleanSettings(j); neu.t = Date.now(); await this.L.put('s', neu); return [neu];
+  }
+  // ---- Positionen rund um Innsbruck von zu Hause (scripts/opensky_messung.py fragt adsb.fi): dort hört eine Antenne direkt am Flughafen mit, auch beim Rollen und beim Start nach Westen ----
+  // Nur mit Schlüssel, nur im Umkreis von 45 km, nur frische Meldungen, und nur Flieger, die der Server schon einem Flug zugeordnet hat
+  async funk(req) {
+    const z = await this.L.get('zugang'), k = (req.headers.get('Authorization') || '').replace(/^Bearer /, ''); if (!z.hash || k.length !== 64 || k !== z.schluessel) return [{ error: 'Code nötig' }, 401];
+    const j = await req.json().catch(() => null), T = this.T, s = Date.now() / 1000, H = new Set(Object.values((T.z && T.z.m) || {}).map(o => o.hex)); let n = 0; if (!j || !Array.isArray(j.ac)) return [{ error: 'kein JSON' }, 400];
+    for (const raw of j.ac.slice(0, 60)) {
+      const a = raw && slim(raw), at = num(raw && raw.at); if (!a || !H.has(a.hex) || at == null || at > s + 5 || s - at > 60 || distKm(a.lat, a.lon, APT.lat, APT.lon) > 45) continue;
+      const o = T.t[a.hex]; if (o && o.a && at < o.a.at + 1) continue; const alt = o && o.a, x = o || (T.t[a.hex] = { p: [], a: null, kn: null });
+      if (alt && (alt.ground && at - alt.at > 1200 || a.cs && alt.cs && a.cs !== alt.cs)) x.p = [];   // neuer Flug, neue Spur
+      x.a = { ...a, cs: a.cs || (alt && alt.cs) || '', reg: a.reg || (alt && alt.reg) || '', at }; for (const w of ['seen', 'desc', 'rt']) delete x.a[w]; tkPoint(x, x.a, at); n++;
+    }
+    this.c.funk = { t: Math.round(s), n: ((this.c.funk || {}).n || 0) + n }; return [{ ok: true, n }];
   }
   // ---- Fehler, die auf einem Gerät passieren, kommen hier an (nur Text und Fassung, nichts über Gerät oder Person) ----
   async fehler(txt) {
@@ -1129,8 +1143,8 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { headers: CORS });
     if (p === '/robots.txt') return new Response('User-agent: *\nDisallow: /\n');
     if (post) {
-      if (request.headers.get('Origin') !== SEITE || !['/settings', '/push', '/code', '/fehler'].includes(p)) return json({ error: 'nicht erlaubt' }, 403);
-      const body = await request.text(); if (body.length > 20000) return json({ error: 'zu groß' }, 413);
+      const von = request.headers.get('Origin'); if (!(von === SEITE && ['/settings', '/push', '/code', '/fehler'].includes(p)) && !(von == null && ['/code', '/funk'].includes(p))) return json({ error: 'nicht erlaubt' }, 403);
+      const body = await request.text(); if (body.length > 60000) return json({ error: 'zu groß' }, 413);
       return tracker(env, p, { method: 'POST', body, headers: { Authorization: request.headers.get('Authorization') || '' } });
     }
     if (request.method !== 'GET') return json({ error: 'nicht erlaubt' }, 405);
@@ -1146,7 +1160,7 @@ export default {
     const eins = net && PS.last[net], pos = !net ? alle : { source: net, at: eins ? eins.v.at : Math.floor(now / 1000), aircraft: eins && now - eins.t < 120000 ? eins.v.aircraft : [] };
     const { trk = null, zu = null, pt = {}, b = null, stand = null } = tk || {};
     return json({
-      _lizenz: 'Positionen: FlyItalyADSB (flyitalyadsb.com, CC BY-SA 4.0), adsb.lol (ODbL 1.0). Flugtafel: Flughafen Innsbruck.',
+      _lizenz: 'Positionen: FlyItalyADSB (flyitalyadsb.com, CC BY-SA 4.0), adsb.lol (ODbL 1.0), adsb.fi (nur privat). Flugtafel: Flughafen Innsbruck.',
       v: 3, generated: pos.at, source: pos.source, airport: APT, aircraft: pos.aircraft, trk: net === 'adsb.lol' ? null : trk, zu, pt, board: b, nets, stand, errors: tk ? alle.errs : [...alle.errs, 'Tracker antwortet nicht'],
     });
   },

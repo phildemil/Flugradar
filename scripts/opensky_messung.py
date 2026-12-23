@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Misst, ob OpenSky Abflüge in Innsbruck früher sieht als der Bandplan-Server. Läuft zu Hause (Home Assistant), weil OpenSky Cloud-Server abweist.
+"""Läuft zu Hause (Home Assistant) und macht zweierlei:
+1. Schickt rund um jeden Abflug alle 4 Sekunden die Positionen von adsb.fi an den Bandplan-Server. Dort hört eine Antenne direkt am Flughafen mit, auch beim Rollen.
+   adsb.fi ist für private, nicht kommerzielle Zwecke frei. Braucht den Bandplan-Code in der Datei bandplan_code.txt neben dem Skript.
+2. Misst, ob OpenSky Abflüge in Innsbruck früher sieht als der Bandplan-Server.
 
-  python3 opensky_messung.py messen    jede Minute aufrufen, dauert höchstens 45 s; fragt OpenSky nur rund um einen Abflug
+  python3 opensky_messung.py messen    jede Minute aufrufen, dauert höchstens 52 s; fragt nur rund um einen Abflug
   python3 opensky_messung.py bericht   einmal abends (22:45), gibt einen kurzen Vergleich aus
 
 Braucht nur Python 3 und Internet. Ohne Anmeldung erlaubt OpenSky 400 Abfragen am Tag, das reicht für etwa 15 Abflüge; das Skript hört bei 380 auf.
 Mit dem eigenen OpenSky-Konto sind es 4000: dazu OPENSKY_ID und OPENSKY_SECRET (API-Client) als Umgebungsvariablen setzen, nie hier hineinschreiben.
 Alles bleibt in der Datei opensky_messung.json neben dem Skript und wird nirgends hochgeladen."""
-import json, math, os, sys, time, urllib.error, urllib.parse, urllib.request
+import json, math, os, sys, threading, time, urllib.error, urllib.parse, urllib.request
 from datetime import datetime
 
 SERVER = os.environ.get("BANDPLAN", "https://flugradar.phildemil.workers.dev")
@@ -129,17 +132,60 @@ def frage(z):
     z["stand"] = {k: v for k, v in S.items() if jetzt - v[0] < 7200}
 
 
+ADSBFI = os.environ.get("ADSBFI", "https://opendata.adsb.fi/api/v3/lat/47.2602/lon/11.3439/dist/20")
+CODE = os.environ.get("BANDPLAN_CODE", os.path.join(os.path.dirname(os.path.abspath(__file__)), "bandplan_code.txt"))
+FELDER = ("hex", "flight", "r", "t", "lat", "lon", "alt_baro", "alt_geom", "gs", "track", "true_heading", "baro_rate", "geom_rate")
+
+
+def schluessel(z):   # den Code nur einmal einlösen, danach gilt der Schlüssel
+    if not z.get("schluessel"):
+        with open(CODE, encoding="utf-8") as f:
+            code = f.read().strip()
+        z["schluessel"] = hole(SERVER + "/code", 10, {"Content-Type": "application/json"}, json.dumps({"code": code}).encode())[0]["schluessel"]
+    return z["schluessel"]
+
+
+def funken(z, ende, takt=4):
+    alt, L = {}, {f["hex"] for f in z.get("abfluege") or [] if f["hex"]}
+    while time.time() < ende:
+        t0 = time.time()
+        try:
+            d, _ = hole(ADSBFI, 8); jetzt = d["now"] / 1000 if d["now"] > 1e11 else d["now"]; ac = []
+            for a in d.get("ac") or d.get("aircraft") or []:
+                at = jetzt - (a.get("seen_pos") or 0)
+                if a.get("hex") in L and a.get("lat") is not None and at > alt.get(a["hex"], 0) + 1 and jetzt - at < 45:
+                    alt[a["hex"]] = at; ac.append({**{k: a[k] for k in FELDER if k in a}, "at": round(at, 1)})
+            if ac:
+                hole(SERVER + "/funk", 8, {"Content-Type": "application/json", "Authorization": "Bearer " + schluessel(z)}, json.dumps({"ac": ac}).encode())
+                z["funk"] = {"zuletzt": round(time.time()), "gesendet": (z.get("funk") or {}).get("gesendet", 0) + len(ac), "fehler": None}
+        except urllib.error.HTTPError as e:
+            z.setdefault("funk", {})["fehler"] = f"HTTP {e.code} {e.url.split('?')[0]}"
+            if e.code == 401:
+                z.pop("schluessel", None)
+            if e.code in (403, 429):   # nicht nachbohren
+                return
+        except Exception as e:
+            z.setdefault("funk", {})["fehler"] = type(e).__name__ + (": bandplan_code.txt fehlt" if isinstance(e, FileNotFoundError) else "")
+            if isinstance(e, FileNotFoundError):
+                return
+        time.sleep(max(1, takt - (time.time() - t0)))
+
+
 def messen():
-    z = lade(); start = time.time()
+    z = lade(); start = time.time(); funk = None
     try:
         L = abfluege(z)
     except Exception as e:
         z["fehler"] = "Bandplan: " + type(e).__name__; L = z.get("abfluege") or []
+    if faellig(L):
+        funk = threading.Thread(target=funken, args=(z, start + 50), daemon=True); funk.start()
     while faellig(L):
         frage(z); sichere(z)
         if time.time() - start + PAUSE > 45:
             break
         time.sleep(PAUSE)
+    if funk:
+        funk.join(max(0, start + 52 - time.time()))
     sichere(z)
 
 
@@ -172,6 +218,8 @@ def bericht():
     sp = sum(1 for f in A if f["wir_luft"] and (not f["os_luft"] or f["wir_luft"] < f["os_luft"] - 30))
     bo = sum(1 for f in A if f["os_boden"] and not f["wir_boden"])
     print(f"Bisher {len(A)} Abflüge an {len(z['tage'])} Tagen: OpenSky {fr}-mal früher, Bandplan {sp}-mal früher, {len(A) - fr - sp}-mal gleich. Nur OpenSky sah ihn schon am Boden: {bo}-mal.")
+    if z.get("funk"):
+        print(f"adsb.fi: {z['funk'].get('gesendet', 0)} Positionen an den Bandplan geschickt" + (f", letzter Fehler: {z['funk']['fehler']}" if z["funk"].get("fehler") else ""))
     print(f"OpenSky-Abfragen heute: {z.get('abfragen', {}).get('n', 0)}, erlaubt {GRENZE + GRENZE // 19}" + (f", letzter Fehler: {z['fehler']}" if z.get("fehler") else ""))
 
 
