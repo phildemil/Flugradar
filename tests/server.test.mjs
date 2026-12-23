@@ -17,6 +17,7 @@ const TAFEL = `<html><body><select class="flight_plan_day"><option value="2026-1
 const flieger = (hex, flight, r, t, lat, lon, alt, gs, track, rate) => ({ hex, flight, r, t, lat, lon, alt_baro: alt, gs, track, baro_rate: rate, seen_pos: 2, seen: 1 });
 const HIMMEL = [flieger('400a01', 'EZY58JX', 'G-EZAA', 'A320', 47.392, 11.775, 9900, 262, 235, -900), flieger('440a04', 'AUA107', 'OE-LWA', 'E195', 48.12, 15.9, 21000, 400, 262, 1500)];
 const REGELN = JSON.parse(fs.readFileSync(new URL('../rules.json', import.meta.url), 'utf8'));
+const VERZ = { v: 2, tage: ['2026-12-19', '2026-12-20'], f: [['A', '2026-12-19', 600, 'EZY21NY', 'LGW', 'a', 'G-A', 490, 510], ['A', '2026-12-20', 610, 'EZY21NY', 'LGW', 'b', 'G-B', 490, 510], ['D', '2026-12-20', 650, 'EZY35HY', 'LGW', 'b', 'G-B', 640, 650], ['A', '2026-12-20', 900, 'EZY9XX', 'LGW', 'c', 'G-C', 800, 810]], x: { '2026-12-19': { LGW: 'EZY9XX EZY77CD' }, '2026-12-20': { LGW: 'EZY77CD EZY21NY' } } };
 const netz = { push: [], push404: false, tafelAus: false, wienAus: false, anfragen: [], github: 0 };
 
 function internet(req) {
@@ -28,6 +29,7 @@ function internet(req) {
     return J({ now: jetzt(), ac: HIMMEL.filter(will) }, 200, { 'x-fia-used-month': '123' });
   }
   if (u.host === 'api.adsb.lol') return J({ now: jetzt() * 1000, ac: [] });
+  if (u.host === 'raw.githubusercontent.com' && u.pathname === '/phildemil/Flugradar/rufzeichen/rufzeichen.json') return J(VERZ);
   if (u.host === 'viennaairport.com') return netz.wienAus ? new Response('', { status: 500 }) : J({ monitor: { departure: u.pathname.endsWith('out.json') ? [{ fn: 'OS 107', destinations: [{ iataCode: 'INN' }], scheduledatetime: '2026-12-21T17:05:00+01:00', actualdatetime: '2026-12-21T16:52:00+01:00', status: { code: 'AIR', description: 'departed' } }] : [] } });
   if (u.host === 'www.gatwickairport.com') return new Response('<tr class="flight-line" id="EZY8699_2026-12-21_D"><td></td><td>14:10</td><td>Innsbruck</td><td>Departed 14:21</td></tr>');
   if (u.host === 'www.dus.com') return J({ data: { flights: [] } });
@@ -166,14 +168,20 @@ test('die Tafel am Abflughafen geht vor: wer nur von früheren Tagen bekannt ist
   assert.equal(lauf(null, '08:42', '08:35', halb), undefined, 'schon bei Köln, obwohl der Flug erst vor 7 Minuten gestartet ist'); assert.equal(lauf(null, '08:42', '07:58', dort), undefined, 'steht noch in Gatwick'); assert.equal(lauf(null, '08:42', null, halb).reg, 'G-UZLA', 'ohne Meldung bleibt der bekannte Flieger');
   const z = zuordnen(null, { board, bound: {}, adb: {}, now: um('08:10'), snap: { flights: [] }, trk: { 407793: { kn, a: { cs: 'EZY21NY', reg: 'G-UZLA', type: 'A320', at: um('08:10') / 1000 - 5, ...dort } } } }); assert.equal(z.m[id].reg, 'G-UZLA'); assert.equal(lauf(z, '08:25', '07:58', dort), undefined, 'Start gemeldet, steht aber noch da: loslassen');
 });
+test('Rufzeichen-Verzeichnis: wer regelmäßig nach Innsbruck flog, zählt; wer ebenso oft woandershin flog, nicht', async () => {
+  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bp-')), 'w.mjs'); fs.writeFileSync(f, fs.readFileSync(new URL('../worker/worker.js', import.meta.url), 'utf8').replace('export class Tracker', 'class Tracker').replace('export default {', 'const HAUPT = {') + '\nexport { verzLesen, csiMap, tkWanted };');
+  const { verzLesen, csiMap, tkWanted } = await import(f), v = verzLesen(VERZ); assert.deepEqual(v.inn, { EZY21NY: ['LGW', 2] }, 'EZY9XX flog einmal her und einmal woandershin'); assert.equal(v.weg.LGW, 'EZY77CD'); assert.equal(v.bis, '2026-12-20');
+  const m = csiMap({ d: { '2026-12-21A': [['EZY21NY', 'EGKK', 'LGW']] } }, v); assert.equal(m.get('EZY21NY').n, 3); assert.equal(csiMap(null, null).size, 0);
+  const w = tkWanted({ day: '2026-12-22', arrivals: [{ time: '10:00', flights: ['U2 8693'], place: 'London LGW', info: '' }], departures: [] }, m, {}, null, {}, Date.parse('2026-12-22T07:30:00+01:00'), new Map(), null, {}); assert.deepEqual(w.cs.get('EZY21NY').slice(0, 1).concat(w.cs.get('EZY21NY')[2]), ['A', 'LGW'], 'wird schon vor dem Start gesucht');
+});
 test('Amsterdam nennt das Flugzeug Stunden vorher (HV 6609 am 23.12.): erst zeigen, wenn es dort steht, und nicht sperren, wenn es vorher noch woandershin fliegt', async () => {
   const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bp-')), 'w.mjs'); fs.writeFileSync(f, fs.readFileSync(new URL('../worker/worker.js', import.meta.url), 'utf8').replace('export class Tracker', 'class Tracker').replace('export default {', 'const HAUPT = {') + '\nexport { zuordnen };');
   const { zuordnen } = await import(f), um = h => Date.parse(`2026-12-23T${h}:00+01:00`), id = 'arr:HV 6609@18:00', board = { day: '2026-12-23', arrivals: [{ time: '18:00', flights: ['HV 6609'], place: 'Amsterdam', type: 'B738', info: '' }], departures: [] };
   const lauf = (z, zeit, a, dep) => zuordnen(z, { board, bound: {}, adb: {}, now: um(zeit), snap: { flights: [{ ap: 'AMS', key: 'HV6609', reg: 'PH-HXB', sched: new Date(um('16:20')).toISOString(), ...(dep ? { dep: new Date(um(dep)).toISOString(), depKind: 'Start' } : {}) }] }, trk: { '48520a': { kn: ['A', '', 'AMS', 0, 'HV6609', 1], a: { cs: 'TRA6412', reg: 'PH-HXB', type: 'B738', at: um(zeit) / 1000 - 5, ground: false, alt: 26800, gs: 290, vr: -2000, trk: 291, ...a } } } });
   const hin = { lat: 52.24, lon: 6.74 }, dort = { lat: 52.31, lon: 4.76, ground: true, alt: 0, gs: 0, trk: null, vr: 0 };
   let z = lauf(null, '13:00', hin); assert.equal(z.m[id], undefined, 'noch auf dem Weg nach Amsterdam'); z.nie = { [id + '48520a']: 1 };   // so stand es nach der alten Regel im Speicher
-  z = lauf(z, '13:30', dort); assert.equal(z.m[id].reg, 'PH-HXB', 'steht in Amsterdam'); assert.equal(z.m[id].how, 'pre');
-  z = lauf(z, '14:00', { lat: 52.6, lon: 3.2, trk: 280, alt: 20000, vr: 1800, cs: 'TRA21K' }); assert.equal(z.m[id], undefined, 'fliegt vorher noch eine andere Runde');
+  z = lauf(z, '13:30', dort); assert.equal(z.m[id], undefined, 'steht schon in Amsterdam, aber noch drei Stunden bis zum Abflug'); z = lauf(z, '15:25', dort); assert.equal(z.m[id].reg, 'PH-HXB', 'eine Stunde vorher'); assert.equal(z.m[id].how, 'pre');
+  z = lauf(z, '15:50', { lat: 52.6, lon: 3.2, trk: 280, alt: 20000, vr: 1800, cs: 'TRA21K' }); assert.equal(z.m[id], undefined, 'fliegt vorher noch eine andere Runde');
   z = lauf(z, '16:05', dort); assert.equal(z.m[id].reg, 'PH-HXB', 'wieder da: gilt wieder'); z = lauf(z, '16:40', { lat: 51.6, lon: 5.9, trk: 140, alt: 22000, vr: 1800, cs: 'TRA36F' }, '16:25'); assert.equal(z.m[id].reg, 'PH-HXB', 'gestartet, zu uns');
 });
 test('Birmingham, 23.12.: die Tafel sagt 10:40, der Flieger landet um 10:05 und wird trotzdem erkannt', async () => {
@@ -183,7 +191,7 @@ test('Birmingham, 23.12.: die Tafel sagt 10:40, der Flieger landet um 10:05 und 
   const man = { kn: ['A', '', 'MAN', 0, 'U22281', 1], a: { cs: 'EZY62VD', reg: 'G-UZHI', type: 'A20N', lat: 48.4, lon: 11.1, alt: 25900, ground: false, gs: 421, trk: 150, vr: -1300 } }, bhx = a => ({ kn: null, a: { cs: 'EZY15DC', reg: 'G-UZHX', type: 'A20N', ground: false, ...a } });
   const lauf = (z, zeit, info, a, mehr, ohneMan) => zuordnen(z, { board: plan(info, mehr), bound: {}, adb: {}, now: um(zeit), snap: { flights: [] }, trk: { ...(ohneMan ? {} : { 407568: { ...man, a: { ...man.a, at: um(zeit) / 1000 - 5 } } }), '40772d': bhx({ at: um(zeit) / 1000 - 5, ...a }) } });
   const weit = { lat: 47.45, lon: 11.95, alt: 11500, gs: 260, trk: 245, vr: -900 }, tal = { lat: 47.29, lon: 11.55, alt: 5000, gs: 150, trk: 260, vr: -900 }, bahn = { lat: 47.265, lon: 11.3879, alt: 2150, gs: 0, trk: null, vr: -800 };
-  let z = lauf(null, '09:58', 'verspätet 10:40', weit); assert.equal(z.m[id]?.reg, 'G-UZHX', 'die geplante Zeit zählt auch'); assert.equal(z.m['arr:U2 2281@10:55'].reg, 'G-UZHI');
+  let z = lauf(null, '09:58', 'verspätet 10:40', weit); assert.equal(z.m[id], undefined, 'noch nicht im Inntal: nicht schätzen'); z = lauf(z, '10:01', 'verspätet 10:40', tal); assert.equal(z.m[id]?.reg, 'G-UZHX', 'die geplante Zeit zählt auch'); assert.equal(z.m['arr:U2 2281@10:55'].reg, 'G-UZHI');
   z = lauf(z, '10:05', 'verspätet 10:40', bahn); z = lauf(z, '10:07', 'verspätet 10:40', { ...bahn, at: um('10:05') / 1000 }); assert.ok(z.m[id].land, 'gelandet, auch wenn die Tafel noch 10:40 sagt'); assert.equal(z.m['dep:U2 6644@11:05'].reg, 'G-UZHX', 'und er ist der Flieger für den Rückflug');
   assert.equal(lauf(null, '09:35', '', tal).m[id]?.reg, 'G-UZHX', '45 Minuten zu früh, aber schon vor der Bahn'); assert.equal(lauf(null, '09:35', '', weit).m[id], undefined, 'weiter weg reicht das nicht');
   assert.deepEqual(Object.keys(lauf(null, '10:32', '', tal, [], true).m), [], 'Birmingham und Manchester kommen gleich gut in Frage: lieber keiner'); assert.equal(lauf(null, '10:02', '', { ...tal, cs: 'RYR1AB' }).m[id], undefined, 'andere Airline');
@@ -207,10 +215,12 @@ test('Start in Birmingham (echte Startliste vom 23.12.): wenige Minuten nach dem
   const roh = JSON.parse(fs.readFileSync(new URL('./faelle/startliste_bhx.json', import.meta.url), 'utf8')), L = fidsLesen(roh), b = { day: '2026-12-23', arrivals: [F('U2 6643', '10:20', 'Birmingham'), F('U2 8697', '14:00', 'London LGW')], departures: [] };
   assert.deepEqual(L.find(q => q.key === 'U26643'), { key: 'U26643', cs: '', hex: null, reg: '', ziel: 'INN', soll: um('08:15'), start: null }); const g = L.find(q => q.reg === 'G-UZHX'); assert.equal(g.hex, '40772d'); assert.equal(g.ziel, null); assert.equal(g.start, um('08:30'));
   const E = { '40772d': { ap: 'BHX', t: um('08:31'), cs: 'EZY15DC', reg: 'G-UZHX', type: 'A20N' }, 406670: { ap: 'BHX', t: um('08:12'), cs: 'EZY12WU', reg: 'G-EZUW', type: 'A320' }, '407f79': { ap: 'BHX', t: um('08:04'), cs: 'EZY648G', reg: 'G-UJEA', type: 'A20N' } }, pos = (cs, lat, lon, trk, zeit) => ({ a: { cs, lat, lon, trk, alt: 21000, gs: 400, vr: 1800, ground: false, at: um(zeit) / 1000 - 5 } });
-  const wer = (zeit, trk, obs) => startWahl(b, null, trk, { eigen: E, bound: {}, ...obs }, um(zeit)), los = pos('EZY15DC', 52.15, -0.75, 118, '08:38'), alle = { '40772d': los, 406670: pos('EZY12WU', 52.4, 1.5, 95, '08:38') };
+  const wer = (zeit, trk, obs, weg) => startWahl(b, null, trk, { eigen: E, bound: {}, ...obs }, um(zeit), weg), los = pos('EZY15DC', 52.15, -0.75, 118, '08:38'), alle = { '40772d': los, 406670: pos('EZY12WU', 52.4, 1.5, 95, '08:38') };
   assert.deepEqual(wer('08:34', { '40772d': pos('EZY15DC', 52.35, -1.5, 130, '08:34') }), { binden: [], fragen: ['BHX'] }, 'eben abgehoben: jetzt nach der Startliste fragen');
   let w = wer('08:38', alle, { fids: { BHX: { t: um('08:37'), v: um('08:37'), L } } }); assert.equal(w.binden.length, 1, '8 Minuten nach dem Start'); assert.equal(w.binden[0].reg, 'G-UZHX'); assert.equal(w.binden[0].key, 'U26643@2026-12-23');
   assert.deepEqual(wer('08:38', { '40772d': pos('EZY15DC', 51.8, -1.9, 185, '08:38') }, { fids: { BHX: { t: um('08:37'), v: um('08:37'), L } } }).binden, [], 'fliegt nach Süden, Richtung Alicante');
+  const F2 = { fids: { BHX: { t: um('08:37'), v: um('08:37'), L } } }, E2 = { '4408aa': { ap: 'BHX', t: um('08:29'), cs: 'EZY77CD', type: 'A20N' } }, beide = { ...alle, '4408aa': pos('EZY77CD', 52.1, -0.6, 118, '08:38') };
+  assert.deepEqual(wer('08:38', beide, { ...F2, eigen: { ...E, ...E2 } }).binden, [], 'zwei in dieselbe Richtung: keiner'); assert.equal(wer('08:38', beide, { ...F2, eigen: { ...E, ...E2 } }, { BHX: 'EZY1AA EZY77CD' }).binden[0].reg, 'G-UZHX', 'der andere fliegt sonst immer woandershin: scheidet aus');
   const auch = L.map(q => q.key === 'U26603' ? { ...q, ziel: 'MUC' } : q); assert.deepEqual(wer('08:38', alle, { fids: { BHX: { t: um('08:37'), v: um('08:37'), L: auch } } }).binden, [], 'es könnte auch der Flug nach München sein: lieber keiner');
   const direkt = L.map(q => q.key === 'U26643' ? { ...q, hex: '40772d', reg: 'G-UZHX', cs: 'EZY15DC', start: um('08:30') } : q); w = wer('08:33', {}, { eigen: {}, fids: { BHX: { t: um('08:32'), v: um('08:32'), L: direkt } } }); assert.equal(w.binden[0].hex, '40772d', 'steht direkt in der Startliste');
   assert.deepEqual(wer('08:45', {}, { eigen: {} }).fragen, ['BHX'], 'am Radar nichts gesehen: die Liste fragen'); assert.deepEqual(wer('07:40', {}, { eigen: {} }).fragen, []);

@@ -1,6 +1,6 @@
 // ================= Kern: Daten holen, Zeiten rechnen, flache Karte =================
 // Der Server liefert alles fertig: Flugtafel, Flieger mit Spur und die Zuordnung Flugzeug ↔ Flug. Hier wird nur gerechnet, was angezeigt wird.
-const FASSUNG='3.14.1 · 23.12.2026';                                       // bei jeder Änderung erhöhen
+const FASSUNG='3.15 · 23.12.2026';                                       // bei jeder Änderung erhöhen
 const SERVER='https://flugradar.phildemil.workers.dev';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -195,7 +195,7 @@ const pName=p=>p.cs||p.reg||p.hex;                                      // Flieg
 const groundTxt=p=>{const l=p.fl&&placeLL(p.fl.place),o=l&&dist(l[0],l[1],p.lat,p.lon)<30?p.fl.place:'';return(p.gs>45?'startet':p.gs>3?'rollt':'steht')+(o?' in '+o:' am Boden, '+nf(p.d)+' km entfernt')};
 // Wie sicher ist die Zuordnung? Der Server sagt dazu, woran er den Flieger erkannt hat (est = nur geschätzt)
 const sure=p=>!!(p&&p.fl&&p.fl.zu&&p.fl.zu.how!=='est');
-const HOW_TXT={cs:'✓ Flugnummer im Rufzeichen',uml:'✓ dasselbe Flugzeug ist vorher hier gelandet',pre:'✓ Kennzeichen vom Abflughafen',obs:'✓ beim Start am Abflughafen gesehen',kn:'✓ Rufzeichen fliegt diese Strecke regelmäßig, Zeit passt',sel:'✓ Start dort am Radar gesehen, jetzt im Sinkflug auf Innsbruck',est:'geschätzt aus Airline, Richtung und Zeit'};
+const HOW_TXT={cs:'✓ Flugnummer im Rufzeichen',uml:'✓ dasselbe Flugzeug ist vorher hier gelandet',pre:'✓ Kennzeichen vom Abflughafen',obs:'✓ beim Start am Abflughafen gesehen',kn:'✓ Rufzeichen fliegt sonst diese Strecke, Zeit passt; bestätigt wird beim Start',sel:'✓ Start dort am Radar gesehen, jetzt im Sinkflug auf Innsbruck',est:'geschätzt aus Airline, Richtung und Zeit'};
 
 // ---------- Check-in: Regeln (rules.json) und eigene Zeiten ----------
 const RULES=/*REGELN*/{};
