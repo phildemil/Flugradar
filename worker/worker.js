@@ -634,7 +634,7 @@ function zuordnen(z, q) {
   const icao = f => { const x = /^([A-Z0-9]{2})\s/.exec((f.flights[0] || '') + ' '); return (x && CS_ICAO[x[1]]) || []; }, ort = f => PLACE_IATA[String(f.place || '').toLowerCase().trim()], ll = f => OBS_APT[ort(f)];
   const nummer = (p, f) => (f.flights || []).some(n => { const x = /^([A-Z0-9]{2})\s*0*(\d+)([A-Z]?)$/.exec(String(n).trim()); return x && (CS_ICAO[x[1]] || []).some(i => p.cs === i + x[2] + x[3]); });
   const P = Object.entries(trk || {}).filter(([, x]) => x.a).map(([hex, x]) => { const a = x.a, d = distKm(a.lat, a.lon, APT.lat, APT.lon); return { ...a, hex, kn: x.kn, d, age: now / 1000 - a.at, zu: a.trk == null || d < 3 ? null : adiffW(a.trk, brg(a.lat, a.lon, APT.lat, APT.lon)) }; }), by = new Map(P.map(p => [p.hex, p]));
-  const sag = s => { z.log = z.log.concat([new Date(now).toLocaleTimeString('de-AT', { timeZone: 'Europe/Vienna' }) + ' ' + s]).slice(-60); };
+  const sag = s => { z.log = z.log.concat([new Date(now).toLocaleTimeString('de-AT', { timeZone: 'Europe/Vienna' }) + ' ' + s]).slice(-600); };
   const merk = (id, p, how) => {
     const o = m[id]; if (nie[id + p.hex]) return o || null; if (o && o.hex === p.hex) { if (ZU_RANG[how] < ZU_RANG[o.how]) o.how = how; if (p.cs) o.cs = p.cs; if (p.reg) o.reg = p.reg; return o; }
     if (o && ZU_RANG[o.how] < ZU_RANG[how]) return o;                                    // Besseres bleibt
