@@ -287,6 +287,18 @@ with sync_playwright() as p:
             H['F']['rx']['at'] = H['F']['t']; H['F']['trk'] = [H['F']['rx']]; lauf(pg, 25000); t = pg.evaluate("document.querySelector('#nTal .t1')?.textContent"); pruefe(n, pg.evaluate(im) and t == 'Rollt zum Start', f'kein Inntal beim ersten Signal: {t}'); (gelb if s else blick)(pg, n)
             x = H['F']['rx']; x.update(lat=47.256, lon=11.3, alt=4000, gs=165, vr=2500, trk=270, ground=False, at=H['F']['t'] + 28); lauf(pg, 16000); pruefe(n, pg.evaluate(im), 'im Steigflug über Zirl fehlt das Inntal')
             x.update(lat=47.2933, lon=11.128, alt=10025, trk=310, gs=240, at=H['F']['t'] + 46); H['F']['um'] = H['F']['t'] + 46; lauf(pg, 18000); pruefe(n, not pg.evaluate(im), 'aus dem Tal hinaus, aber noch immer das Inntal'); c.close()
+    # Fremden Flieger antippen, dann „Nur Innsbruck“: sein Fenster muss mit ihm verschwinden. Ein eigener Flieger bleibt gewählt
+    for s in ('', 'gelb/'):
+        for g in ('Handy', 'Laptop'):
+            n = f'Fremder ausgeblendet {"Gelb" if s else "Original"} {g}'; print(n); c, pg = oeffne(b, 'wt_1704', g, seite=s, ls={'others2': True})
+            if s: klick(pg, '#unten [data-tab=radar]' if g == 'Handy' else '[data-tab=radar]'); klick(pg, '[data-radar="2d"]', 1500)
+            else: g == 'Handy' and klick(pg, '.nnav [data-n=ra]'); klick(pg, '[data-radar=karte]' if g == 'Handy' else '#nRad [data-radar=karte]', 1500)
+            tipp = "o=>{const e=[...document.querySelectorAll('#scope .pt')].find(e=>e.classList.contains('oth')===o),r=e.getBoundingClientRect(),v={bubbles:true,pointerId:1,button:0,clientX:r.x+r.width/2,clientY:r.y+r.height/2};for(const t of['pointerdown','pointerup','click'])e.dispatchEvent(new PointerEvent(t,v))}"
+            auf = "(()=>{const e=document.querySelector('#rinfo');return e.getClientRects().length>0&&e.innerText.trim().length>0})()"; aus = "[...document.querySelectorAll('[data-w=andere]')].find(e=>e.dataset.v==='0')"
+            for _ in range(3): pg.evaluate("document.querySelector('#zout').click()"); lauf(pg, 400)
+            pg.evaluate(tipp, True); lauf(pg, 1500); pruefe(n, pg.evaluate(auf), 'das Fenster geht nicht auf')
+            pg.evaluate("[...document.querySelectorAll('button')].find(e=>/Einstellungen/.test(e.getAttribute('aria-label')||e.title||'')&&e.getClientRects().length).click()"); lauf(pg, 500); pg.evaluate(aus + '.click()'); lauf(pg, 1500)
+            pruefe(n, not pg.evaluate(auf) and not pg.evaluate("document.querySelectorAll('#scope .pt.oth').length"), 'die Informationen stehen noch da'); c.close()
     # Markiert, Tab eine Stunde im Hintergrund, inzwischen gelandet und ohne Signal: darf nicht an der alten Stelle stehen bleiben
     for s in ('', 'gelb/'):
         n = 'Markierter Flieger nach einer Stunde ' + ('Gelb' if s else 'Original'); print(n); H = {}; c, pg = oeffne(b, 'wt_1704', 'Laptop', seite=s, aendern=lambda F: H.update(F=F))

@@ -1,6 +1,6 @@
 // ================= Kern: Daten holen, Zeiten rechnen, flache Karte =================
 // Der Server liefert alles fertig: Flugtafel, Flieger mit Spur und die Zuordnung Flugzeug ↔ Flug. Hier wird nur gerechnet, was angezeigt wird.
-const FASSUNG='3.22 · 23.12.2026';                                       // bei jeder Änderung erhöhen
+const FASSUNG='3.23 · 23.12.2026';                                       // bei jeder Änderung erhöhen
 const SERVER='https://flugradar.phildemil.workers.dev';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -60,6 +60,11 @@ const apt={icao:'LOWI',iata:'INN',name:'Innsbruck',lat:47.2602,lon:11.3439};
 let data=null,loadErr='',planes=[],GEO=null;                            // data = {generated, source, aircraft, board}
 const st={sel:null,selF:null,range:store.get('range',100),others:store.get('others2',false)};   // sel = gewähltes Flugzeug (hex), selF = gewählter Flug
 let lastSel=null;
+// Fremde Flieger ein- oder ausblenden. War einer davon angetippt, verschwindet mit ihm auch sein Fenster, und die Karte richtet sich wieder selbst ein
+function andereZeigen(v){
+ st.others=v;store.set('others2',v);if(v||!st.sel)return;const p=planes.find(x=>x.hex===st.sel);if(p&&kindOf(p)!=='oth')return;
+ st.sel=st.selF=lastSel=MINI=null;SZ.an=true;SZ.vor=0;
+}
 const NETZ={wahl:['fia','lol'].includes(store.get('srcpos'))?store.get('srcpos'):'auto'};
 const fid=f=>f?`${f.kind}:${f.flights[0]}@${f.time}`:null;
 function findFlight(id){const b=data&&data.board;return b&&id?[...b.arrivals,...b.departures].find(f=>fid(f)===id)||null:null}
@@ -224,7 +229,7 @@ function syncNehmen(j){
  if(!j||!j.t)return;SYNC.t=j.t;store.set('sync_t',j.t);
  if(j.rules){OVR={airlines:j.rules.airlines||{},hidden:j.rules.hidden||[],removed:j.rules.removed||{}};store.set('rules_override',OVR)}
  if([50,100,200,1000].includes(j.range)&&j.range!==store.get('range',100)){store.set('range',j.range);if(st.range){st.range=j.range;setRange(st.range)}}
- if(typeof j.others==='boolean'){st.others=j.others;store.set('others2',j.others)}
+ if(typeof j.others==='boolean')andereZeigen(j.others)
 }
 async function syncHolen(){if(document.hidden)return;try{const j=await holeJson(SERVER+'/settings');if(j.t>SYNC.t){syncNehmen(j);render()}}catch(e){}}
 // Speichert beim Server. Rückgabe: true, 'code' (Code fehlt oder stimmt nicht mehr), 'neu' (anderes Gerät war schneller) oder ein Fehlertext
