@@ -602,7 +602,18 @@ function zuordnen(z, q) {
   const offenA = () => A.filter(f => !zuWeg(f) && !/gelandet/i.test(f.info || '') && !m[zuId('A', f)]);
   eindeutig(offenA(), 'arr', 'kn', (p, f) => { if (!p.kn || p.kn[0] !== 'A' || p.kn[4] || !icao(f).includes(p.cs.slice(0, 3)) || (ort(f) ? p.kn[2] !== ort(f) : !p.kn[2]) || !okA(p, f) || !zumStart(p, f)) return null; const off = (ank(p) - T(f)) / ZU_M; return off > (p.ground ? -70 : -45) && off < 75 ? Math.abs(off) : null; }, 20);   // in der Luft so viel zu früh: dann ist es ein anderer Flug
   const fam = x => CS_FAM[x] || x, typ = (p, f) => !p.type || !f.type || fam(p.type) === fam(f.type) || p.type.slice(0, 3) === String(f.type).slice(0, 3);
-  eindeutig(offenA(), 'arr', 'est', (p, f) => { if (p.ground || p.age > 120 || p.d > 70 || p.alt > 15500 || p.kn && p.kn[2] && ort(f) && p.kn[2] !== ort(f) || !(p.vr < -150) || p.zu == null || p.zu > 60 || !icao(f).includes((p.cs || '').slice(0, 3)) || !typ(p, f) || !zumStart(p, f)) return null; const off = Math.abs(now + (p.d / (Math.max(p.gs, 120) * 1.852 / 60) + 2) * ZU_M - T(f)) / ZU_M; return off < 20 ? off : null; }, 99);
+  // Kein Beweis, aber nur ein Flug kommt in Frage: richtige Airline, richtiger Typ, im Sinkflug zu uns. Die Tafel liegt manchmal weit daneben (Birmingham am 23.12.: 10:40 gemeldet, 10:05 gelandet).
+  // Deshalb zählen gemeldete und geplante Zeit, und wer schon auf die Bahn zufliegt, darf bis zu einer Stunde daneben liegen
+  const passtA = (p, f) => !(p.kn && p.kn[2] && ort(f) && p.kn[2] !== ort(f)) && icao(f).includes((p.cs || '').slice(0, 3)) && typ(p, f) && zumStart(p, f);
+  const imAnflug = (d, h, w, grenze) => (p, f) => {
+    if (p.ground || p.age > 120 || p.d > d || p.alt > h || !(p.vr < -150) || p.zu == null || p.zu > w || !passtA(p, f)) return null;
+    const an = now + (p.d / (Math.max(p.gs, 120) * 1.852 / 60) + 2) * ZU_M, off = Math.min(Math.abs(an - T(f)), Math.abs(an - pT(f))) / ZU_M; return off < grenze ? off : null;
+  };
+  eindeutig(offenA(), 'arr', 'est', imAnflug(70, 15500, 60, 20), 99); eindeutig(offenA(), 'arr', 'est', imAnflug(35, 10500, 35, 60), 99);
+  // Die Tafel meldet die Landung, und genau ein passender Flieger ist da vor der Bahn verschwunden oder ausgerollt
+  eindeutig(A.filter(f => !zuWeg(f) && /gelandet\s*\d/i.test(f.info || '') && !m[zuId('A', f)]), 'arr', 'est', (p, f) => {
+    if (p.d > 8 || !p.ground && (p.alt > 4500 || p.vr > 200) || !passtA(p, f)) return null; const off = Math.abs(p.at * 1000 + (p.ground ? 0 : p.d / 4.4 * ZU_M) - T(f)) / ZU_M; return off < 6 ? off : null;
+  }, 5);
   for (const f of A) {                                                                    // Landung: Tafel, am Boden gesehen, oder Signal kurz vor der Bahn abgerissen
     const o = m[zuId('A', f)]; if (!o) continue; const g = /gelandet\s*(\d{1,2}:\d{2})/i.exec(f.info || ''), p = by.get(o.hex);
     if (g) {                                                                              // Tafel sagt gelandet: war dieses Flugzeug da überhaupt in der Nähe?
@@ -719,7 +730,7 @@ export class Tracker {
     const snap = await this.L.get('snap');
     if (u.pathname === '/stand') {
       const obs = await this.L.get('obs');
-      return json({ jetzt: wien(now), stand: this.stand(snap), zuordnung: (T.z && T.z.log) || [], sicht: await this.L.get('sicht'), starts: { bound: obs.bound || {}, deps: Object.fromEntries(Object.entries(obs.deps || {}).filter(([, v]) => v.ap !== 'AMS')), log: obs.log || [] }, rufzeichen: await this.L.get('cslog'), meldungen: await this.L.get('push').then(P => ({ geraete: Object.keys(P.a || {}).length, letzte: P.letzte || null, fehler: P.fehler || null })), fehler: await this.L.get('fehler') });
+      return json({ jetzt: wien(now), stand: this.stand(snap), zuordnung: (T.z && T.z.log) || [], sicht: await this.L.get('sicht'), ersatz: await this.L.get('adb').then(a => ({ heute: a.day, abfragen: a.n, zuletzt: a.last && wien(a.last), rest: a.left, neu: a.reset && wien(a.reset), fehler: a.err, fluege: Object.fromEntries(Object.entries(a.flights || {}).filter(([, f]) => !PARTNER[f.ap]).map(([k, f]) => [k, [f.ap, f.st, f.dep, f.dk, f.land, f.hex, f.reg]])) })), starts: { bound: obs.bound || {}, deps: Object.fromEntries(Object.entries(obs.deps || {}).filter(([, v]) => v.ap !== 'AMS')), log: obs.log || [] }, rufzeichen: await this.L.get('cslog'), meldungen: await this.L.get('push').then(P => ({ geraete: Object.keys(P.a || {}).length, letzte: P.letzte || null, fehler: P.fehler || null })), fehler: await this.L.get('fehler') });
     }
     const full = u.searchParams.get('tr') === '1', trk = Object.values(T.t).filter(x => s - x.a.at < 1500).map(x => ({ ...x.a, kn: x.kn, ...(full ? { tr: x.p } : {}) }));
     return json({ at: T.at, trk, zu: zuAus(T.z, now, T.b), pt: partnerZeiten(T.b, snap, now), b: T.b || null, stand: this.stand(snap) });
