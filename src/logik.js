@@ -13,6 +13,7 @@ const nTreu=p=>!!p&&(sure(p)||p.d<70&&!p.ground);
 const nP=f=>f&&f.p&&f.p.fl===f&&nTreu(f.p)?f.p:null;
 const nAmZiel=f=>!!(f&&f.kind==='dep'&&f.p&&!f.p.ghost&&f.p.ground&&f.p.d>15&&nFrei(f));   // Abflug, der am Ziel schon am Boden steht
 const nAus=f=>/annul|gestrichen|cancel/i.test(f.info||'');
+const nVollP=c=>(Math.max(0,Math.min(1,(Date.now()-c.open)/(c.close-c.open)))*100).toFixed(1)+'%';   // wie viel vom Check-in ist vorbei?
 const nMin=m=>m<1?'jetzt':m<59.5?`${Math.round(m)} min`:`${Math.floor(Math.round(m)/60)}:${String(Math.round(m)%60).padStart(2,'0')} h`;
 const nBis=t=>Math.max(0,Math.ceil((t-Date.now())/60000));            // volle Minuten bis zu einem Zeitpunkt
 

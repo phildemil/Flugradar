@@ -693,6 +693,8 @@ function zuordnen(z, q) {
         if (o.how === 'pre' && vorher && !p.ground) raus(id, p.hex, 'fliegt vorher noch etwas anderes:');
         else if (p.age < 90 && !p.ground && (p.d > Math.max(85, o.dm + 30) && p.zu > 100 || p.d > 60 && p.alt < 8000 && p.vr <= 0 && distKm((ll(f) || [0, 0])[0], (ll(f) || [0, 0])[1], p.lat, p.lon) > 150)) raus(id, p.hex, 'vorbeigeflogen', 1);
         else if (p.age < 90 && (o.how === 'kn' || o.how === 'est' || o.how === 'sel') && !zumStart(p, f)) raus(id, p.hex, 'passt nicht zur Abflugzeit:');
+        // Anflüge aus London holen oft weit nach Osten aus (U2 8695 am 23.12.: bis nördlich von uns). Wer nach Rufzeichen und Herkunft unserer ist und laufend näher kommt, bleibt
+        else if (!p.ground && p.kn && p.kn[0] === 'A' && p.kn[2] && p.kn[2] === ort(f) && p.d <= o.dm + 5 && (o.how === 'obs' || p.kn[4] === k)) continue;
         else if (p.age < 90 && (!okA(p, f, false) || o.how === 'kn' && !p.ground && !(p.kn && p.kn[4]) && (ank(p) - T(f)) / ZU_M < -45)) raus(id, p.hex, 'verworfen', o.how === 'obs' && (p.ground || p.d > 250));   // beim Start gesehen und dann woanders gelandet oder weit weg: der war es sicher nicht
       }
     }

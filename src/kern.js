@@ -1,6 +1,6 @@
 // ================= Kern: Daten holen, Zeiten rechnen, flache Karte =================
 // Der Server liefert alles fertig: Flugtafel, Flieger mit Spur und die Zuordnung Flugzeug ↔ Flug. Hier wird nur gerechnet, was angezeigt wird.
-const FASSUNG='3.15 · 23.12.2026';                                       // bei jeder Änderung erhöhen
+const FASSUNG='3.16 · 23.12.2026';                                       // bei jeder Änderung erhöhen
 const SERVER='https://flugradar.phildemil.workers.dev';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -414,7 +414,7 @@ const GLA=new Map();
 function livePos(p){
  if(!p.ghost){const e=nEndPos(p);if(e)return e}
  if(p.ghost||p.ground||p.trk==null||!(p.gs>30)||!data)return[p.lat,p.lon];
- const n=Date.now(),v=p.gs*1.852/3600,w=v*Math.min(p.d<15?25:60,posAge(p)),S=nSteig(p),t=(S?S.trk:p.trk)*R,s=Math.sin(t),c=Math.cos(t),cl=Math.cos(p.lat*R)*111.2;
+ const n=Date.now(),v=p.gs*1.852/3600,gerade=Math.cos((bearing(p.lat,p.lon,apt.lat,apt.lon)-p.trk)*R)>.97,w=v*Math.min(p.d<15&&!gerade?25:60,posAge(p)),S=nSteig(p),t=(S?S.trk:p.trk)*R,s=Math.sin(t),c=Math.cos(t),cl=Math.cos(p.lat*R)*111.2;
  const la=S?S.la:p.lat+w*c/111.2,lo=S?S.lo:p.lon+w*s/cl,o=GLA.get(p.hex);
  if(!o||n-o.n>4000||dist(o.la,o.lo,la,lo)>25){GLA.set(p.hex,{la,lo,n});return[la,lo]}
  const dt=(n-o.n)/1000;if(dt<=0)return[o.la,o.lo];

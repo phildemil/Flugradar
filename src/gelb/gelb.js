@@ -49,9 +49,10 @@ function gKomm({f,a}){
 }
 
 // ---------- Jetzt am Band ----------
+const gBalken=c=>`<i class="bk" aria-hidden="true"><i style="width:${Math.round(parseFloat(nVollP(c)))}%"></i></i>`;   // wird voller, bis der Check-in schließt
 function gAnh(x,art,gr){
  const {f,c}=x,dicht=gr==='dicht',k=art==='eben'?{t:'seit '+hmMs(c.close),da:gKomm(x).da}:gKomm(x),m=nBis(c.close),u=art==='eben'?'fertig':art==='gleich'?(dicht?'':'noch ')+m+' min':art==='offen'?(dicht?'':'bis ')+hmMs(c.close):'ab '+hmMs(c.open);
- return `<li><button class="anh ${art}" data-mehr="${esc(fid(f))}"><i class="loch${k.da?' da':''}">${k.da?GFL:''}</i><b class="o">${esc(nKurz(f.place))}</b><span class="n">${esc(gNr(f))}</span><b class="u">${u}</b>${k.m&&gr==='gross'?`<span class="k rot">${k.m}</span>`:''}<span class="k${k.rot?' rot':''}">${dicht&&k.k||k.h||esc(k.t)}</span></button></li>`;
+ return `<li><button class="anh ${art}" data-mehr="${esc(fid(f))}"><i class="loch${k.da?' da':''}">${k.da?GFL:''}</i><b class="o">${esc(nKurz(f.place))}</b><span class="n">${esc(gNr(f))}</span><b class="u">${u}</b>${k.m&&gr==='gross'?`<span class="k rot">${k.m}</span>`:''}<span class="k${k.rot?' rot':''}">${dicht&&k.k||k.h||esc(k.t)}</span>${art==='offen'||art==='gleich'?gBalken(c):''}</button></li>`;
 }
 const gZeile=(z,f,o={})=>`<li><button class="zl${o.kl?' '+o.kl:''}" data-mehr="${esc(fid(f))}"><b${o.durch?' class="durch"':o.neu?' class="rot"':''}>${z}</b><b class="o${nAus(f)?' durch':''}">${esc(nKurz(f.place))}</b><span class="n">${esc(gNr(f))}</span><span class="s">${o.t?`<span${o.rot?' class="rot"':''}>${o.h||esc(o.t)}</span>`:''}${o.u?`<small${o.urot?' class="rot"':''}>${esc(o.u)}</small>`:''}</span></button></li>`;
 function gBand(){
@@ -85,7 +86,7 @@ function gTag(){
  const now=Date.now(),L=nStand().L.sort((x,y)=>x.c.open-y.c.open||x.c.close-y.c.close||x.c.std-y.c.std),auf=L.filter(x=>!nAus(x.f)&&x.c.open<=now&&x.c.close>now).length;if(!L.length)return gBand();
  return `<div class="leg"><h2>Alle Check-ins heute</h2><span><i class="offen"></i>${auf} offen</span><span><i class="gleich"></i>schließt gleich</span><span><i class="bald"></i>kommt noch</span></div>`+gSpalten($('#tag'),L,{b:55,h:4.9,oben:52*N.z,kopf:'<p class="tl"><span>Flug</span><span></span><span>ab</span><span>bis</span></p>',z:x=>{
   const {f,c}=x,aus=nAus(f),zu=c.close<=now,of=!aus&&!zu&&c.open<=now,k=gKomm(x),kl=aus?'aus':zu?'zu':of?nBis(c.close)<=GLEICH?'gleich':'offen':'bald';
-  return `<li><button class="tl ${kl}" data-mehr="${esc(fid(f))}"><b class="o">${esc(nKurz(f.place))}</b><span class="n">${esc(gNr(f))}</span><span>${hmMs(c.open)}</span><b class="b">${hmMs(c.close)}</b><span class="k${k.rot&&!zu?' rot':''}">${zu&&!aus?'fertig':k.h||esc(k.t)}</span></button></li>`}});
+  return `<li><button class="tl ${kl}" data-mehr="${esc(fid(f))}"><b class="o">${esc(nKurz(f.place))}</b><span class="n">${esc(gNr(f))}</span><span>${hmMs(c.open)}</span><b class="b">${hmMs(c.close)}</b><span class="k${k.rot&&!zu?' rot':''}">${zu&&!aus?'fertig':k.h||esc(k.t)}</span>${kl==='offen'||kl==='gleich'?gBalken(c):''}</button></li>`}});
 }
 
 // ---------- Ankünfte und Abflüge: rechts die Meldung genau wie auf der Tafel des Flughafens ----------

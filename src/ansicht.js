@@ -19,7 +19,6 @@ function nBlock(o){
 <span class="m"><span class="c">${nCodeHtml(o.f.place)}<span class="z">${esc(f.flights[0])}</span></span><span class="n z"><b>${z}</b>${uhr||m<1?'':'<i>min</i>'}</span></span>
 <span class="u">${o.sym||''}<span>${o.rechts||(o.uhr||o.oben?auch:'')}</span><span>${uhr?'in '+nMin(m):(o.vor||'')+hmMs(o.t)}</span></span>${nVoll(`data-auf="${esc(o.id)}"`,`${o.wort} ${f.flights[0]} ${o.f.place} um ${hmMs(o.t)}, mehr Infos`)}</div>`;
 }
-const nVollP=c=>(Math.max(0,Math.min(1,(Date.now()-c.open)/(c.close-c.open)))*100).toFixed(1)+'%';
 // Symbol „am Radar“: nur bei Fliegern, die gerade zu sehen sind. Nur dieses Symbol öffnet den Radar, alles andere klappt Infos auf.
 const NRING='<svg aria-hidden="true" viewBox="-18 -18 36 36"><circle r="16" fill="none" stroke="currentColor" stroke-width="2"/><path d="'+NPL+'" transform="rotate(DREH) scale(.98)" fill="currentColor"/></svg>';
 const nKlein=()=>N.form==='schmal'&&N.tab!=='ra';
