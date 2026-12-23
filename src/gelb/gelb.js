@@ -84,7 +84,7 @@ function gSpalten(el,L,o){                                               // o = 
 function gTag(){
  if(!data||!data.board||nGestern())return gBand();
  const now=Date.now(),L=nStand().L.sort((x,y)=>x.c.open-y.c.open||x.c.close-y.c.close||x.c.std-y.c.std),auf=L.filter(x=>!nAus(x.f)&&x.c.open<=now&&x.c.close>now).length;if(!L.length)return gBand();
- return `<div class="leg"><h2>Alle Check-ins heute</h2><span><i class="offen"></i>${auf} offen</span><span><i class="gleich"></i>schließt gleich</span><span><i class="bald"></i>kommt noch</span></div>`+gSpalten($('#tag'),L,{b:55,h:4.9,oben:52*N.z,kopf:'<p class="tl"><span>Flug</span><span></span><span>ab</span><span>bis</span></p>',z:x=>{
+ return `<div class="leg"><h2>Alle Check-ins heute</h2><span><i class="offen"></i>${auf} offen</span><span><i class="gleich"></i>schließt gleich</span><span><i class="bald"></i>kommt noch</span></div>`+gSpalten($('#tag'),L,{b:60,h:4.9,oben:52*N.z,kopf:'<p class="tl"><span>Flug</span><span></span><span>ab</span><span>bis</span><span>Flieger</span></p>',z:x=>{
   const {f,c}=x,aus=nAus(f),zu=c.close<=now,of=!aus&&!zu&&c.open<=now,k=gKomm(x),kl=aus?'aus':zu?'zu':of?nBis(c.close)<=GLEICH?'gleich':'offen':'bald';
   return `<li><button class="tl ${kl}" data-mehr="${esc(fid(f))}"><b class="o">${esc(nKurz(f.place))}</b><span class="n">${esc(gNr(f))}</span><span>${hmMs(c.open)}</span><b class="b">${hmMs(c.close)}</b><span class="k${k.rot&&!zu?' rot':''}">${zu&&!aus?'fertig':k.h||esc(k.t)}</span>${kl==='offen'||kl==='gleich'?gBalken(c):''}</button></li>`}});
 }
