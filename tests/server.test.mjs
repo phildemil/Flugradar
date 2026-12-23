@@ -175,6 +175,18 @@ test('Anflug aus London im weiten Bogen über Osten (U2 8695 am 23.12., echte Sp
   for (let i = 0; i < S.length - 1; i++) { const [t, lat, lon, alt] = S[i], n = S[i + 1]; z = zuordnen(z, { board, bound, adb: {}, now: um(t), snap: { flights: [] }, trk: { '407f5f': { kn: ['A', 'EGKK', 'LGW', 5, 'U28695'], a: { cs: 'EZY68KZ', reg: 'G-EJCO', type: 'A320', lat, lon, alt, ground: false, gs: 400, vr: -1000, trk: brg(lat, lon, n[1], n[2]), at: um(t) / 1000 - 5 } } } }); assert.equal(z.m[id]?.reg, 'G-EJCO', t); }
   const weg = zuordnen(z, { board, bound: {}, adb: {}, now: um('14:30'), snap: { flights: [] }, trk: { '407f5f': { kn: ['A', 'EGKK', 'LGW', 5, 'U28695'], a: { cs: 'EZY68KZ', reg: 'G-EJCO', type: 'A320', lat: 48.35, lon: 11.78, alt: 0, ground: true, gs: 5, vr: 0, trk: null, at: um('14:30') / 1000 - 5 } } } }); assert.equal(weg.m[id], undefined, 'landet er doch in München, wird er losgelassen');
 });
+test('Startwache: gesucht wird vor dem Abheben und nach der Startmeldung, bis der Flieger mit Rufzeichen am Radar ist', async () => {
+  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bp-')), 'w.mjs'); fs.writeFileSync(f, fs.readFileSync(new URL('../worker/worker.js', import.meta.url), 'utf8').replace('export default {', 'const HAUPT = {'));
+  const { Tracker } = await import(f), um = h => Date.parse(`2026-12-23T${h}+01:00`), id = 'dep:OS 0106@15:15', echt = globalThis.fetch, W = Object.create(Tracker.prototype); let ac = [], n = 0;
+  globalThis.fetch = async () => { n++; return new Response(JSON.stringify({ now: Date.now(), ac }), { headers: { 'content-type': 'application/json' } }); };
+  const lauf = async (zeit, info, weg, t = {}) => { W.T = { t, z: { day: '2026-12-23', m: { [id]: { hex: '440823', reg: 'OE-LWG', ...(weg ? { weg: um(weg) / 1000 } : {}) } } } }; const r = await W.startwache({ day: '2026-12-23', departures: [{ time: '15:15', flights: ['OS 0106'], place: 'Wien', info }] }, um(zeit), um(zeit) / 1000); return [r, W.T.t['440823']?.a?.alt]; };
+  try {
+    assert.equal((await lauf('14:40:00', ''))[0], false, 'noch lange nicht dran'); assert.equal((await lauf('15:01:00', 'Gate geschlossen'))[0], true);
+    ac = [{ hex: '440823', flight: '', r: 'OE-LWG', t: 'E195', lat: 47.271, lon: 11.439, alt_baro: 9275, gs: 274, track: 60, baro_rate: 2500, seen_pos: 1 }]; await new Promise(r => setTimeout(r, 20));
+    const [r] = await lauf('15:36:11', 'gestartet 15:31', '15:31:00'); assert.equal(r, true, 'Start gemeldet, aber noch nicht am Radar: weitersuchen');
+    assert.equal((await lauf('15:36:30', 'gestartet 15:31', '15:31:00', { '440823': { p: [], kn: null, a: { cs: 'AUA10X', ground: false, alt: 10225, at: um('15:36:27') / 1000 } } }))[0], false, 'mit Rufzeichen da: fertig'); assert.equal((await lauf('15:50:00', 'gestartet 15:31', '15:31:00'))[0], false, 'nach 15 Minuten aufgeben'); assert.ok(n >= 1 && n <= 2, 'nur gefragt, wenn es nötig ist');
+  } finally { globalThis.fetch = echt; }
+});
 test('Rufzeichen-Verzeichnis: wer regelmäßig nach Innsbruck flog, zählt; wer ebenso oft woandershin flog, nicht', async () => {
   const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bp-')), 'w.mjs'); fs.writeFileSync(f, fs.readFileSync(new URL('../worker/worker.js', import.meta.url), 'utf8').replace('export class Tracker', 'class Tracker').replace('export default {', 'const HAUPT = {') + '\nexport { verzLesen, csiMap, tkWanted };');
   const { verzLesen, csiMap, tkWanted } = await import(f), v = verzLesen(VERZ); assert.deepEqual(v.inn, { EZY21NY: ['LGW', 2] }, 'EZY9XX flog einmal her und einmal woandershin'); assert.equal(v.weg.LGW, 'EZY77CD'); assert.equal(v.bis, '2026-12-20');

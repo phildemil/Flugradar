@@ -1006,7 +1006,10 @@ export class Tracker {
   async startwache(board, now, s) {
     const T = this.T, m = (T.z && board && T.z.day === board.day && T.z.m) || {}, H = new Set();
     for (const f of (board && board.departures) || []) {
-      const o = m[zuId('D', f)], i = f.info || ''; if (!o || !o.hex || o.weg || zuWeg(f) || /gestar ?tet|abgeflogen/i.test(i)) continue; const x = /(\d{1,2}:\d{2})/.exec(i), t = viennaMs(board.day, x ? x[1] : f.time);
+      const o = m[zuId('D', f)], i = f.info || ''; if (!o || !o.hex || o.ziel || zuWeg(f)) continue;
+      // Meldet die Tafel den Start, bevor ihn das Radar sieht (OS 106 am 23.12.: 80 s vorher), wird weiter gesucht, bis er mit Rufzeichen da ist
+      const da = T.t[o.hex] && T.t[o.hex].a; if (o.weg || /gestar ?tet|abgeflogen/i.test(i)) { if (!(da && !da.ground && da.cs && s - da.at < 40) && !(o.weg && s - o.weg > 900)) H.add(o.hex); continue; }
+      const x = /(\d{1,2}:\d{2})/.exec(i), t = viennaMs(board.day, x ? x[1] : f.time);
       if (now > t - (/gate ?geschl|letzter/i.test(i) ? 20 : 3) * 60000 && now < t + 120 * 60000) H.add(o.hex);
     }
     if (!H.size) return false;
