@@ -482,10 +482,29 @@ async function fidsHolen(env, lager, obs, ap) {
   const E = obs.eigen || (obs.eigen = {}); for (const q of L) if (q.hex && q.cs && q.start && !q.ziel && now - q.start < 4 * 3600e3 && !E[q.hex]) E[q.hex] = { ap, t: q.start, cs: q.cs, reg: q.reg, type: '' };   // am Radar übersehen, in der Liste ohne Ziel: auch ein Kandidat
   return true;
 }
-async function startsErkennen(env, lager, obs, b, z, trk) {
+// Steht der Start bevor und ist noch kein Flugzeug bekannt (neues Rufzeichen oder noch keins gesendet)? Die Startliste dort nennt oft schon das Kennzeichen: Dann ist der Flieger am Stand eindeutig, ohne zu raten
+function vorabFragen(b, z, obs, snap, now) {
+  const M = 60000, m = (z && b && z.day === b.day && z.m) || {}, out = new Set();
+  for (const f of (b && b.day && b.arrivals) || []) {
+    const ap = apVon(f), k = flugKey(f.flights[0]); if (!OBS_APT[ap] || !k || zuWeg(f) || /gelandet/i.test(f.info || '') || m[zuId('A', f)]) continue;
+    const S = ((snap && snap.flights) || []).find(x => x.key === k && x.sched && Math.abs(Date.parse(x.sched) - viennaMs(b.day, f.time)) < 6 * 3600e3), ab = S ? Date.parse(S.sched) : abGeschaetzt(b, f), F = (obs.fids || {})[ap];
+    if (S && (S.reg || S.dep) || now < ab - 25 * M || now > ab + 20 * M || F && now - F.v < 25 * M) continue; out.add(ap);
+  }
+  return [...out];
+}
+// Kennzeichen aus den Startlisten zu unseren Flügen dazuschreiben. Danach sucht der Server dieses Flugzeug, und das Skript zu Hause auch
+function fidsDazu(snap, obs, b) {
+  const L = snap.flights || (snap.flights = []);
+  for (const f of (b && b.day && b.arrivals) || []) {
+    const ap = apVon(f), k = flugKey(f.flights[0]), q = k && (((obs.fids || {})[ap] || {}).L || []).find(x => x.key === k && x.reg && x.soll && (!x.ziel || x.ziel === APT.iata) && Math.abs(x.soll - viennaMs(b.day, f.time)) < 6 * 3600e3); if (!q) continue;
+    const S = L.find(x => x.key === k && x.sched && Math.abs(Date.parse(x.sched) - q.soll) < 6 * 3600e3); if (!S) L.push({ ap, key: k, sched: new Date(q.soll).toISOString(), dep: null, depKind: 'Start', reg: q.reg, src: 'Startliste' }); else if (!S.reg) S.reg = q.reg;
+  }
+}
+async function startsErkennen(env, lager, obs, b, z, trk, snap) {
   const now = Date.now(), log = [], weg = (await lager.get('verz')).weg; let w = startWahl(b, z, trk, obs, now, weg);
   for (const ap of w.fragen) { const ok = await fidsHolen(env, lager, obs, ap).catch(e => { log.push(kurzFehler(e)); return false; }); if (ok) { log.push(ap + ': Startliste geholt, ' + obs.fids[ap].L.length + ' Flüge'); w = startWahl(b, z, trk, obs, now, weg); } }
   for (const x of w.binden) { obs.bound = obs.bound || {}; obs.bound[x.key] = { hex: x.hex, cs: x.cs, reg: x.reg, ap: x.ap, t: x.t, start: 1 }; log.push(x.key + ' → ' + (x.reg || x.cs) + ', ' + x.wie); }
+  for (const ap of vorabFragen(b, z, obs, snap, now)) { if (fidsFrei(await lager.get('adb'), now) < 2) break; if (await fidsHolen(env, lager, obs, ap).catch(e => { log.push(kurzFehler(e)); return false; })) { const L = obs.fids[ap].L, V = L.filter(q => !q.start); log.push(ap + ': Startliste vor dem Start geholt, ' + V.length + ' stehen noch dort, ' + V.filter(q => q.reg).length + ' mit Kennzeichen, unsere: ' + (V.filter(q => q.ziel === APT.iata).map(q => q.key + ' ' + (q.reg || '?')).join(', ') || 'keine')); } }
   for (const [ap, F] of Object.entries(obs.fids || {})) if (now - F.v > 12 * 3600e3) delete obs.fids[ap];
   if (log.length) obs.log = (obs.log || []).concat(log.map(x => wien(now).slice(5, 16) + ' ' + x)).slice(-80);
 }
@@ -993,8 +1012,8 @@ export class Tracker {
   // ---- Alle 3 Minuten: Partnerflughäfen, Startbeobachtung, Rufzeichen, AeroDataBox. Von 1 bis 5 Uhr Pause ----
   async runde() {
     const hr = wienStd(Date.now()), b = this.T.b; if (hr >= 1 && hr < 5) return;
-    const obs = await this.L.get('obs'), snap = await partnerHolen(this.env, this.L, b); await this.L.put('snap', snap);
-    await startsBeobachten(obs, snap, (await this.L.get('verz')).weg); await eigeneStarts(obs, b, this.T.z).then(() => startsErkennen(this.env, this.L, obs, b, this.T.z, this.T.t)).catch(e => { obs.err = kurzFehler(e); }); await rufzeichenMerken(this.L, obs, b).catch(e => { obs.err = kurzFehler(e); }); await this.L.put('obs', obs);
+    const obs = await this.L.get('obs'), snap = await partnerHolen(this.env, this.L, b); fidsDazu(snap, obs, b); await this.L.put('snap', snap);
+    await startsBeobachten(obs, snap, (await this.L.get('verz')).weg); await eigeneStarts(obs, b, this.T.z).then(() => startsErkennen(this.env, this.L, obs, b, this.T.z, this.T.t, snap)).then(() => { fidsDazu(snap, obs, b); return this.L.put('snap', snap); }).catch(e => { obs.err = kurzFehler(e); }); await rufzeichenMerken(this.L, obs, b).catch(e => { obs.err = kurzFehler(e); }); await this.L.put('obs', obs);
     await adbTick(this.env, this.L); if (await csiUpdate(this.L) | await verzHolen(this.L)) this.c.csiAt = 0;
     await this.s.storage.setAlarm(Date.now() + 500);   // Neues gleich verwenden
   }
