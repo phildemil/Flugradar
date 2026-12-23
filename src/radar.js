@@ -19,7 +19,7 @@ function dDaten(){                                                      // Flieg
   const tr=(TRAIL.get(p.hex)||[]).map(t=>{const[a,b]=km(t[0],t[1]);return[a,-b,t[3]==null?(p.alt||0)*.3048:t[3]*.3048,t[2]]});
   if(k==='dep'){const c=tr[0];if(!c||Math.hypot(c[0],c[1])>2&&Math.hypot(c[0],c[1])<45)tr.unshift([0,0,581,c?c[3]-Math.min(8,Math.hypot(c[0],c[1])/6)*60000:now-60000])}
   if(!f)DR.F.set(p.hex,f={hex:p.hex});
-  Object.assign(f,{p,k,m:m==null?null:m,tr,tr0:tr,name:nKurz(p.fl.place)+' '+p.fl.flights[0],kz:nKurz(p.fl.place),nr:p.fl.flights[0],ort:nOrt(p.fl.place),land:e&&e.da?e.at:0,ph:k==='dep'?nPhase(p.fl):null,zeit:k==='arr'?(w?w.zeit:fTime(p.fl)):fTime(p.fl),am:p.ground});
+  const ru=rund(tr,1);Object.assign(f,{p,k,m:m==null?null:m,tr:ru,tr0:ru,name:nKurz(p.fl.place)+' '+p.fl.flights[0],kz:nKurz(p.fl.place),nr:p.fl.flights[0],ort:nOrt(p.fl.place),land:e&&e.da?e.at:0,ph:k==='dep'?nPhase(p.fl):null,zeit:k==='arr'?(w?w.zeit:fTime(p.fl)):fTime(p.fl),am:p.ground});
  }
  for(const a of data&&data.board&&data.board.arrivals||[]){              // Signal schon weg, aber eben gelandet
   const w=nAnk(a),h=a.zu&&a.zu.hex;if(!w.da||!h||now-w.zeit>180000||now<w.zeit||da.has(h))continue;da.add(h);const alt=DR.F.get(h)||{hex:h},b=PISTE[0],c=PISTE[1],p=alt.p&&alt.p.fl===a?alt.p:{hex:h,fl:a,trk:260,gs:0,vr:0,alt:1907};

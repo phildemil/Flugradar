@@ -95,11 +95,11 @@ function verfolgteMischen(j){
  if(nt>G&&nt<G+300){for(const a of L)a.seen=(a.seen||0)+nt-G;G=j.generated=nt}   // verfolgte Positionen sind oft frischer als der Rest: gemeinsamer Zeitstempel ist der neueste
  const ix=new Map(L.map((a,i)=>[a.hex,i]));
  for(const t of j.trk){
-  const seen=Math.max(0,G-t.at),i=ix.get(t.hex),a={...t,seen},tr=t.tr;delete a.tr;delete a.at;
+  const eigen=t.kn||ZU&&ZU.p&&ZU.p[t.hex],seen=Math.max(0,G-t.at),i=ix.get(t.hex),a={...t,seen},tr=t.tr;delete a.tr;delete a.at;
   if(i==null){if(seen<=(a.ground?300:a.alt<4500&&dist(a.lat,a.lon,apt.lat,apt.lon)<9?200:90))L.push({...a,far:true})}         // älter: Signal weg, dann steht der Flieger blass an der letzten Stelle
   else{const o=L[i];L[i]={...(seen<(o.seen||0)-2?{...o,...a}:o),kn:a.kn}}
-  if(a.kn&&TRK.get(t.hex)!==t.cs){TRK.set(t.hex,t.cs);TRAIL.delete(t.hex)}
-  if(tr&&tr.length&&a.kn){const S=tr.map(p=>[p[0],p[1],p[2]*1000,p[3]]),e=S[S.length-1][2];TRAIL.set(t.hex,[...S,...(TRAIL.get(t.hex)||[]).filter(p=>p[2]>e+4000)])}
+  if(eigen&&TRK.get(t.hex)!==t.cs){TRK.set(t.hex,t.cs);TRAIL.delete(t.hex)}
+  if(tr&&tr.length&&eigen){const S=tr.map(p=>[p[0],p[1],p[2]*1000,p[3]]),e=S[S.length-1][2];TRAIL.set(t.hex,[...S,...(TRAIL.get(t.hex)||[]).filter(p=>p[2]>e+4000)])}
  }
  const da=new Set(j.trk.map(t=>t.hex));for(const h of TRK.keys())if(!da.has(h))TRK.delete(h);
 }
@@ -434,6 +434,12 @@ function livePos(p){
  const x=(lo-o.lo)*cl,y=(la-o.la)*111.2,l=x*s+y*c,q=x*c-y*s,a=Math.max(v*dt*.3,v*dt+(l-v*dt)*(1-Math.exp(-dt/5))),b=q*(1-Math.exp(-dt/3));
  o.la+=(a*c-b*s)/111.2;o.lo+=(a*s+b*c)/cl;o.n=n;return[o.la,o.lo];
 }
+// Runde Linie durch alle Punkte statt gerader Stücke mit Ecken. s: Abstand der Zwischenpunkte, ende: Richtung am letzten Punkt
+function rund(P,s,ende){
+ if(P.length<3&&!ende)return P;const l=P.slice(1).map((q,i)=>Math.hypot(q[0]-P[i][0],q[1]-P[i][1])||1e-6),T=P.map((q,i)=>{if(ende&&i===P.length-1)return q.map((v,k)=>k<2?ende[k]:(v-P[i-1][k])/l[i-1]);const a=Math.max(0,i-1),b=Math.min(P.length-1,i+1);return q.map((v,k)=>(P[b][k]-P[a][k])/((i?l[i-1]:0)+(l[i]||0)))}),A=[P[0]];
+ for(let i=0;i<l.length;i++){const n=Math.max(1,Math.min(24,Math.ceil(l[i]/s)));for(let j=1;j<=n;j++){const u=j/n,v=1-u;A.push(j===n?P[i+1]:P[i].map((a,k)=>(1+2*u)*v*v*a+u*v*v*l[i]*T[i][k]+u*u*(3-2*u)*P[i+1][k]-u*u*v*l[i]*T[i+1][k]))}}
+ return A;
+}
 // Spurpunkte, die schon vor dem gezeichneten Flieger liegen, weglassen: sonst läuft die Linie über ihn hinaus und zurück
 function trailBis(p,la,lo){
  const tr=TRAIL.get(p.hex)||[];if(p.trk==null||p.ground)return tr;let n=tr.length;const s=Math.sin(p.trk*R),c=Math.cos(p.trk*R),k=Math.cos(la*R);
@@ -489,8 +495,9 @@ function renderScope(){
  // Maßstab, links bündig mit den Knöpfen; Norden ist immer oben
  const nice=[1,2,5,10,20,25,50,100,200,500,1000,2000],want=view.u*90,sb=nice.find(v=>v>=want)||2000,sl=sb/view.u;
  h+=`<g transform="translate(${li} ${VH-16})" stroke="var(--mapink2)"><path d="M1 -8V0H${sl.toFixed(1)}V-8" fill="none" stroke="var(--land)" stroke-width="5"/><path d="M1 -8V0H${sl.toFixed(1)}V-8" fill="none" stroke-width="1.6"/><text x="${(sl+8).toFixed(1)}" y="1" font-size="13" class="mapt" fill="var(--mapink2)" stroke="var(--land)" stroke-width="4" paint-order="stroke">${sb} km</text></g>`;
- // Flughafen unter die Flieger zeichnen, damit Flieger direkt nach dem Start anklickbar bleiben
- h+=`<g transform="translate(${ax.toFixed(1)} ${ay.toFixed(1)})"><circle r="15" fill="var(--mapink)" stroke="var(--panel)" stroke-width="2.5"/><text y="4.5" font-size="12" text-anchor="middle" fill="var(--panel)" font-weight="700">INN</text></g>`;
+ // Flughafen über die Spuren, aber unter die Flieger zeichnen, damit Flieger direkt nach dem Start anklickbar bleiben
+ const INNZ=`<g transform="translate(${ax.toFixed(1)} ${ay.toFixed(1)})"><circle r="15" fill="var(--mapink)" stroke="var(--panel)" stroke-width="2.5"/><text y="4.5" font-size="12" text-anchor="middle" fill="var(--panel)" font-weight="700">INN</text></g>`;
+ if(!data)h+=INNZ;
  if(data){
   const items=[],m=22;
   for(const p of planes){
@@ -508,9 +515,13 @@ function renderScope(){
   for(const {p,k,x,y,out} of items){
    let tr=trailBis(p,...livePos(p));const full=TRK.has(p.hex);if((out&&!full)||!tr||tr.length<2||(p.ground&&!full))continue;
    const ab=k==='dep'&&dist(tr[0][0],tr[0][1],apt.lat,apt.lon);if(ab>2&&ab<45)tr=[[apt.lat,apt.lon],...tr];   // das erste Signal kommt oft erst im Steigflug: die Spur beginnt trotzdem in Innsbruck, wie in 3D
-   const d=tr.map(([la,lo])=>{const [kx,ky]=km(la,lo);return px(kx).toFixed(1)+' '+py(ky).toFixed(1)}).join(' L')+(full&&!out?` L${x.toFixed(1)} ${y.toFixed(1)}`:'');   // Spur bis zum Flieger durchziehen
-   h+=`<path d="M${d}" fill="none" stroke="${COL[k]}" stroke-width="${st.sel===p.hex?3:2.2}" stroke-linejoin="round" stroke-linecap="round" opacity="${st.sel===p.hex?.9:TRK.has(p.hex)&&k!=='oth'?.65:.4}"/>`;
+   const z=[x,y],w=(p.trk||0)*R,hx=Math.sin(w),hy=-Math.cos(w);let P=[];for(const [la,lo] of tr){const [kx,ky]=km(la,lo),q=[px(kx),py(ky)],l=P[P.length-1];if(!l||Math.hypot(q[0]-l[0],q[1]-l[1])>4)P.push(q)}
+   if(!out){while(P.length>1&&Math.hypot(P[P.length-1][0]-x,P[P.length-1][1]-y)<26)P.pop();P.push(p.ground||p.trk==null?z:[x-hx*9,y-hy*9])}   // läuft in Flugrichtung ins Heck
+   P=rund(P,7,out||p.ground||p.trk==null?null:[hx,hy]);if(P.length<2)continue;const id='sp'+p.hex.replace(/\W/g,''),d='M'+P.map(q=>q[0].toFixed(1)+' '+q[1].toFixed(1)).join('L'),br=st.sel===p.hex?5:4;
+   // wie im Inntal: am Flieger kräftig, nach hinten schwächer
+   h+=`<defs><radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${Math.round(Math.max(VW,VH)*.6)}"><stop offset="0" stop-color="${COL[k]}" stop-opacity=".95"/><stop offset="1" stop-color="${COL[k]}" stop-opacity="${k==='oth'?.15:.35}"/></radialGradient></defs><g class="spur" fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="${d}" stroke="var(--land)" stroke-width="${br+3}" opacity=".7"/><path class="sl" d="${d}" stroke="url(#${id})" stroke-width="${br}"/></g>`;
   }
+  h+=INNZ;
   const labels=[];BUBS=[[ax-19,ay-19,ax+19,ay+19],...RINGS]; // Flughafen-Symbol, Ringbeschriftung, Knöpfe freihalten
   for(const {x,y} of items)BUBS.push([x-11,y-11,x+11,y+11]);           // Flieger selbst nicht überdecken
   for(const {p,k,x,y,out,dx,dy} of items){
