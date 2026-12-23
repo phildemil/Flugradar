@@ -264,6 +264,16 @@ with sync_playwright() as p:
         weg = pg.evaluate("(()=>{const S=document.querySelector('#scope'),i=[...S.querySelectorAll('g')].find(g=>g.textContent==='INN').getAttribute('transform').match(/-?[\\d.]+/g).map(Number);return Math.min(...[...S.querySelectorAll('path[stroke-width=\"2.2\"]')].map(p=>p.getAttribute('d').match(/-?[\\d.]+/g).slice(0,2).map(Number)).map(q=>Math.hypot(q[0]-i[0],q[1]-i[1])))})()"); pruefe(n, weg < 2, f'die Spur beginnt {weg:.0f} Punkte neben dem Flughafen')
         klick(pg, '[data-radar="3d"]' if s else '[data-art="3d"]', 12000); probe = "(()=>{const c=document.querySelector('#nDrei canvas'),g=c.getContext('2d');return [[.04,.97],[.96,.97],[.5,.99]].map(([x,y])=>[...g.getImageData(c.width*x|0,c.height*y|0,1,1).data].join()).join(' ')})()"; vor = pg.evaluate(probe)
         pg.evaluate("[...__C,document.querySelector('#nDrei canvas')].forEach(c=>{c.width=c.width})"); lauf(pg, 6000); nach = pg.evaluate(probe); pruefe(n, vor == nach and '0,0,0,0' not in nach, f'vorher {vor}, nachher {nach}'); (gelb if s else blick)(pg, n); c.close()
+    # Start von Manchester am 23.12.: eine einzige Position beim Abheben, dann fast zwei Minuten Funkloch. Der Flieger bleibt sichtbar und steigt weiter, und alle Teile im Inntal bewegen sich ohne Rundungssprünge
+    def abgehoben(F):
+        k, z = next((k, z) for k, z in F['zu']['f'].items() if k.startswith('dep:EW 9715')); h = z['hex']; x = next(t for t in F['trk'] if t['hex'] == h); t = F['t'] - 5; z['weg'] = t; z.pop('ziel', None); F['zu']['p'][h] = k; x.update(lat=47.259, lon=11.332, alt=2000, gs=161, trk=261, vr=3000, at=t, ground=False, tr=[[47.259, 11.332, t, 2000]])
+        F['aircraft'] = [a for a in F.get('aircraft', []) if a['hex'] != h]; F['trk'] = [x]
+        for f in F['board']['departures']:
+            if 'EW 9715' in f['flights']: f['info'] = 'Gate geschlossen'
+    for s in ('', 'gelb/'):
+        n = 'Funkloch nach dem Start ' + ('Gelb' if s else 'Original'); print(n); c, pg = oeffne(b, 'wt_1704', 'Handy', seite=s, aendern=abgehoben); klick(pg, '#unten [data-tab=radar]' if s else '.nnav [data-n=ra]', 900); W = []
+        for i in range(20): lauf(pg, 5000); W.append(pg.evaluate("(()=>{const g=document.querySelector('#nTal .fz');return g&&g.getClientRects().length?[...g.getAttribute('transform').match(/-?[\\d.]+/g).slice(0,2).map(Number),document.querySelector('#nTal .t3')?.textContent]:null})()"))
+        hoch = [int(''.join(q for q in w[2].split(' m')[0] if q.isdigit())) for w in W if w and w[2]]; pruefe(n, all(W) and len(hoch) == 20 and hoch == sorted(hoch) and hoch[-1] - hoch[0] > 900, f'{W}'); (gelb if s else blick)(pg, n); c.close()
     print('Gelb: Warteschleife'); c, pg = oeffne(b, 'wt_1704', 'Laptop', seite='gelb/', aendern=kreist); t = pg.inner_text('#band') + pg.inner_text('#arr'); pruefe('Warteschleife', 'Flieger kreist' in t and 'kreist bei Kufstein' in t and pg.is_visible('#scopeBox'), 'wird nicht erkannt oder nicht auf der Karte gezeigt'); gelb(pg, 'Gelb Warteschleife'); c.close()
     print('Gelb: Server fällt aus'); c, pg = oeffne(b, 'wt_1704', 'Handy', server='weg', seite='gelb/'); lauf(pg, 5000); t = pg.inner_text('#app'); pruefe('Gelb Server weg', 'U2 8700' in t and 'nicht erreichbar' in t, t[:200]); gelb(pg, 'Gelb Server weg'); c.close()
 

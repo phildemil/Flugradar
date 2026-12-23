@@ -164,7 +164,7 @@ function tJetzt(){                                                      // wer i
  if(T.demo){const L=tDemo((performance.now()-T.demo)/1000);if(L)return L;T.demo=0}
  const now=Date.now(),L=[];
  for(const p of planes){
-  const k=kindOf(p);if(k==='oth'||p.ghost||posAge(p)>ALT)continue;
+  const k=kindOf(p);const S=nSteig(p);if(k==='oth'||p.ghost||posAge(p)>(S?200:ALT))continue;
   const f=T.F.get(p.hex),name=nKurz(p.fl.place)+' '+p.fl.flights[0];
   if(p.ground){
    if(!(p.d<8))continue;
@@ -176,8 +176,8 @@ function tJetzt(){                                                      // wer i
   const e=k==='arr'&&nEnd(p),w=k==='arr'&&!e?nAnk(p.fl):null;
   if(w&&w.da){if(now-w.zeit<NACH&&now>=w.zeit)L.push({hex:p.hex,p,k,name,km:0,m:581,gs:0,vr:0,ost:f?f.ost:false,boden:true,zeit:w.zeit});continue}   // unten, das letzte Signal war noch in der Luft
   if(e){if(e.da&&now-e.at>NACH)continue;const km=nKmO(p.lon)*e.u;L.push({hex:p.hex,p,k,name,km,m:581+(nM(p.alt)-581)*e.u,gs:p.gs,vr:p.vr,ost:nKmO(p.lon)<0,eta:Math.max(0,(e.at-now)/60000),boden:e.da,...(e.da?{zeit:e.at}:{})});continue}
-  const [la,lo]=livePos(p),dt=Math.min(25,posAge(p)),m=Math.max(590,nM(p.alt+(p.vr||0)/60*dt));if(!nImTal(la,lo,nM(p.alt)))continue;
-  const km=nKmO(lo),quer=p.trk==null||Math.abs(Math.sin(p.trk*R))<.5;
+  const [la,lo]=livePos(p),dt=Math.min(25,posAge(p)),m=Math.max(590,nM(S?S.alt:p.alt+(p.vr||0)/60*dt));if(!nImTal(la,lo,nM(p.alt)))continue;
+  const km=nKmO(lo),quer=S||p.trk==null||Math.abs(Math.sin(p.trk*R))<.5;
   L.push({hex:p.hex,p,k,name,km,m,gs:p.gs,vr:p.vr,ost:quer?(k==='arr')!==(km>0):Math.sin(p.trk*R)>=0,eta:k==='arr'?nEta(p):null});
  }
  for(const a of data&&data.board&&data.board.arrivals||[]){              // eben gelandet, sein Signal ist schon weg
@@ -302,24 +302,24 @@ function tBild(t,starr){
   const x=tX(f.km),y=Math.min(tY(f.m),T.fl-(f.land||f.boden?10.6:9)*T.big);f.x=x;f.y=y;
   // Neigung: im Sinkflug leicht nach vorn, kurz vor der Bahn Nase hoch, beim Start steil
   const zn=f.land||f.boden?0:arr?(f.m<700?-5:f.m<1300?-1:3):f.m<1600?-13:-8;f.nei+=(zn-f.nei)*zu(.7);
-  f.$fz.setAttribute('transform',`translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${f.ost?T.big:-T.big} ${T.big}) rotate(${f.nei.toFixed(2)})`);
+  f.$fz.setAttribute('transform',`translate(${x.toFixed(3)} ${y.toFixed(3)}) scale(${f.ost?T.big:-T.big} ${T.big}) rotate(${f.nei.toFixed(3)})`);
   f.$licht.style.opacity=arr&&!f.land&&f.m<3000?1:!arr&&f.m<2200?.9:0;f.$rad.style.opacity=f.land||f.boden||arr&&f.m<1350||!arr&&f.m<800?1:0;
   // Spur
   if(!q.p&&T.demo&&!f.land&&!q.boden){f.tr=f.tr||[];const l=f.tr[f.tr.length-1];if(!l||Math.abs(l[0]-f.km)>1.2)f.tr.push([f.km,f.m])}
-  const P=(f.tr||[]).filter(a=>arr?Math.abs(a[0])>=Math.abs(f.km)+.4:Math.abs(a[0])<=Math.abs(f.km)-.2).map(([a,b])=>[tX(a),tY(b)]);if(!arr&&!f.boden)P.unshift([T.W/2,T.fl]);
-  const hk=(f.ost?-1:1)*22*T.big;if(!f.land)f.$sp.setAttribute('d',P.length?'M'+[...P,[x+hk,y+(arr?-1:2)]].map(([a,b])=>a.toFixed(1)+' '+b.toFixed(1)).join('L'):'');
+  const P=(f.tr||[]).filter(a=>arr?Math.abs(a[0])>=Math.abs(f.km)+.4:Math.abs(a[0])<=Math.abs(f.km)-.2).map(([a,b])=>[tX(a),tY(b)]).filter(a=>arr||Math.abs(a[0]-T.W/2)<Math.abs(x-T.W/2)-24*T.big);if(!arr&&!f.boden)P.unshift([T.W/2,T.fl]);   // was unter dem Rumpf liegt, gehört nicht zur Spur: sonst knickt sie am Heck
+  const hk=(f.ost?-1:1)*22*T.big;if(!f.land)f.$sp.setAttribute('d',P.length?'M'+[...P,[x+hk,y+(arr?-1:2)]].map(([a,b])=>a.toFixed(3)+' '+b.toFixed(3)).join('L'):'');
   if(P.length&&!f.land){f.$lg.setAttribute('x1',P[0][0]);f.$lg.setAttribute('y1',P[0][1]);f.$lg.setAttribute('x2',x);f.$lg.setAttribute('y2',y+.1)}
   // Weg vor ihm: Ankunft bis zur Bahn, Abflug eine Minute voraus
-  let z='';if(arr&&!f.land&&!q.boden)z='M'+Array.from({length:17},(_,i)=>{const a=f.km*(1-i/16),b=f.m+(581-f.m)*i/16;return tX(a).toFixed(1)+' '+Math.min(tY(b),T.fl-2).toFixed(1)}).join('L');
-  else if(!arr&&!f.boden){const s=f.ost?1:-1,v=f.gs*1.852/60*.8;z=`M${(x+s*30*T.big).toFixed(1)} ${(y-7).toFixed(1)}L${tX(f.km+s*v+s*2).toFixed(1)} ${tY(f.m+Math.max(0,q.vr||0)*.3048*.8).toFixed(1)}`}
+  let z='';if(arr&&!f.land&&!q.boden)z='M'+Array.from({length:17},(_,i)=>{const a=f.km*(1-i/16),b=f.m+(581-f.m)*i/16;return tX(a).toFixed(3)+' '+Math.min(tY(b),T.fl-2).toFixed(3)}).join('L');
+  else if(!arr&&!f.boden){const s=f.ost?1:-1,v=f.gs*1.852/60*.8;f.vr=f.vr==null?q.vr||0:f.vr+((q.vr||0)-f.vr)*zu(2.5);z=`M${(x+s*30*T.big).toFixed(3)} ${(y-7).toFixed(3)}L${tX(f.km+s*v+s*2).toFixed(3)} ${tY(f.m+Math.max(0,f.vr)*.3048*.8).toFixed(3)}`}
   f.$ziel.setAttribute('d',z);
   // Lot zum Boden
-  const lot=!f.land&&!f.boden&&T.fl-y>34;f.$lot.style.opacity=lot?.7:0;f.$fuss.style.opacity=lot?1:0;for(const [k,v]of[['x1',x],['x2',x],['y1',y+12*T.big],['y2',T.fl-3]])f.$lot.setAttribute(k,v.toFixed(1));f.$fuss.setAttribute('cx',x.toFixed(1));f.$fuss.setAttribute('cy',T.fl);
+  const lot=!f.land&&!f.boden&&T.fl-y>34;f.$lot.style.opacity=lot?.7:0;f.$fuss.style.opacity=lot?1:0;for(const [k,v]of[['x1',x],['x2',x],['y1',y+12*T.big],['y2',T.fl-3]])f.$lot.setAttribute(k,v.toFixed(3));f.$fuss.setAttribute('cx',x.toFixed(3));f.$fuss.setAttribute('cy',T.fl);
   // Lauflicht zur Bahn, sobald es ernst wird (beim Start von der Bahn weg)
   const nah=arr?!f.land&&Math.abs(f.km)<22&&f.m<2600:f.boden||f.m<2000,s=arr?(f.km>0?1:-1):(f.ost?1:-1),x0=T.W/2,le=arr?Math.min(Math.abs(x-x0)-34,T.eng?130:260):T.eng?130:240;f.$lauf.classList.toggle('an',nah&&le>40);
   if(nah&&le>40)f.$li.forEach((c,i)=>{const u=arr?1-i/8:i/8;c.setAttribute('cx',(x0+s*(28+u*le)).toFixed(1));c.setAttribute('cy',T.fl)});
   // Schrift
-  tText(f);if(f.dx!=null){const g=starr?1:zu(.35);f.dx+=(f.zdx-f.dx)*g;f.dy+=(f.zdy-f.dy)*g;const w=f.$t1.getComputedTextLength();f.$tx.setAttribute('transform',`translate(${Math.max(4,Math.min(T.W-Math.max(w,60)-4,x+f.dx)).toFixed(1)} ${(y+f.dy).toFixed(1)})`)}
+  tText(f);if(f.dx!=null){const g=starr?1:zu(.35);f.dx+=(f.zdx-f.dx)*g;f.dy+=(f.zdy-f.dy)*g;if(f.t1l!==f.$t1.textContent){f.t1l=f.$t1.textContent;f.t1w=f.$t1.getComputedTextLength()}const w=f.t1w;f.$tx.setAttribute('transform',`translate(${Math.max(4,Math.min(T.W-Math.max(w,60)-4,x+f.dx)).toFixed(3)} ${(y+f.dy).toFixed(3)})`)}
  }
  if(!starr&&(T.F.size||T.sp!==T.spZ))T.raf=requestAnimationFrame(tBild);
 }

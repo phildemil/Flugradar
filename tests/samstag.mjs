@@ -109,7 +109,7 @@ export function lauf(seed,opt={},bis=null){
  for(let t=ms('05:30');t<=(bis||ms('21:30'));t+=STEP){
   if(t-bt>=60000){board=tafel(X,t);bt=t}
   for(const x of X)if(!x.fremd&&x.bd&&t>x.ab+(6*6e4)&&!bound[x.hex]){bound[x.hex]=1;bound[W.flugKey(x.u.a)+'@'+day]={hex:x.hex,cs:x.c1,reg:x.reg,ap:x.o,t}}
-  const B=Object.fromEntries(Object.entries(bound).filter(([k])=>k.includes('@'))),T=funk(X,t,z,letzt),c=performance.now();z=W.zuordnen(z,{board,trk:T,bound:B,snap:{flights:[]},adb:{},now:t});cpu+=performance.now()-c;n++;mx=Math.max(mx,Object.values(T).filter(q=>!q.a.ground&&t/1000-q.a.at<60).length);
+  const B=Object.fromEntries(Object.entries(bound).filter(([k])=>k.includes('@'))),T=funk(X,t,z,letzt),c=performance.now();z=W.zuordnen(z,{board,trk:T,bound:B,snap:{flights:X.filter(x=>!x.fremd&&x.bd&&t>x.ab+4*6e4).map((x,i)=>({ap:x.o,key:W.flugKey(x.u.a),sched:new Date(ms(x.u.an)-(x.land-x.ab)).toISOString(),dep:new Date(x.ab+((x.hex.charCodeAt(5)*7+i)%19-9)*6e4).toISOString(),depKind:'Start'}))},adb:{},now:t});cpu+=performance.now()-c;n++;mx=Math.max(mx,Object.values(T).filter(q=>!q.a.ground&&t/1000-q.a.at<60).length);
   if(opt.hook)opt.hook(t,{X,z,T,board});
   for(const[id,o]of Object.entries(z.m)){const x=wahr[id];if(!x)continue;const e=E[id]||(E[id]={});if(o.hex===x.hex){if(!e.gut)e.gut=t;e.jetzt=1}else{e.falsch=(e.falsch||0)+STEP/1000;e.wer=o.hex;e.how=o.how;e.jetzt=0;e.wann=e.wann||t}}
  }

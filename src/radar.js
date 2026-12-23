@@ -29,7 +29,7 @@ function dDaten(){                                                      // Flieg
 }
 function dStand(f){                                                     // Ort jetzt, fortgeschrieben mit Kurs, Tempo und Steigrate
  if(f.fest&&f.land){const[x,s]=km(...f.fest);f.x=x;f.y=-s;f.h=581;f.zx=Math.sin(f.p.trk*R);f.zy=Math.cos(f.p.trk*R);return}
- const [la,lo]=livePos(f.p),e=f.k==='arr'&&nEnd(f.p),[x,s]=km(la,lo),dt=Math.min(40,posAge(f.p)),n=Date.now();f.x=x;f.y=-s;let h=f.am?0:Math.max(600,((f.p.alt||0)+(f.p.vr||0)/60*dt)*.3048);if(e)h=581+(nM(f.p.alt)-581)*e.u;
+ const [la,lo]=livePos(f.p),e=f.k==='arr'&&nEnd(f.p),[x,s]=km(la,lo),dt=Math.min(40,posAge(f.p)),n=Date.now(),S=nSteig(f.p);f.x=x;f.y=-s;let h=f.am?0:Math.max(600,(S?S.alt:(f.p.alt||0)+(f.p.vr||0)/60*dt)*.3048);if(e)h=581+(nM(f.p.alt)-581)*e.u;
  f.h=f.hz&&n-f.hz<4000&&!f.am&&!(e&&e.da)&&Math.abs(h-f.h)<2500?f.h+(h-f.h)*(1-Math.exp((f.hz-n)/2500)):h;f.hz=n;   // Höhe ruhig nachführen
  const w=f.p.trk==null||f.am?0:1,zs=Math.sin((f.p.trk||0)*R),zc=Math.cos((f.p.trk||0)*R);let i=f.tr0.length;while(w&&i&&(f.tr0[i-1][0]-x)*zs+(f.tr0[i-1][1]+s)*zc>0&&Math.hypot(f.tr0[i-1][0]-x,f.tr0[i-1][1]+s)<15)i--;f.tr=i<f.tr0.length?f.tr0.slice(0,i):f.tr0;   // Spur endet am Flieger
  f.land=e&&e.da?e.at:0;f.fest=null;

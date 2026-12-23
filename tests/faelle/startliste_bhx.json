@@ -1,0 +1,264 @@
+{
+"departures": [
+{
+"number": "U2 6651",
+"callSign": "EZY98AQ",
+"status": "Departed",
+"aircraft": {
+"reg": "G-EZWK",
+"modeS": "40690C"
+},
+"arrival": {
+"airport": {
+"iata": "RVN"
+}
+},
+"departure": {
+"scheduledTime": {
+"utc": "2026-12-23 06:05Z",
+"local": "2026-12-23 06:05+00:00"
+},
+"revisedTime": {
+"utc": "2026-12-23 06:02Z",
+"local": "2026-12-23 06:02+00:00"
+},
+"runwayTime": {
+"utc": "2026-12-23 06:15Z",
+"local": "2026-12-23 06:15+00:00"
+}
+}
+},
+{
+"number": "U2 6641",
+"callSign": "EZY648G",
+"status": "Departed",
+"aircraft": {
+"reg": "G-UJEA",
+"modeS": "407F79"
+},
+"arrival": {
+"airport": {
+"iata": "EDI"
+}
+},
+"departure": {
+"scheduledTime": {
+"utc": "2026-12-23 07:00Z",
+"local": "2026-12-23 07:00+00:00"
+},
+"revisedTime": {
+"utc": "2026-12-23 06:52Z",
+"local": "2026-12-23 06:52+00:00"
+},
+"runwayTime": {
+"utc": "2026-12-23 07:02Z",
+"local": "2026-12-23 07:02+00:00"
+}
+}
+},
+{
+"number": "U2 6667",
+"callSign": "EZY12WU",
+"status": "Departed",
+"aircraft": {
+"reg": "G-EZUW",
+"modeS": "406670"
+},
+"arrival": {
+"airport": {
+"iata": "AMS"
+}
+},
+"departure": {
+"scheduledTime": {
+"utc": "2026-12-23 07:05Z",
+"local": "2026-12-23 07:05+00:00"
+},
+"revisedTime": {
+"utc": "2026-12-23 06:58Z",
+"local": "2026-12-23 06:58+00:00"
+},
+"runwayTime": {
+"utc": "2026-12-23 07:11Z",
+"local": "2026-12-23 07:11+00:00"
+}
+}
+},
+{
+"number": "U2 6643",
+"callSign": null,
+"status": "Expected",
+"aircraft": {
+"model": "Airbus A320"
+},
+"arrival": {
+"airport": {
+"iata": "INN"
+}
+},
+"departure": {
+"scheduledTime": {
+"utc": "2026-12-23 07:15Z",
+"local": "2026-12-23 07:15+00:00"
+},
+"revisedTime": {
+"utc": "2026-12-23 07:15Z",
+"local": "2026-12-23 07:15+00:00"
+}
+}
+},
+{
+"number": "U2 15DC",
+"callSign": "EZY15DC",
+"status": "Departed",
+"aircraft": {
+"reg": "G-UZHX",
+"modeS": "40772D"
+},
+"arrival": {
+"airport": {
+"name": "Unknown"
+}
+},
+"departure": {
+"scheduledTime": {
+"utc": "2026-12-23 07:19Z",
+"local": "2026-12-23 07:19+00:00"
+},
+"revisedTime": {
+"utc": "2026-12-23 07:19Z",
+"local": "2026-12-23 07:19+00:00"
+},
+"runwayTime": {
+"utc": "2026-12-23 07:30Z",
+"local": "2026-12-23 07:30+00:00"
+}
+}
+},
+{
+"number": "U2 6603",
+"callSign": null,
+"status": "Expected",
+"aircraft": {
+"model": "Airbus A320"
+},
+"arrival": {
+"airport": {
+"iata": "ALC"
+}
+},
+"departure": {
+"scheduledTime": {
+"utc": "2026-12-23 07:25Z",
+"local": "2026-12-23 07:25+00:00"
+},
+"revisedTime": {
+"utc": "2026-12-23 07:25Z",
+"local": "2026-12-23 07:25+00:00"
+}
+}
+},
+{
+"number": "U2 6649",
+"callSign": "EZY65MF",
+"status": "Departed",
+"aircraft": {
+"reg": "G-UZHN",
+"modeS": "40756C"
+},
+"arrival": {
+"airport": {
+"iata": "GVA"
+}
+},
+"departure": {
+"scheduledTime": {
+"utc": "2026-12-23 08:00Z",
+"local": "2026-12-23 08:00+00:00"
+},
+"revisedTime": {
+"utc": "2026-12-23 08:02Z",
+"local": "2026-12-23 08:02+00:00"
+},
+"runwayTime": {
+"utc": "2026-12-23 08:02Z",
+"local": "2026-12-23 08:02+00:00"
+}
+}
+},
+{
+"number": "U2 26",
+"callSign": "EZY747M",
+"status": "Departed",
+"aircraft": {
+"reg": "G-EZUO",
+"modeS": "406669"
+},
+"arrival": {
+"airport": {
+"iata": "BFS"
+}
+},
+"departure": {
+"scheduledTime": {
+"utc": "2026-12-23 09:00Z",
+"local": "2026-12-23 09:00+00:00"
+},
+"revisedTime": {
+"utc": "2026-12-23 08:56Z",
+"local": "2026-12-23 08:56+00:00"
+},
+"runwayTime": {
+"utc": "2026-12-23 09:10Z",
+"local": "2026-12-23 09:10+00:00"
+}
+}
+},
+{
+"number": "U2 6635",
+"callSign": null,
+"status": "Expected",
+"aircraft": {
+"model": "Airbus A320"
+},
+"arrival": {
+"airport": {
+"iata": "HRG"
+}
+},
+"departure": {
+"scheduledTime": {
+"utc": "2026-12-23 10:40Z",
+"local": "2026-12-23 10:40+00:00"
+},
+"revisedTime": {
+"utc": "2026-12-23 10:40Z",
+"local": "2026-12-23 10:40+00:00"
+}
+}
+},
+{
+"number": "U2 905",
+"callSign": null,
+"status": "Expected",
+"aircraft": {
+"model": "Airbus A320"
+},
+"arrival": {
+"airport": {
+"iata": "GLA"
+}
+},
+"departure": {
+"scheduledTime": {
+"utc": "2026-12-23 11:05Z",
+"local": "2026-12-23 11:05+00:00"
+},
+"revisedTime": {
+"utc": "2026-12-23 11:05Z",
+"local": "2026-12-23 11:05+00:00"
+}
+}
+}
+]
+}

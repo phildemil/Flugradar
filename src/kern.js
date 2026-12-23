@@ -1,6 +1,6 @@
 // ================= Kern: Daten holen, Zeiten rechnen, flache Karte =================
 // Der Server liefert alles fertig: Flugtafel, Flieger mit Spur und die Zuordnung Flugzeug ↔ Flug. Hier wird nur gerechnet, was angezeigt wird.
-const FASSUNG='3.13 · 23.12.2026';                                       // bei jeder Änderung erhöhen
+const FASSUNG='3.14 · 23.12.2026';                                       // bei jeder Änderung erhöhen
 const SERVER='https://flugradar.phildemil.workers.dev';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -96,7 +96,7 @@ function verfolgteMischen(j){
  const ix=new Map(L.map((a,i)=>[a.hex,i]));
  for(const t of j.trk){
   const seen=Math.max(0,G-t.at),i=ix.get(t.hex),a={...t,seen},tr=t.tr;delete a.tr;delete a.at;
-  if(i==null){if(seen<=(a.ground?300:90))L.push({...a,far:true})}         // älter: Signal weg, dann steht der Flieger blass an der letzten Stelle
+  if(i==null){if(seen<=(a.ground?300:a.alt<4500&&dist(a.lat,a.lon,apt.lat,apt.lon)<9?200:90))L.push({...a,far:true})}         // älter: Signal weg, dann steht der Flieger blass an der letzten Stelle
   else{const o=L[i];L[i]={...(seen<(o.seen||0)-2?{...o,...a}:o),kn:a.kn}}
   if(a.kn&&TRK.get(t.hex)!==t.cs){TRK.set(t.hex,t.cs);TRAIL.delete(t.hex)}
   if(tr&&tr.length&&a.kn){const S=tr.map(p=>[p[0],p[1],p[2]*1000,p[3]]),e=S[S.length-1][2];TRAIL.set(t.hex,[...S,...(TRAIL.get(t.hex)||[]).filter(p=>p[2]>e+4000)])}
@@ -402,12 +402,20 @@ function label(x,y,anc,txt,force){
 // Weiches Gleiten: zwischen zwei Datenständen rechnen wir die Position aus Tempo und Kurs weiter (höchstens 60 s, nahe Innsbruck 25 s).
 // Weicht der neue Stand ab, fährt der Flieger etwas schneller oder langsamer, bis es passt – er springt nicht und fliegt nie rückwärts.
 const posAge=p=>Math.max(0,Date.now()/1000-((p.ghost?data.generated:p.genAt||data.generated)-(p.seen||0)));   // Alter der Position in Sekunden
+// Nach dem Abheben ist fast zwei Minuten lang kein Signal zu empfangen. Bis dahin fliegt er weiter, wie es dort alle tun: das Tal entlang, mit gleichem Tempo, gut 3000 Fuß je Minute hinauf
+const TALWEG={w:[[47.2588,11.331],[47.263,11.232],[47.268,11.217],[47.274,11.195],[47.279,11.179],[47.292,11.133],[47.301,11.109],[47.334,11.071]],o:[[47.2616,11.357],[47.275,11.45],[47.29,11.55],[47.31,11.66],[47.35,11.76]]};
+function nSteig(p){
+ if(!data||p.ghost||p.ground||p.trk==null||!(p.gs>90)||p.alt==null||p.alt>9000||!(p.d<11)||!(p.vr>-300)||!p.fl||p.fl.kind!=='dep'||!nFrei(p.fl))return null;const t=posAge(p);if(t<6||t>200)return null;
+ const W=TALWEG[Math.sin(p.trk*R)<0?'w':'o'],km=(a,b)=>dist(a[0],a[1],b[0],b[1]),weg=dist(p.lat,p.lon,W[0][0],W[0][1])+.05;let i=0;W.forEach((q,k)=>{if(km(q,W[0])<=weg)i=k});
+ let a=[p.lat,p.lon],w=p.gs*.92*1.852/3600*t,k=i+1,g=p.trk;for(;k<W.length;k++){const d=km(a,W[k]);g=bearing(a[0],a[1],W[k][0],W[k][1]);if(d>=w)break;w-=d;a=W[k]}
+ const c=Math.cos(a[0]*R)*111.2;return{la:a[0]+w*Math.cos(g*R)/111.2,lo:a[1]+w*Math.sin(g*R)/c,trk:g,alt:Math.min(11000,p.alt+Math.max(2600,Math.min(3400,p.vr>800?p.vr:3200))/60*t)};
+}
 const GLA=new Map();
 function livePos(p){
  if(!p.ghost){const e=nEndPos(p);if(e)return e}
  if(p.ghost||p.ground||p.trk==null||!(p.gs>30)||!data)return[p.lat,p.lon];
- const n=Date.now(),v=p.gs*1.852/3600,w=v*Math.min(p.d<15?25:60,posAge(p)),t=p.trk*R,s=Math.sin(t),c=Math.cos(t),cl=Math.cos(p.lat*R)*111.2;
- const la=p.lat+w*c/111.2,lo=p.lon+w*s/cl,o=GLA.get(p.hex);
+ const n=Date.now(),v=p.gs*1.852/3600,w=v*Math.min(p.d<15?25:60,posAge(p)),S=nSteig(p),t=(S?S.trk:p.trk)*R,s=Math.sin(t),c=Math.cos(t),cl=Math.cos(p.lat*R)*111.2;
+ const la=S?S.la:p.lat+w*c/111.2,lo=S?S.lo:p.lon+w*s/cl,o=GLA.get(p.hex);
  if(!o||n-o.n>4000||dist(o.la,o.lo,la,lo)>25){GLA.set(p.hex,{la,lo,n});return[la,lo]}
  const dt=(n-o.n)/1000;if(dt<=0)return[o.la,o.lo];
  const x=(lo-o.lo)*cl,y=(la-o.la)*111.2,l=x*s+y*c,q=x*c-y*s,a=Math.max(v*dt*.3,v*dt+(l-v*dt)*(1-Math.exp(-dt/5))),b=q*(1-Math.exp(-dt/3));
