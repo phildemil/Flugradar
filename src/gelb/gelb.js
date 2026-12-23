@@ -109,7 +109,7 @@ function gSicht(){
  if(Date.now()-N.tipp<60000)return N.sicht;return nTalAktiv()?'tal':N.karte;
 }
 function gTalKopf(){                                                    // groß: wann der Nächste landet
- const L=tJetzt(),q=L.filter(q=>q.k==='arr'&&!q.boden&&q.eta!=null).sort((a,b)=>a.eta-b.eta)[0]||L.find(q=>q.k==='arr')||L[0];if(!q)return '';
+ const L=tJetzt(),q=L.find(q=>q.k==='arr'&&q.boden&&Date.now()-q.zeit<30000)||L.filter(q=>q.k==='arr'&&!q.boden&&q.eta!=null).sort((a,b)=>a.eta-b.eta)[0]||L.find(q=>q.k==='arr')||L[0];if(!q)return '';
  const [o,...n]=q.name.split(' '),m=q.eta==null?null:Math.round(q.eta),nr=n.join(' ').replace(/\s0+(?=\d)/,' '),wo=q.p&&!q.boden?nBei(...livePos(q.p)):'';
  const g=q.p&&gDurch(q.p)?'Startet durch':q.k==='dep'?(q.boden?'Startet':'Gestartet'):q.boden?'Gelandet':m==null?'Kommt':m<1?'Landet':`${m}<small>min</small>`;
  return `<h2 class="${/^\d/.test(g)?'zahl':g.length>10?'lang':''}">${g}</h2><p><b>${esc(o)}</b><span>${esc(nr)}${wo&&wo!=='unterwegs'?', '+wo:''}</span></p>`;

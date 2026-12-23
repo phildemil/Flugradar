@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Browser-Test der fertigen Website: alle Bereiche auf vier Bildschirmgrößen, mit gespeicherten Beispieltagen statt echter Daten.
 Aufruf: python3 tests/seite.py <gebauter Ordner> [Bilderordner]. Bricht mit Fehler ab bei Skriptfehlern, Abgeschnittenem oder verbotenen Abrufen."""
-import datetime as dt, json, math, pathlib, sys
+import datetime as dt, json, math, pathlib, re, sys
 from playwright.sync_api import sync_playwright
 
 ORDNER, BILDER = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else None
@@ -39,7 +39,7 @@ def oeffne(b, fall, groesse, server='gut', ls=None, extra='', seite='', aendern=
         if 'open-meteo' in u: return js(dict(current=dict(temperature_2m=-2.3, weather_code=3, wind_speed_10m=11.5, wind_direction_10m=265, wind_gusts_10m=38), hourly=dict(time=[T - T % 3600 - 14 * 3600 + i * 3600 for i in range(48)], temperature_2m=[-4 + (i % 24) / 6 for i in range(48)], weather_code=[3] * 48)))
         if 'api.adsb.lol' in u: return js(dict(now=T * 1000, ac=[dict(hex='abc123', flight='AUA1 ', lat=47.5, lon=11.9, alt_baro=9000, gs=250, track=230)]))
         if pg.zustand['server'] == 'weg': return route.abort()
-        if '/state' in u: return js(dict(v=3, generated=T, source='FlyItalyADSB + adsb.lol', aircraft=[dict(hex='fremd1', cs='DLH9AB', reg='D-AIAB', type='A320', lat=47.6, lon=11.6, alt=34000, ground=False, gs=430, trk=170, vr=0, seen=3)], trk=[{k: v for k, v in x.items() if k != 'tr' or 'tr=1' in u} for x in F['trk']], zu=F['zu'], pt={}, board=F['board'], errors=[],
+        if '/state' in u: return js(dict(v=3, generated=F.get('um', T), source='FlyItalyADSB + adsb.lol', aircraft=[dict(hex='fremd1', cs='DLH9AB', reg='D-AIAB', type='A320', lat=47.6, lon=11.6, alt=34000, ground=False, gs=430, trk=170, vr=0, seen=3)], trk=[{k: v for k, v in x.items() if k != 'tr' or 'tr=1' in u} for x in F['trk']], zu=F['zu'], pt={}, board=F['board'], errors=[],
                                          nets={'FlyItalyADSB': dict(n=23, alter=6, pause=0), 'adsb.lol': dict(n=19, alter=20, pause=0)}, stand=dict(verfolgt=T - 6, gesucht=9, fehler=None, tafel=dict(weg='direkt'), partner=dict(um=T - 60, fehler=[]))))
         return js({})
     pg.route('**/*', netz); pg.goto('http://app/' + seite); pg.clock.pause_at(dt.datetime.fromtimestamp(T + 3, dt.timezone.utc)); pg.wait_for_timeout(150); lauf(pg, 3000); pg.add_style_tag(content=RUHE); lauf(pg, 2000)
@@ -76,6 +76,15 @@ def kreist(F):
         for _ in range(15): k += 3 if i * 15 % 120 >= 60 else 0; la += .115 * math.cos(math.radians(k)) / 111.2; lo += .115 * math.sin(math.radians(k)) / 75
         P.append([la, lo, F['t'] - (39 - i) * 15, 9000])
     x.update(lat=la, lon=lo, trk=k % 360, alt=9000, gs=224, vr=0, at=F['t'] - 3, ground=False, tr=[[48.6, 11.0, F['t'] - 1500, 20000], [48.1, 11.6, F['t'] - 1000, 14000]] + P)
+
+
+# U2 8699 kurz vor der Bahn, danach kein Signal mehr: 66 Sekunden später ist er unten, und der Server gibt das Flugzeug dem Rückflug U2 8700
+def anflug(F):
+    x = next(t for t in F['trk'] if 'arr:U2 8699' in str(F['zu']['p'].get(t['hex']))); x.update(lat=47.2674, lon=11.4114, trk=261, alt=2500, gs=149, vr=-832, at=F['t'] - 3, ground=False, tr=[[47.2674 + i * .0042, 11.4114 + i * .055, F['t'] - 3 - i * 50, 2500 + i * 700] for i in range(11, -1, -1)]); return x
+
+
+def gelandet(F, x):
+    A = F['zu']['p'][x['hex']]; D = next('dep:%s@%s' % (f['flights'][0], f['time']) for f in F['board']['departures'] if 'U2 8700' in f['flights']); F['zu']['f'][A]['land'] = F['t'] + 63; F['zu']['f'][D] = dict(F['zu']['f'][A], how='uml'); F['zu']['f'][D].pop('land'); F['zu']['p'][x['hex']] = D; return D
 
 
 def lauf(pg, ms): pg.clock.run_for(ms); pg.wait_for_timeout(50)
@@ -195,6 +204,22 @@ with sync_playwright() as p:
     def spaet(F): F['board']['departures'].append({**next(f for f in F['board']['departures'] if 'OS 0108' in f['flights']), 'flights': ['OS 0110'], 'time': '22:30', 'info': ''})   # letzter Check-in zu um 18:50, der nächste öffnet um 20:30
     for s in ('', 'gelb/'):
         c, pg = oeffne(b, 'wt_1704', 'Handy', seite=s, aendern=spaet); t = pg.inner_text('#nListe' if not s else '#band'); pruefe('Pause ' + (s or 'Original'), '18:50 bis 20:30 nichts offen' in t and t.index('nichts offen') < t.index('OS 110' if s else 'OS 0110') and (not s or '1:40 h' in t), 'Pause zwischen den Check-ins fehlt: ' + t[-300:].replace('\n', ' ')); c.close()
+    for s in ('', 'gelb/'):                                               # Landung: danach zählt nichts weiter, der Rückflug gilt nicht als gestartet, und es geht zurück auf die Karte
+        n = 'Landung ' + ('Gelb' if s else 'Original'); print(n); H = {}; c, pg = oeffne(b, 'wt_1704', 'Handy', seite=s, aendern=lambda F: H.update(F=F, x=anflug(F))); F = H['F']; tal = lambda: pg.is_visible('#nTal svg')
+        klick(pg, '[data-tab=radar]' if s else '.nnav [data-n=ra]', 1500); pruefe(n, tal(), 'im Anflug fehlt das Inntal'); T0, D, sah = F['t'], None, []
+        while (t := pg.evaluate('Date.now()') / 1000 - T0) < 150:
+            F['um'] = int(T0 + t); D = D or (gelandet(F, H['x']) if t > 70 else None); lauf(pg, 5000); w = pg.evaluate("[...document.querySelectorAll('#nTal text,#talkopf,#scope text')].filter(e=>e.getClientRects().length).map(e=>e.textContent).join(' | ')"); t = pg.evaluate('Date.now()') / 1000 - T0
+            if t > 66: sah.append(w)
+            if 72 < t < 80 and BILDER: pg.screenshot(path=str(BILDER / (n.replace(' ', '_') + '.png')))
+            if t > 66: pruefe(n, not any(k in w for k in ('estartet', 'Startet', 'Steigflug', 'km/h', ' min')), f'{t:.0f} s: {w}')
+            if 72 < t < 100: pruefe(n, tal() and 'Gelandet' in w, f'{t:.0f} s: „Gelandet“ fehlt: {w}')
+            if t > 145: pruefe(n, not tal(), f'{t:.0f} s: noch immer das Inntal')
+        c.close()
+        n = 'Rückflug nach der Landung ' + ('Gelb' if s else 'Original'); print(n); H = {}; c, pg = oeffne(b, 'wt_1704', 'Handy', seite=s, aendern=lambda F: H.update(F=F, x=anflug(F))); F = H['F']; lauf(pg, 64000); gelandet(F, H['x'])
+        for sek in (70, 80): F['um'] = F['t'] + sek; lauf(pg, 16000); t = pg.inner_text('#band' if s else '#nListe').replace('\n', ' '); i = t.find('U2 8700'); pruefe(n, i >= 0 and re.search('Flieger (da|gelandet)', t[i:i + 60]), f'{sek} s: der Check-in fehlt oder kennt seinen Flieger nicht: {t[:160]}')
+        c.close()
+        n = 'Wieder geöffnet ' + ('Gelb' if s else 'Original'); print(n); c, pg = oeffne(b, 'wt_1704', 'Handy', seite=s); klick(pg, '[data-tab=radar]' if s else '.nnav [data-n=ra]', 1500); pruefe(n, tal(), 'im Anflug fehlt das Inntal')
+        zu = "z=>{Object.defineProperty(document,'hidden',{value:z,configurable:true});document.dispatchEvent(new Event('visibilitychange'));return !!document.querySelector('#nTal').getClientRects().length}"; pg.evaluate(zu, True); pg.zustand['server'] = 'weg'; pg.clock.fast_forward(300000); pruefe(n, not pg.evaluate(zu, False), 'zeigt beim Öffnen noch den Anflug von vorhin')   # sofort, noch bevor neue Daten da sind; c.close()
     print('Gelb: Warteschleife'); c, pg = oeffne(b, 'wt_1704', 'Laptop', seite='gelb/', aendern=kreist); t = pg.inner_text('#band') + pg.inner_text('#arr'); pruefe('Warteschleife', 'Flieger kreist' in t and 'kreist bei Kufstein' in t and pg.is_visible('#scopeBox'), 'wird nicht erkannt oder nicht auf der Karte gezeigt'); gelb(pg, 'Gelb Warteschleife'); c.close()
     print('Gelb: Server fällt aus'); c, pg = oeffne(b, 'wt_1704', 'Handy', server='weg', seite='gelb/'); lauf(pg, 5000); t = pg.inner_text('#app'); pruefe('Gelb Server weg', 'U2 8700' in t and 'nicht erreichbar' in t, t[:200]); gelb(pg, 'Gelb Server weg'); c.close()
 

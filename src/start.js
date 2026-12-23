@@ -7,5 +7,10 @@ async function fassungPruefen(){
 }
 requestAnimationFrame(render);laden();karteLaden();
 setInterval(laden,15000);setInterval(syncHolen,300000);setInterval(fassungPruefen,300000);setInterval(()=>{if(!document.hidden)render()},30000);setTimeout(syncHolen,1500);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)return;LIVE.weiter=0;laden();syncHolen();fassungPruefen()});   // zurück in der App: sofort frisch holen
+let wegSeit=0;
+document.addEventListener('visibilitychange',()=>{                      // zurück in der App: sofort frisch holen; war sie länger zu, gilt auch das Radarbild von vorhin nicht mehr
+ if(document.hidden){wegSeit=Date.now();return}
+ if(wegSeit&&Date.now()-wegSeit>60000){for(const f of T.F.values())f.g.remove();T.F.clear();N.talBis=0;render()}wegSeit=0;
+ LIVE.weiter=0;laden();syncHolen();fassungPruefen();
+});
 let rzT=0;addEventListener('resize',()=>{clearTimeout(rzT);rzT=setTimeout(render,150)});
