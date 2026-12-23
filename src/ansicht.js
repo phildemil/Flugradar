@@ -29,7 +29,6 @@ const NGROSS='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="cu
 const nMini=f=>f&&nKlein()&&N.mini===fid(f)&&nSicht(f)?`<div class="nmi"><div class="mm" data-mmf="${esc(fid(f))}"></div><button class="gross" data-flug="${esc(fid(f))}" aria-label="Auf der großen Karte zeigen">${NGROSS}</button></div>`:'';
 const nVoll=(attr,txt,auf)=>`<button class="voll" ${attr} aria-label="${esc(txt)}"${auf==null?'':` aria-expanded="${auf}"`}></button>`;
 // Klare Wörter: „Flieger“ ist immer die Maschine, die zu uns kommt, „Abflug“ immer der Abflug ab Innsbruck
-const nAbNeu=f=>(nSpaet(f)?'Verspätet':'Abflug jetzt')+(nNeu(f)?' '+hmMs(fTime(f)):'');
 function nFl(w,eng,kurz){
  if(!w)return '';if(w.aus)return 'Flieger gestrichen';if(w.da)return kurz?'Flieger da':'Flieger gelandet '+hmMs(w.zeit);
  if(!/^landet \d/.test(w.t))return 'Flieger '+w.t;
@@ -47,20 +46,20 @@ function nKopf(){
  const S=nStand(),{L,off,bald}=S,H=[],uhr=breit?'':nUhr();
  for(const x of nOben(S)){                                         // Ein Flieger, ein Block, eine Farbe: die ankommende Maschine steht als Zeile im selben Block
   const {f,c,a}=x,zu=c.s!=='todo',w=nAnk(a),m=w&&w.zeit?nBis(w.zeit):null;
-  H.push(`<div class="nbw ${zu?'zu':'auf'}"${zu?` style="--voll:${nVollP(c)}"`:''}>`+nBlock({k:zu?'zu':'auf',an:zu,wort:zu?'Check-in schließt':'Check-in öffnet',t:zu?c.close:c.open,f,vor:zu?'bis ':'ab ',uhr:'',auch:[],voll:zu?nVollP(c):null,id:fid(f),
-   rechts:nNeu(f)?esc(nAbNeu(f)):zu?'seit '+hmMs(c.open):'bis '+hmMs(c.close)})+
-   (w?`<div class="nfl">${nSym(a)||nIc('arr',26,'','hell')}<b class="t">${esc(/^(bei|über) /.test(w.wo)?'Flieger '+w.wo:w.spaet?'Flieger verspätet '+hmMs(w.zeit):nFl(w,nEng(f,w)))}</b>${w.lauf&&w.m!=null&&m<60?`<b class="z">${nMin(m)}</b>`:''}${nVoll(`data-auf="${esc(fid(f))}"`,`${nFl(w)}, mehr Infos`)}</div>`:'')+'</div>');
+  H.push(`<div class="nbw ${zu?'zu':'auf'}"${zu?` style="--voll:${nVollP(c)}"`:''}>`+nBlock({k:zu?'zu':'auf',an:zu,wort:zu?'Check-in schließt':'Check-in öffnet',t:zu?c.close:c.open,f,vor:zu?'bis ':'ab ',uhr:'',oben:nSpaet(f)||w&&w.spaet?'verspätet':'',auch:[],voll:zu?nVollP(c):null,id:fid(f),
+   rechts:nNeu(f)?nAbf(f):zu?'seit '+hmMs(c.open):'bis '+hmMs(c.close)})+
+   (w?`<div class="nfl">${nSym(a)||nIc('arr',26,'','hell')}<b class="t">${w.spaet?'Flieger '+nAltNeu(a.time,hmMs(w.zeit)):esc(/^(bei|über) /.test(w.wo)?'Flieger '+w.wo:nFl(w,nEng(f,w)))}</b>${w.lauf&&w.m!=null&&m<60?`<b class="z">${nMin(m)}</b>`:''}${nVoll(`data-auf="${esc(fid(f))}"`,`${nFl(w)}, mehr Infos`)}</div>`:'')+'</div>');
  }
  if(!breit)H.push(`<div class="nruh"><h2 class="z">Check-in</h2><span>${uhr}</span>${N.form!=='schmal'?`<button class="nrd" data-n="ein" aria-label="Einstellungen">${NRAD}</button>`:''}</div>`);
  if(!off.length&&!bald.length){const alt=nGestern(),z=L.length?Math.max(...L.map(x=>x.c.close)):0;H.push(`<div class="nleer"><p class="z">${alt?'Der Plan für heute kommt noch':L.length?'Heute ist alles zu':'Heute kein Check-in'}</p><span>${alt?'Die Flugtafel ist noch von gestern':z?'seit '+hmMs(z):''}</span></div>`)}
  return H.join('')+(breit?nInfo():'');
 }
 function nZeile(x,art){                                                // art: 'zu' schließt bald, 'auf' öffnet gleich, sonst normale Zeile
- const {f,c,a}=x,id=fid(f),w=nAnk(a),aus=nAus(f),zu=nZu(x),s=art?'gr g'+art:zu?'zu':c.s==='todo'?'spaeter':'offen',m=nBis(c.close),weit=N.form==='breit',neu=nNeu(f)||nSpaet(f);
+ const {f,c,a}=x,id=fid(f),w=nAnk(a),aus=nAus(f),zu=nZu(x),s=art==='eben'?art:art?'gr g'+art:zu?'zu':c.s==='todo'?'spaeter':'offen',m=nBis(c.close),weit=N.form==='breit',neu=nNeu(f)||nSpaet(f);
  const gm=t=>{const m=nBis(t);return m<1?'jetzt':`${m}<i>min</i>`};
  const r=art==='zu'?[gm(c.close),'bis '+hmMs(c.close)]:art==='auf'?[gm(c.open),'ab '+hmMs(c.open)]:aus?['gestrichen','']:nFrei(f)?['weg',hmMs(fTime(f))]:zu?['zu','seit '+hmMs(c.close)]:c.s==='todo'?['ab '+hmMs(c.open),'bis '+hmMs(c.close)]:m>59?['bis '+hmMs(c.close),'noch '+nMin(m)]:[nMin(m),'bis '+hmMs(c.close)];
- const spA=!!w&&w.spaet&&!N.dicht,abf=neu?nAbNeu(f):spA?'Flieger verspätet':weit?nAbT(f):'',tal=w&&w.lauf&&/^(bei|über) /.test(w.wo);
- const h=`<div class="nz ${s}${N.auf===id?' auf':''}"${s==='offen'||art==='zu'?` style="--voll:${nVollP(c)}"`:''}>${nCodeHtml(f.place)}<span class="t"><span class="t1"><b>${esc(f.flights[0])}</b>${zu?(nFrei(f)&&nSicht(f)&&!f.p.ground?nSym(f,'dep'):''):nSym(a)}</span>${zu||!w?'':`<span class="w${w.lauf?'':' still'}">${N.dicht?esc(nKommt(a,w)):tk(tal?`Flieger ${w.wo}, landet ${hmMs(w.zeit)}`:nFl(w,nEng(f,w)))}</span>`}${abf&&!zu?`<span class="ab${neu||spA?' neu':''}">${tk(abf)}</span>`:''}</span><span class="r"><b class="z">${r[0]}</b>${esc(r[1])}</span>${nVoll(`data-auf="${esc(id)}"`,`${f.flights[0]} ${f.place}, ${r.filter(Boolean).join(' ').replace('<i>',' ').replace('</i>','')}, mehr Infos`,N.auf===id)}</div>`;
+ const spA=!!w&&w.spaet,tag=!zu&&!N.dicht&&(nSpaet(f)||spA),abf=nNeu(f)?nAbf(f):weit&&!zu?esc(nAbT(f)):'',tal=w&&w.lauf&&/^(bei|über) /.test(w.wo);
+ const h=`<div class="nz ${s}${N.auf===id?' auf':''}${tag?' mitm':''}"${s==='offen'||art==='zu'?` style="--voll:${nVollP(c)}"`:''}>${nCodeHtml(f.place)}${tag?'<i class="me">verspätet</i>':''}<span class="t"><span class="t1"><b>${esc(f.flights[0])}</b>${zu?(nFrei(f)&&nSicht(f)&&!f.p.ground?nSym(f,'dep'):''):nSym(a)}</span>${zu||!w?'':`<span class="w${w.lauf?'':' still'}">${spA?(N.dicht?'':'Flieger ')+nAltNeu(a.time,hmMs(w.zeit)):N.dicht?esc(nKommt(a,w)):tk(tal?`Flieger ${w.wo}, landet ${hmMs(w.zeit)}`:nFl(w,nEng(f,w)))}</span>`}${abf&&!zu?`<span class="ab${neu?' neu':''}">${abf}</span>`:''}</span><span class="r"><b class="z">${r[0]}</b>${esc(r[1])}</span>${nVoll(`data-auf="${esc(id)}"`,`${f.flights[0]} ${f.place}, ${r.filter(Boolean).join(' ').replace('<i>',' ').replace('</i>','')}, mehr Infos`,N.auf===id)}</div>`;
  return h+nMini(zu?f:a)+(N.auf===id?nDetail(f,a,c):'');
 }
 // Alles Weitere zu einem Flug, erst beim Antippen
@@ -88,14 +87,14 @@ function nDetail(f,a,c){
 function nDetailBlock(x){const g=x.f||x.a;return `<div class="nkz"><b class="z">${esc(nKurz(g.place))}</b><span>${esc(g.flights[0])}</span></div>`+nDetail(x.f,x.a,x.c)}
 function nListe(){
  if(!data||!data.board)return '';
- const S=nStand(),{L,off,bald}=S,O=nOben(S),now=Date.now(),zeigen=x=>!O.includes(x),alt=L.filter(x=>nZu(x)&&zeigen(x)).map(x=>[nFrei(x.f)?fTime(x.f):x.c.close+9e8,x]).sort((a,b)=>b[0]-a[0]).map(x=>x[1]);   // wer noch da ist zuerst, dann der zuletzt Abgeflogene
+ const S=nStand(),{L,off,bald,eben}=S,O=nOben(S),now=Date.now(),zeigen=x=>!O.includes(x),alt=L.filter(x=>nZu(x)&&!eben.includes(x)&&zeigen(x)).map(x=>[nFrei(x.f)?fTime(x.f):x.c.close+9e8,x]).sort((a,b)=>b[0]-a[0]).map(x=>x[1]);   // wer noch da ist zuerst, dann der zuletzt Abgeflogene
  // Was oben in den Blöcken steht, kommt hier nur aufgeklappt noch einmal, sonst nicht
  const auf=O.filter(x=>N.auf===fid(x.f)).map(nDetailBlock).join('');
  if(N.liste==='reihe'){N.dicht=false;$('#nListe').classList.remove('dicht');return auf+nReihe(L)}
  const G=nLuecken(L).filter(g=>g[1]>now);const gr=(t,M,art,k='')=>M.length?`<h3 class="ngr">${t}${k?`<small>${k}</small>`:''}</h3>`+(art===null?'':M.map(x=>nZeile(x,art)).join('')):'',Z=off.filter(zeigen),P=bald.filter(zeigen),eilt=Z.filter(x=>nBis(x.c.close)<=N.gross),off2=Z.filter(x=>!eilt.includes(x)),gleich=P.filter(x=>nBis(x.c.open)<=NBALD),erkl='Balken voll = Check-in zu';
- N.dicht=N.form==='schmal'&&off.length>5;$('#nListe').classList.toggle('dicht',N.dicht);   // Handy an vollen Tagen: niedrigere Zeilen, damit alle Offenen auf einen Blick passen
+ N.dicht=N.form==='schmal'&&off.length+eben.length>5;$('#nListe').classList.toggle('dicht',N.dicht);   // Handy an vollen Tagen: niedrigere Zeilen, damit alle Offenen auf einen Blick passen
  // der Reihe nach: was zuerst schließt steht oben, was erst öffnet darunter
- let h=auf+gr('Schließt bald',eilt,'zu',erkl)+gr('Jetzt offen',off2,'',eilt.length?'':erkl)+gr('Öffnet gleich',gleich,'auf')+gr('Später',P.filter(x=>!gleich.includes(x)),null);
+ let h=auf+gr('Gerade geschlossen',eben,'eben')+gr('Schließt bald',eilt,'zu',erkl)+gr('Jetzt offen',off2,'',eilt.length?'':erkl)+gr('Öffnet gleich',gleich,'auf')+gr('Später',P.filter(x=>!gleich.includes(x)),null);
  for(const x of bald){const g=G.find(g=>g[1]===x.c.open&&g[0]>now);if(g){h+=`<p class="npa">${hmMs(g[0])} bis ${hmMs(g[1])} nichts offen</p>`;G.splice(G.indexOf(g),1)}if(zeigen(x)&&!gleich.includes(x))h+=nZeile(x)}
  return h+(alt.length?`<button class="nmehr" data-fr="ci">${N.fr.ci?'Frühere ausblenden':alt.length===1?'1 früheren anzeigen':alt.length+' frühere anzeigen'}</button>${N.fr.ci?alt.map(x=>nZeile(x)).join(''):''}`:'');
 }
@@ -195,8 +194,8 @@ function nTafel(){
  // So viele Spalten, dass die Schrift am größten wird. 1 em = 10 px bei normaler Größe
  const [em,sp]=[1,2,3,4].map(c=>[Math.min((H-14)/(Math.ceil(n/c)*5.1+3.2),(W-(c-1)*28)/c/55,19*gz),c]).sort((p,q)=>q[0]-p[0]||p[1]-q[1])[0],je=Math.ceil(n/sp),ho=Math.min((H-14)/em/je-3.2/je-.3,6.4);
  const zeile=({f,c,a})=>{
-  const w=nAnk(a),aus=nAus(f),zu=c.close<=now,of=!aus&&!zu&&c.open<=now,gl=of&&nBis(c.close)<=10,spaet=!aus&&!zu&&(nSpaet(f)?'verspätet'+(nNeu(f)?' '+hmMs(fTime(f)):''):nNeu(f)?'Abflug '+hmMs(fTime(f)):''),k=aus?'gestrichen':zu?'fertig':spaet||nKommt(a,w);
-  return `<li class="${aus?'aus':zu?'fe':gl?'gl':of?'of':''}"><b class="z o">${esc(nKurz(f.place))}</b><span class="n">${esc(f.flights[0])}</span><span>${hmMs(c.open)}</span><b>${hmMs(c.close)}</b><span class="k${spaet||k==='im Landeanflug'?' w':''}">${esc(k)}</span></li>`};
+  const w=nAnk(a),aus=nAus(f),zu=c.close<=now,of=!aus&&!zu&&c.open<=now,gl=of&&nBis(c.close)<=10,spaet=!aus&&!zu&&(nNeu(f)?nAbf(f):nSpaet(f)?'verspätet':''),k=aus?'gestrichen':zu?'fertig':spaet||(w&&w.spaet?'Flieger '+nAltNeu(a.time,hmMs(w.zeit)):esc(nKommt(a,w)));
+  return `<li class="${aus?'aus':zu?'fe':gl?'gl':of?'of':''}"><b class="z o">${esc(nKurz(f.place))}</b><span class="n">${esc(f.flights[0])}</span><span>${hmMs(c.open)}</span><b>${hmMs(c.close)}</b><span class="k${spaet||k==='im Landeanflug'?' w':''}">${k}</span></li>`};
  const teile=Array.from({length:sp},(_,i)=>L.slice(i*je,(i+1)*je)).filter(t=>t.length);
  const tag=new Intl.DateTimeFormat('de-AT',{timeZone:'Europe/Vienna',weekday:'long',day:'numeric',month:'long'}).format(new Date(tOf('12:00'))),alt=$('#staleBoard').textContent;
  return `<div class="ko" style="zoom:${gz.toFixed(3)}"><h2 class="z">Check-in</h2><span class="tag">${esc(tag)}</span>${alt?`<span class="alt">${esc(alt)}</span>`:`<span class="leg"><i class="of"></i>${zahl} offen</span><span class="leg"><i class="gl"></i>schließt gleich</span><span class="leg"><i></i>kommt noch</span>`}<b class="z uhr">${hmMs(now)}</b><button class="zu" data-tafel="aus" title="Zurück zur normalen Ansicht" aria-label="Zurück zur normalen Ansicht">${NKREUZ}</button></div>`+

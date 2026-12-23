@@ -68,6 +68,10 @@ html,body.neu{overflow:hidden!important;margin:0}
 .nz.gr>.z{font-size:56px;line-height:.95}.nz.gr>.z.lang{font-size:24px}.nz.gr .t{font-size:19px}.nz.gr .r{min-width:90px;font-size:17px}.nz.gr .r b{font-size:58px;line-height:.86;padding-bottom:5px}.nz.gr .r i{font-style:normal;font-size:23px;margin-left:3px}
 #neu .nz.gr.gzu .w,#neu .nz.gr.gzu .ab,#neu .nz.gr.gzu .r,#neu .nz.gr.gzu .r b,#neu .nz.gr.gzu .nrs{color:#fff}#neu .nz.gr.gzu .nrs.offen path{fill:var(--blk)}
 #neu .nz.spaeter,#neu .nz.zu{color:var(--mute)}.nz.spaeter .r b,.nz.zu .r b{color:var(--mute)}
+#neu .nz.eben{margin:0 -20px;padding-left:20px;padding-right:20px;width:auto;background:var(--soft);color:var(--mute);border-bottom-color:var(--bg)}.nz.eben .r b{color:var(--mute)}
+/* „verspätet“ steht für sich unter dem Ziel, die Zeiten daneben: alt durchgestrichen, neu fett */
+#neu .nz.mitm{min-height:96px}.nz.mitm>.z{align-self:start;margin-top:5px}.nz .me{position:absolute;left:0;bottom:10px;font-style:normal;font-size:15px;font-weight:600;line-height:1.1}.nz.offen .me,.nz.gr .me{left:20px}#neu .nz.gr.mitm{min-height:112px}.nz.gr.mitm>.z{margin-top:0}
+#neu s{font-weight:400;opacity:.75;text-decoration-thickness:1.5px}
 .nz.zu>.z{font-size:34px}.nz.zu .r b{font-size:24px}
 .npa{margin:0;padding:11px 0;border-bottom:1px solid var(--line);color:var(--mute)}
 #neu .nev.eilt{margin:0 -20px;padding-left:20px;padding-right:20px;width:auto;background:var(--blk);color:#fff}#neu .nev.eilt small,#neu .nev.eilt .r{color:#fff}.nev.eilt .ma{background:#fff}

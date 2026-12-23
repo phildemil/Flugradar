@@ -232,6 +232,13 @@ with sync_playwright() as p:
             n = f'Flieger verspätet {"Gelb" if s else "Original"} {g}'; print(n); c, pg = oeffne(b, 'wt_1704', g, seite=s, aendern=verspaetet); q = '#band [data-mehr*="BA 2623"]' if s else '.nz:has([data-auf*="BA 2623"])'; t = pg.inner_text(q).replace('\n', ' '); pruefe(n, 'verspätet' in t and '18:25' in t, t); (gelb if s else blick)(pg, n)
             if s: pruefe(n, pg.evaluate("q=>[...document.querySelectorAll(q+' .k svg')].every(e=>e.getBoundingClientRect().width<=14)", q), 'Symbol zu groß')
             klick(pg, '#band [data-mehr*="BA 2623"]' if s else '[data-auf*="BA 2623"]', 900); t = pg.inner_text('#mehr' if s else '.nde'); pruefe(n, 'noch nicht erkannt' in t, t[:200]); (gelb if s else blick)(pg, n + ' Mehr'); c.close()
+    # Check-in U2 8700 schließt um 17:20: bei 4 offenen bleibt er noch 3 Minuten stehen, danach liegt er bei den früheren
+    for s in ('', 'gelb/'):
+        n = 'Gerade geschlossen ' + ('Gelb' if s else 'Original'); print(n); H = {}; c, pg = oeffne(b, 'wt_1704', 'Handy', seite=s, aendern=lambda F: H.update(F=F)); q = '#band .gitter' if s else '#nListe'; T0 = H['F']['t']
+        for ab, da in ((17 * 60 + 60, True), (17 * 60 + 215, False)):
+            H['F']['um'] = int(T0 + ab); pg.clock.fast_forward(int((T0 + ab - pg.evaluate('Date.now()') / 1000) * 1000)); lauf(pg, 16000); t = pg.inner_text(q).replace('\n', ' '); u = pg.evaluate("new Date().toLocaleTimeString('de-AT',{timeZone:'Europe/Vienna'})"); pruefe(n, ('U2 8700' in t) == da and (not da or ('fertig seit 17:20' in t if s else 'zu seit 17:20' in t)), f'{u}: {t[:200]}')
+            if da: (gelb if s else blick)(pg, n)
+        c.close()
     print('Gelb: Warteschleife'); c, pg = oeffne(b, 'wt_1704', 'Laptop', seite='gelb/', aendern=kreist); t = pg.inner_text('#band') + pg.inner_text('#arr'); pruefe('Warteschleife', 'Flieger kreist' in t and 'kreist bei Kufstein' in t and pg.is_visible('#scopeBox'), 'wird nicht erkannt oder nicht auf der Karte gezeigt'); gelb(pg, 'Gelb Warteschleife'); c.close()
     print('Gelb: Server fällt aus'); c, pg = oeffne(b, 'wt_1704', 'Handy', server='weg', seite='gelb/'); lauf(pg, 5000); t = pg.inner_text('#app'); pruefe('Gelb Server weg', 'U2 8700' in t and 'nicht erreichbar' in t, t[:200]); gelb(pg, 'Gelb Server weg'); c.close()
 

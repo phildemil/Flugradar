@@ -113,6 +113,7 @@ const nPaar=f=>{const a=f&&f.an;return a&&!(nFrei(f)&&!/gelandet/i.test(a.info||
 const nAbT=f=>(nFrei(f)?'weg ':'Abflug ')+hmMs(fTime(f));
 const nNeu=f=>Math.abs(fTime(f)-tOf(f.time))>=60000&&/erwartet|verspätet|neue zeit|voraussichtlich/i.test(f.info||'');   // andere Zeit als geplant
 const nSpaet=f=>/verspätet|delayed/i.test(f&&f.info||'');                // so steht es auf der Flugtafel
+const nAltNeu=(alt,neu)=>`${alt!==neu?`<s>${esc(alt)}</s> `:''}${neu}`,nAbf=f=>'Abflug '+nAltNeu(nNeu(f)?f.time:hmMs(fTime(f)),hmMs(fTime(f)));   // alte Zeit durchgestrichen, daneben die neue; „verspätet“ steht immer für sich
 const nOhne=w=>!w.da&&!w.aus&&!w.p&&w.m!=null&&w.m<120;                // landet bald, aber noch kein Flieger zugeordnet
 const nEng=(f,w)=>w&&!w.da&&!w.aus&&fTime(f)-w.zeit<25*60000;           // Flieger landet so spät, dass sich der Abflug kaum ausgeht
 
@@ -122,7 +123,8 @@ const nZu=x=>nAus(x.f)||nFrei(x.f)||x.c.s==='done';
 function nStand(){
  const L=deps().map(f=>({f,c:ciOf(f),a:nPaar(f)})),off=L.filter(x=>!nZu(x)&&x.c.s!=='todo').sort((a,b)=>a.c.close-b.c.close),bald=L.filter(x=>!nZu(x)&&x.c.s==='todo').sort((a,b)=>a.c.open-b.c.open);
  const an=((data.board||{}).arrivals||[]).map(a=>({a,w:nAnk(a)})).filter(x=>!x.w.da&&!x.w.aus&&x.w.m!=null).sort((x,y)=>x.w.zeit-y.w.zeit);
- return{L,off,bald,an};
+ const jetzt=Date.now(),halt=off.length<=3?5:off.length<=5?3:off.length<=8?2:1,eben=L.filter(x=>!nAus(x.f)&&!nFrei(x.f)&&x.c.s==='done'&&jetzt-x.c.close<halt*60000).sort((a,b)=>a.c.close-b.c.close);   // gerade geschlossen: bleibt noch kurz stehen, je mehr offen ist, desto kürzer
+ return{L,off,bald,an,eben};
 }
 // Lücken, in denen kein Check-in offen ist (ab 20 Minuten)
 function nLuecken(L){
