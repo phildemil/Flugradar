@@ -663,13 +663,16 @@ function zuordnen(z, q) {
         const x = by.get(B[1].hex); if (!x || x.ground && x.d <= 15 || okA(x, f, false)) o = merk(id, { hex: B[1].hex, cs: B[1].cs, reg: B[1].reg }, 'obs');
       }
       if (p = P.find(p => nummer(p, f) && okA(p, f))) o = merk(id, p, 'cs');
-      if (S && (p = P.find(p => zuReg(p.reg) === zuReg(S.reg) && okA(p, f, false)))) o = merk(id, p, 'pre');
+      // Der Abflughafen nennt das Flugzeug oft Stunden vorher. Bis zum Abflug ist es noch auf anderen Strecken unterwegs: erst zeigen, wenn es dort steht, und nichts daraus schließen, dass es woandershin fliegt
+      const vorher = !!S && !S.dep && now < Date.parse(S.sched) - 15 * ZU_M;
+      if (S && (p = P.find(p => zuReg(p.reg) === zuReg(S.reg) && (p.ground ? p.d > 15 : !vorher) && okA(p, f, false)))) { if (p.ground) delete nie[id + p.hex]; o = merk(id, p, 'pre'); }
       if (p = P.find(p => p.kn && p.kn[0] === 'A' && p.kn[4] === k && okA(p, f) && zumStart(p, f))) o = merk(id, p, 'kn');
       if (X && (p = by.get(X.hex)) && okA(p, f)) o = merk(id, p, 'kn');
       // Passt nicht mehr, oder vorbeigeflogen (war nah und entfernt sich wieder): loslassen
       if (o && (p = by.get(o.hex)) && !(o.how === 'obs' && p.ground && p.d <= 15)) {
         if (!p.ground && p.d > 3) o.dm = Math.min(o.dm || 9999, Math.round(p.d));
-        if (p.age < 90 && !p.ground && (p.d > Math.max(85, o.dm + 30) && p.zu > 100 || p.d > 60 && p.alt < 8000 && p.vr <= 0 && distKm((ll(f) || [0, 0])[0], (ll(f) || [0, 0])[1], p.lat, p.lon) > 150)) raus(id, p.hex, 'vorbeigeflogen', 1);
+        if (o.how === 'pre' && vorher && !p.ground) raus(id, p.hex, 'fliegt vorher noch etwas anderes:');
+        else if (p.age < 90 && !p.ground && (p.d > Math.max(85, o.dm + 30) && p.zu > 100 || p.d > 60 && p.alt < 8000 && p.vr <= 0 && distKm((ll(f) || [0, 0])[0], (ll(f) || [0, 0])[1], p.lat, p.lon) > 150)) raus(id, p.hex, 'vorbeigeflogen', 1);
         else if (p.age < 90 && (o.how === 'kn' || o.how === 'est' || o.how === 'sel') && !zumStart(p, f)) raus(id, p.hex, 'passt nicht zur Abflugzeit:');
         else if (p.age < 90 && (!okA(p, f, false) || o.how === 'kn' && !p.ground && !(p.kn && p.kn[4]) && (ank(p) - T(f)) / ZU_M < -45)) raus(id, p.hex, 'verworfen', o.how === 'obs' && (p.ground || p.d > 250));   // beim Start gesehen und dann woanders gelandet oder weit weg: der war es sicher nicht
       }
