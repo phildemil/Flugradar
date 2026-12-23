@@ -259,14 +259,15 @@ function tSchrift(){                                                    // Schri
  const P=[...T.F.values()].filter(f=>!f.weg);for(const f of P)f.zx=tX(f.km),f.zy=Math.min(tY(f.m),T.fl-11*T.big);
  for(const f of P)BX.push([f.zx-26*T.big,f.zy-13*T.big,f.zx+26*T.big,f.zy+9*T.big]);
  const LN=[];for(const f of P){                                         // Spur, Weg voraus und Lichtkegel möglichst nicht überschreiben
-  const s=f.ost?1:-1;for(const [a,b]of f.tr||[])if(!f.land&&(f.k==='arr')===(Math.abs(a)>Math.abs(f.km)))LN.push([tX(a),tY(b)]);
+  const s=f.ost?1:-1,S=f.land||f.boden?[]:[...(f.k==='dep'?[[T.W/2,T.fl]]:[]),...(f.tr||[]).filter(([a])=>(f.k==='arr')===(Math.abs(a)>Math.abs(f.km))).map(([a,b])=>[tX(a),tY(b)]),[f.zx,f.zy]];
+  for(let i=1;i<S.length;i++){const [a,b]=S[i-1],[c,d]=S[i],n=Math.max(1,Math.min(40,Math.ceil(Math.hypot(c-a,d-b)/12)));for(let k=0;k<n;k++)LN.push([a+(c-a)*k/n,b+(d-b)*k/n])}   // die ganze Linie, nicht nur ihre Punkte: im Funkloch liegen die weit auseinander
   if(f.k==='arr'&&!f.land)for(let i=1;i<14;i++)LN.push([tX(f.km*(1-i/14)),tY(f.m+(581-f.m)*i/14)]);else if(f.k==='dep'&&!f.boden)for(let i=1;i<6;i++)LN.push([f.zx+s*(30+i*16),f.zy-6*i]);
   if(T.fl-f.zy>34&&!f.land)for(let y=f.zy+16;y<T.fl-6;y+=14)LN.push([f.zx,y]);
   if(f.m<3000&&!f.land)for(let i=1;i<6;i++)LN.push([f.zx+s*(26+i*14)*T.big,f.zy+i*2]);
  }
  for(const f of P){
   tText(f);const w=Math.max(f.$t1.getComputedTextLength(),f.$t2.getComputedTextLength(),f.$t3.textContent?100:0)+2,o=26*T.big+8,vor=f.ost?1:-1;
-  const h0=-14*T.big-44,C=(f.k==='arr'?[[0,h0,'m'],[-vor,32],[vor,h0],[-vor,h0],[vor,46],[0,9*T.big+32,'m'],[1.2*vor,30-f.zy],[2.6*vor,h0+14],[2.6*vor,46]]:[[0,h0,'m'],[vor,38],[-vor,h0],[vor,h0],[-vor,60],[0,9*T.big+32,'m'],[-2.2*vor,h0]]).map(([s,y,m],i)=>({i,x:m?-w/2:s>0?o*Math.abs(s):-o*Math.abs(s)-w,y}));
+  const h0=-14*T.big-44,C=(f.k==='arr'?[[0,h0,'m'],[-vor,32],[vor,h0],[-vor,h0],[vor,46],[0,9*T.big+32,'m'],[1.2*vor,30-f.zy],[2.6*vor,h0+14],[2.6*vor,46]]:[[0,h0,'m'],[vor,38],[-vor,h0],[vor,h0],[-vor,60],[0,9*T.big+32,'m'],[-2.2*vor,h0],[-2.2*vor,30]]).map(([s,y,m],i)=>({i,x:m?-w/2:s>0?o*Math.abs(s):-o*Math.abs(s)-w,y}));
   const frei=c=>{const x=f.zx+c.x,y=f.zy+c.y,r=[x,y-24,x+w,y+(f.$t3.textContent?40:23)];return r[0]>4&&r[2]<T.W-4&&r[1]>2&&r[3]<T.fl-1&&!BX.some(b=>!(r[2]<b[0]||r[0]>b[2]||r[3]<b[1]||r[1]>b[3]))&&r};
   const F=C.map(c=>({c,r:frei(c)})).filter(q=>q.r);for(const q of F)q.n=LN.filter(([a,b])=>a>q.r[0]-4&&a<q.r[2]+4&&b>q.r[1]&&b<q.r[3]).length+Math.max(0,Math.abs(q.c.y)-85)/20;
   F.sort((a,b)=>a.n-b.n||a.c.i-b.c.i);const alt=F.find(q=>q.c.i===f.ci),c=(alt&&alt.n<=F[0].n+1?alt:F[0]||{}).c;f.$tx.style.opacity=c?1:0;
