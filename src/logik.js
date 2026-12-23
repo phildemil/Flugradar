@@ -111,8 +111,10 @@ const nSicht=f=>{const p=nP(f);return !!p&&!p.ghost&&p.lat!=null};   // gerade a
 // Der Flieger zu einem Abflug, nur wenn es sicher derselbe ist. Ist der Abflug schon weg, kann es nicht der sein, der erst später landet.
 const nPaar=f=>{const a=f&&f.an;return a&&!(nFrei(f)&&!/gelandet/i.test(a.info||'')&&fTime(a)>fTime(f))?a:null};
 const nAbT=f=>(nFrei(f)?'weg ':'Abflug ')+hmMs(fTime(f));
-const nNeu=f=>Math.abs(fTime(f)-tOf(f.time))>=60000&&/erwartet|verspätet|neue zeit|voraussichtlich/i.test(f.info||'');   // andere Zeit als geplant
-const nSpaet=f=>/verspätet|delayed/i.test(f&&f.info||'');                // so steht es auf der Flugtafel
+const nNeu=f=>Math.abs(fTime(f)-tOf(f.time))>=60000&&TIME_RE.test(f.info||'')&&!/gestar ?tet|abgeflogen|gelandet/i.test(f.info);   // andere Zeit als geplant
+const nSpaet=f=>!!f&&(/verspätet|delayed/i.test(f.info||'')||f.kind==='dep'&&nNeu(f)&&fTime(f)-tOf(f.time)>=5*60000);   // steht so auf der Flugtafel, oder die neue Abflugzeit ist später
+const nMeld=f=>(f.info||'').replace(/gestar tet/i,'gestartet').replace(/zur passkontrolle/i,'zur Passkontrolle').replace(nNeu(f)?TIME_RE:'','').trim();   // Meldung des Flughafens; eine neue Zeit steht vorne, nicht hier
+const nZeitT=f=>nNeu(f)&&!nAus(f)?`${hmMs(fTime(f))}<s>${esc(f.time)}</s>`:hmMs(tOf(f.time));   // Zeit einer Zeile auf der Flugtafel: die neue groß, die alte klein durchgestrichen
 const nAltNeu=(alt,neu)=>`${alt!==neu?`<s>${esc(alt)}</s> `:''}${neu}`,nAbf=f=>'Abflug '+nAltNeu(nNeu(f)?f.time:hmMs(fTime(f)),hmMs(fTime(f)));   // alte Zeit durchgestrichen, daneben die neue; „verspätet“ steht immer für sich
 const nOhne=w=>!w.da&&!w.aus&&!w.p&&w.m!=null&&w.m<120;                // landet bald, aber noch kein Flieger zugeordnet
 const nEng=(f,w)=>w&&!w.da&&!w.aus&&fTime(f)-w.zeit<25*60000;           // Flieger landet so spät, dass sich der Abflug kaum ausgeht

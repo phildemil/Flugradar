@@ -49,7 +49,7 @@ h2{font-size:15px;line-height:1.2;padding:16px 14px 7px}.weit h2{padding-left:16
 .anh{position:relative;display:grid;width:100%;height:168px;padding:0 8px 0 9px;grid-template-columns:24px minmax(0,1fr);column-gap:9px;align-content:center;color:var(--yi);background:var(--y);clip-path:polygon(16px 0,100% 0,100% 100%,16px 100%,0 calc(100% - 16px),0 16px);line-height:1.1;--r:var(--rotg)}
 .anh{--rotg:#a30018}.anh.gleich{background:var(--s);color:var(--si);--r:var(--rots)}.anh.bald{background:var(--w);color:var(--i);--r:var(--rot)}
 .anh.eben{background:var(--l);color:var(--i);--r:var(--rot)}.eben .loch{background:var(--g)}
-.anh .rot{color:var(--r)}s{font-weight:400;opacity:.75}.anh:focus-visible{outline:3px solid currentColor;outline-offset:-6px}
+.anh .rot{color:var(--r)}s{font-weight:400;opacity:.75}.zl>b s{display:block;font-size:.62em;line-height:1.1}.anh:focus-visible{outline:3px solid currentColor;outline-offset:-6px}
 .loch{grid-row:1/6;align-self:center;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--g)}.loch.da{background:var(--yi);color:var(--y)}.loch svg{width:17px;height:17px}
 .gleich .loch.da{background:var(--si);color:var(--s)}.bald .loch{box-shadow:inset 0 0 0 2px var(--m)}.bald .loch.da{background:var(--i);color:var(--w);box-shadow:none}
 .anh>:not(.loch){grid-column:2;white-space:nowrap}.anh .o{font-size:46px;line-height:1}.anh .n{font-size:17px;margin-top:6px}.anh .u{font-size:18px;margin-top:6px;font-variant-numeric:tabular-nums}.anh .k{font-size:14px;margin-top:4px;min-height:1.1em}

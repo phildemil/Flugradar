@@ -123,15 +123,15 @@ function nReihe(L){
 // ---------- Ankünfte und Abflüge ----------
 function nFluege(kind){
  const b=data&&data.board;if(!b)return '';
- const now=Date.now(),nach=new Map((b.departures||[]).filter(nPaar).map(d=>[nPaar(d),d])),ciA=new Map(deps().map(f=>[f,ciOf(f)]));
- // Links die Planzeit, rechts die Meldung genau wie auf der Tafel des Flughafens. Nur wo die Tafel nichts meldet, steht der Check-in.
+ const now=Date.now(),nach=new Map((b.departures||[]).filter(nPaar).map(d=>[nPaar(d),d]));
+ // Links die Zeit, rechts die Meldung wie auf der Tafel des Flughafens. Hier geht es nur um den Flug, der Check-in steht beim Check-in
  const X=(kind==='arr'?b.arrivals:b.departures||[]).map(f=>{
-  const T=(f.info||'').replace(/gestar tet/i,'gestartet').trim(),wichtig=nAus(f)||/versp|delay|umgeleitet|divert/i.test(T)||!/gelandet|gestartet|abgeflogen/i.test(T)&&fTime(f)-tOf(f.time)>=5*60000;
+  const T=nMeld(f),wichtig=nAus(f)||/versp|delay|umgeleitet|divert/i.test(T);
   if(kind==='arr'){const w=nAnk(f);return{f,t:tOf(f.time),alt:w.da&&now-w.zeit>10*60000||w.aus&&w.zeit<now,aus:w.aus,st:T||(w.da?'gelandet':''),wichtig,d:nach.get(f)||null,a:f}}
-  const c=ciA.get(f),aus=nAus(f),weg=nFrei(f),luft=weg&&nSicht(f)&&(!f.p.ground||nAmZiel(f));
-  return{f,luft:luft&&now-fTime(f)>10*60000,t:tOf(f.time),alt:weg&&!luft&&now-fTime(f)>10*60000||aus&&fTime(f)<now,aus,wichtig,ci:!T&&c&&(c.s==='open'||c.s==='soon'),st:T||(!c?'':c.s==='todo'?'Check-in ab '+hmMs(c.open):c.s==='done'?'Check-in zu':'Check-in bis '+hmMs(c.close)),d:f,a:nPaar(f),c};
+  const aus=nAus(f),weg=nFrei(f),luft=weg&&nSicht(f)&&(!f.p.ground||nAmZiel(f));
+  return{f,luft:luft&&now-fTime(f)>10*60000,t:tOf(f.time),alt:weg&&!luft&&now-fTime(f)>10*60000||aus&&fTime(f)<now,aus,wichtig,st:T,d:f,a:nPaar(f)};
  }).sort((x,y)=>x.t-y.t),alt=X.filter(x=>x.alt),fort=X.filter(x=>x.luft),weg=fort.length>2?fort:[],neu=X.filter(x=>!x.alt&&!weg.includes(x));   // sind viele schon unterwegs, stehen die nächsten Abflüge vorne
- const z=x=>{const id=fid(x.f),auf=N.auf===id;return `<div class="nfz${x.alt||x.aus?' alt':''}${x.wichtig?' wichtig':''}${x.ci?' lauf':''}${auf||(N.form!=='schmal'&&N.auf&&N.auf===fid(x.d))?' auf':''}"><b class="z">${hmMs(x.t)}</b><span class="t">${tk(x.f.place)}<small>${esc(x.f.flights[0])}</small></span><span class="s">${x.st?tk(x.st):''}${(p=>p?`<small class="ph">${p.t}</small>`:'')(x.alt?null:nPhase(x.f))}</span><span class="rs">${kind==='arr'||nFrei(x.f)?nSym(x.f,kind):''}</span>${nVoll(`data-det="${esc(id)}"`,`${hmMs(x.t)} ${x.f.place} ${x.f.flights[0]} ${x.st}, mehr Infos`,auf)}</div>${kind==='arr'||nFrei(x.f)?nMini(x.f):''}${auf&&!(kind==='dep'&&N.form!=='schmal')?nDetail(kind==='dep'?x.d:null,kind==='dep'?x.a:x.f,x.c):''}`};
+ const z=x=>{const id=fid(x.f),auf=N.auf===id;return `<div class="nfz${x.alt||x.aus?' alt':''}${x.wichtig?' wichtig':''}${auf||(N.form!=='schmal'&&N.auf&&N.auf===fid(x.d))?' auf':''}"><b class="z">${nZeitT(x.f)}</b><span class="t">${tk(x.f.place)}<small>${esc(x.f.flights[0])}</small></span><span class="s">${x.st?tk(x.st):''}${(p=>p?`<small class="ph">${p.t}</small>`:'')(x.alt?null:nPhase(x.f))}</span><span class="rs">${kind==='arr'||nFrei(x.f)?nSym(x.f,kind):''}</span>${nVoll(`data-det="${esc(id)}"`,`${hmMs(x.t)} ${x.f.place} ${x.f.flights[0]} ${x.st}, mehr Infos`,auf)}</div>${kind==='arr'||nFrei(x.f)?nMini(x.f):''}${auf&&!(kind==='dep'&&N.form!=='schmal')?nDetail(kind==='dep'?x.d:null,kind==='dep'?x.a:x.f):''}`};
  const S=`Stand ${hm(b.fetched||data.generated)}`,ne=N.form!=='schmal';
  return `<div class="fk"><h2 class="z">${kind==='arr'?'Ankünfte':'Abflüge'}</h2>${ne?`<span class="nst"><i>Tafel des Flughafens, </i>${S}</span>`:''}${alt.length?`<button class="nmehr" data-fr="${kind}">${N.fr[kind]?'Frühere ausblenden':alt.length===1?'1 früheren anzeigen':alt.length+' frühere anzeigen'}</button>`:''}</div>${ne?'':`<p class="nst">Tafel des Flughafens, ${S}</p>`}${N.fr[kind]?alt.map(z).join(''):''}${neu.map(z).join('')||(weg.length?'':'<p class="nkeine">Heute keine mehr.</p>')}${weg.length?`<h3 class="ngr">Schon unterwegs</h3>${weg.map(z).join('')}`:''}`;
 }

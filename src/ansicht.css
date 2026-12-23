@@ -71,6 +71,7 @@ html,body.neu{overflow:hidden!important;margin:0}
 #neu .nz.eben{margin:0 -20px;padding-left:20px;padding-right:20px;width:auto;background:var(--soft);color:var(--mute);border-bottom-color:var(--bg)}.nz.eben .r b{color:var(--mute)}
 /* „verspätet“ steht für sich unter dem Ziel, die Zeiten daneben: alt durchgestrichen, neu fett */
 #neu .nz.mitm{min-height:96px}.nz.mitm>.z{align-self:start;margin-top:5px}.nz .me{position:absolute;left:0;bottom:10px;font-style:normal;font-size:15px;font-weight:600;line-height:1.1}.nz.offen .me,.nz.gr .me{left:20px}#neu .nz.gr.mitm{min-height:112px}.nz.gr.mitm>.z{margin-top:0}
+.nfz>.z s{display:block;font-size:15px;line-height:1.1}
 #neu s{font-weight:400;opacity:.75;text-decoration-thickness:1.5px}
 .nz.zu>.z{font-size:34px}.nz.zu .r b{font-size:24px}
 .npa{margin:0;padding:11px 0;border-bottom:1px solid var(--line);color:var(--mute)}
@@ -89,7 +90,7 @@ html,body.neu{overflow:hidden!important;margin:0}
 .nfs{padding:0 20px 20px}
 #neu .nfz{position:relative;display:grid;width:100%;grid-template-columns:66px minmax(0,1fr) clamp(128px,34%,240px) 30px;align-items:center;column-gap:7px;padding:9px 0;border-bottom:1px solid var(--line)}
 .nfz>.z{font-size:29px;line-height:1}.nfz .t,.nfz .s{min-width:0}.nfz .t .tk{font-size:18px;font-weight:600;line-height:1.2}.nfz .t small{font-size:15px;color:var(--mute)}
-.nfz .s{font-size:16px;color:var(--mute)}#nFd .nfz.lauf .s{color:var(--dep)}#neu .nfz.wichtig .s{color:var(--ink);font-weight:700}.nfz .s .ph{display:block;font-size:15px;line-height:1.25;color:var(--arr)}#nFd .nfz .s .ph{color:var(--dep)}.nst{margin:0;padding:0 0 10px;font-size:15px;color:var(--mute)}.n-schmal .nst{order:-1;border-bottom:1px solid var(--line)}.n-schmal.n-fl.n-farr #nFa,.n-schmal.n-fl.n-fdep #nFd{display:flex;flex-direction:column}.n-mittel .nst,.n-breit .nst{padding:7px 0 2px}
+.nfz .s{font-size:16px;color:var(--mute)}#neu .nfz.wichtig .s{color:var(--ink);font-weight:700}.nfz .s .ph{display:block;font-size:15px;line-height:1.25;color:var(--arr)}#nFd .nfz .s .ph{color:var(--dep)}.nst{margin:0;padding:0 0 10px;font-size:15px;color:var(--mute)}.n-schmal .nst{order:-1;border-bottom:1px solid var(--line)}.n-schmal.n-fl.n-farr #nFa,.n-schmal.n-fl.n-fdep #nFd{display:flex;flex-direction:column}.n-mittel .nst,.n-breit .nst{padding:7px 0 2px}
 #nFa,#nFd{container-type:inline-size}@container (max-width:318px){#neu .fk .nmehr{font-size:14px}#neu .fk{gap:6px}#neu .nfz{grid-template-columns:66px minmax(0,1fr) 30px!important}.nfz .s{grid-column:2;grid-row:2}.nfz .rs{grid-column:3;grid-row:1/3}.nfz>.z{grid-row:1/3}}#neu .nfz.alt{color:var(--mute)}.nfz .rs{width:30px;min-height:1px}#neu .nfz .nrs{margin:-10px -4px -10px -4px}
 /* Radar */
 .nko{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:calc(env(safe-area-inset-top) + 14px) 20px 10px;flex:none}

@@ -239,6 +239,21 @@ with sync_playwright() as p:
             H['F']['um'] = int(T0 + ab); pg.clock.fast_forward(int((T0 + ab - pg.evaluate('Date.now()') / 1000) * 1000)); lauf(pg, 16000); t = pg.inner_text(q).replace('\n', ' '); u = pg.evaluate("new Date().toLocaleTimeString('de-AT',{timeZone:'Europe/Vienna'})"); pruefe(n, ('U2 8700' in t) == da and (not da or ('fertig seit 17:20' in t if s else 'zu seit 17:20' in t)), f'{u}: {t[:200]}')
             if da: (gelb if s else blick)(pg, n)
         c.close()
+    # Jede Seite zeigt nur ihr Thema: bei den Abflügen und Ankünften steht nirgends der Check-in. „einsteigen 18:25“ = neue Abflugzeit 18:25, nicht die Einsteigezeit
+    def einsteigen(F):
+        for f in F['board']['departures']:
+            if 'U2 8700' in f['flights']: f['info'] = 'einsteigen 18:25'
+    for s in ('', 'gelb/'):
+        n = 'Nur das Thema der Seite ' + ('Gelb' if s else 'Original'); print(n); c, pg = oeffne(b, 'wt_1704', 'Handy', seite=s, aendern=einsteigen); mal = gelb if s else blick
+        t = pg.inner_text('#band [data-mehr*="U2 8700"]' if s else '.nz:has([data-auf*="U2 8700"])').replace('\n', ' '); pruefe(n, '18:00' in t and '18:25' in t and '18:50' not in t, 'Check-in, neue Abflugzeit: ' + t)
+        for art in ('dep', 'arr'):
+            if s: klick(pg, f'#unten [data-tab={art}]')
+            else: klick(pg, '.nnav [data-n=fl]'); klick(pg, f'[data-fl={art}]')
+            q = f'#{art}' if s else ('#nFd' if art == 'dep' else '#nFa'); t = pg.inner_text(q); pruefe(n, len(t) > 40 and 'Check-in' not in t, f'{art}: {t[:300]}'); mal(pg, f'{n} {art}')
+            if art == 'dep': z = pg.inner_text(f'{q} [data-mehr*="U2 8700"]' if s else f'{q} .nfz:has([data-det*="U2 8700"])').replace('\n', ' '); pruefe(n, z.startswith('18:25') and '18:00' in z and z.count('18:25') == 1 and 'einsteigen' in z, z)
+            klick(pg, f'{q} [data-mehr*="U2 8"]' if s else f'{q} [data-det*="U2 8"]'); t = pg.inner_text('#mehr' if s else f'{q} .nde'); pruefe(n, len(t) > 20 and 'Check-in' not in t, f'{art} Mehr: {t[:300]}'); mal(pg, f'{n} {art} Mehr')
+            if s: klick(pg, '#mehr .zu')
+        c.close()
     print('Gelb: Warteschleife'); c, pg = oeffne(b, 'wt_1704', 'Laptop', seite='gelb/', aendern=kreist); t = pg.inner_text('#band') + pg.inner_text('#arr'); pruefe('Warteschleife', 'Flieger kreist' in t and 'kreist bei Kufstein' in t and pg.is_visible('#scopeBox'), 'wird nicht erkannt oder nicht auf der Karte gezeigt'); gelb(pg, 'Gelb Warteschleife'); c.close()
     print('Gelb: Server fällt aus'); c, pg = oeffne(b, 'wt_1704', 'Handy', server='weg', seite='gelb/'); lauf(pg, 5000); t = pg.inner_text('#app'); pruefe('Gelb Server weg', 'U2 8700' in t and 'nicht erreichbar' in t, t[:200]); gelb(pg, 'Gelb Server weg'); c.close()
 

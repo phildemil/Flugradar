@@ -1,6 +1,6 @@
 // ================= Kern: Daten holen, Zeiten rechnen, flache Karte =================
 // Der Server liefert alles fertig: Flugtafel, Flieger mit Spur und die Zuordnung Flugzeug ↔ Flug. Hier wird nur gerechnet, was angezeigt wird.
-const FASSUNG='3.11 · 23.12.2026';                                       // bei jeder Änderung erhöhen
+const FASSUNG='3.12 · 23.12.2026';                                       // bei jeder Änderung erhöhen
 const SERVER='https://flugradar.phildemil.workers.dev';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -150,11 +150,10 @@ function vorbereiten(){
 }
 
 // ---------- Zeiten eines Flugs ----------
-// Zeit laut Tafel: „erwartet/verspätet/gestartet/gelandet 10:50“ ist die Flugzeit. „einsteigen 15:45“ ist nur die Boardingzeit, der Abflug kommt etwa 25 min später. Sonst die Planzeit.
-const TIME_RE=/(erwartet|verspätet|gestartet|gelandet|abgeflogen|neue zeit|voraussichtlich)\s*(\d{1,2}:\d{2})/i;
+// Steht hinter der Meldung eine Zeit, ist es immer die neue Flugzeit: „verspätet 11:20“ wird später zu „einsteigen 11:20“ (Birmingham am 23.12.). Ohne Zeit gilt der Plan.
+const TIME_RE=/(\d{1,2}:\d{2})/;
 function fTime(f){
- const m=TIME_RE.exec(f.info||'');if(m)return tOf(m[2]);
- const b=/einsteigen\s*(\d{1,2}:\d{2})/i.exec(f.info||'');if(b)return tOf(b[1])+25*60000;
+ const m=TIME_RE.exec(f.info||'');if(m&&!(f.kind==='dep'&&/einsteigen|boarding|aufruf|gate/i.test(f.info)&&tOf(m[1])<tOf(f.time)))return tOf(m[1]);
  // Abflug noch am Gate, Planzeit schon vorbei: er startet frühestens dann, als die Tafel das zuletzt gesagt hat
  const bf=data&&data.board&&data.board.fetched?data.board.fetched*1000:0;
  return f.kind==='dep'&&bf&&/gate|einsteigen|boarding|check-in/i.test(f.info||'')&&tOf(f.time)<bf?bf:tOf(f.time);
@@ -196,7 +195,7 @@ const pName=p=>p.cs||p.reg||p.hex;                                      // Flieg
 const groundTxt=p=>{const l=p.fl&&placeLL(p.fl.place),o=l&&dist(l[0],l[1],p.lat,p.lon)<30?p.fl.place:'';return(p.gs>45?'startet':p.gs>3?'rollt':'steht')+(o?' in '+o:' am Boden, '+nf(p.d)+' km entfernt')};
 // Wie sicher ist die Zuordnung? Der Server sagt dazu, woran er den Flieger erkannt hat (est = nur geschätzt)
 const sure=p=>!!(p&&p.fl&&p.fl.zu&&p.fl.zu.how!=='est');
-const HOW_TXT={cs:'✓ Flugnummer im Rufzeichen',uml:'✓ dasselbe Flugzeug ist vorher hier gelandet',pre:'✓ Kennzeichen vom Abflughafen',obs:'✓ beim Start am Abflughafen gesehen',kn:'✓ Rufzeichen fliegt diese Strecke regelmäßig, Zeit passt',est:'geschätzt aus Airline, Richtung und Zeit'};
+const HOW_TXT={cs:'✓ Flugnummer im Rufzeichen',uml:'✓ dasselbe Flugzeug ist vorher hier gelandet',pre:'✓ Kennzeichen vom Abflughafen',obs:'✓ beim Start am Abflughafen gesehen',kn:'✓ Rufzeichen fliegt diese Strecke regelmäßig, Zeit passt',sel:'✓ Start dort am Radar gesehen, jetzt im Sinkflug auf Innsbruck',est:'geschätzt aus Airline, Richtung und Zeit'};
 
 // ---------- Check-in: Regeln (rules.json) und eigene Zeiten ----------
 const RULES=/*REGELN*/{};

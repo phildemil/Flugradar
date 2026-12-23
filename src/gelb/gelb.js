@@ -53,7 +53,7 @@ function gAnh(x,art,gr){
  const {f,c}=x,dicht=gr==='dicht',k=art==='eben'?{t:'seit '+hmMs(c.close),da:gKomm(x).da}:gKomm(x),m=nBis(c.close),u=art==='eben'?'fertig':art==='gleich'?(dicht?'':'noch ')+m+' min':art==='offen'?(dicht?'':'bis ')+hmMs(c.close):'ab '+hmMs(c.open);
  return `<li><button class="anh ${art}" data-mehr="${esc(fid(f))}"><i class="loch${k.da?' da':''}">${k.da?GFL:''}</i><b class="o">${esc(nKurz(f.place))}</b><span class="n">${esc(gNr(f))}</span><b class="u">${u}</b>${k.m&&gr==='gross'?`<span class="k rot">${k.m}</span>`:''}<span class="k${k.rot?' rot':''}">${dicht&&k.k||k.h||esc(k.t)}</span></button></li>`;
 }
-const gZeile=(z,f,o={})=>`<li><button class="zl${o.kl?' '+o.kl:''}" data-mehr="${esc(fid(f))}"><b${o.durch?' class="durch"':''}>${z}</b><b class="o${nAus(f)?' durch':''}">${esc(nKurz(f.place))}</b><span class="n">${esc(gNr(f))}</span><span class="s">${o.t?`<span${o.rot?' class="rot"':''}>${o.h||esc(o.t)}</span>`:''}${o.u?`<small${o.urot?' class="rot"':''}>${esc(o.u)}</small>`:''}</span></button></li>`;
+const gZeile=(z,f,o={})=>`<li><button class="zl${o.kl?' '+o.kl:''}" data-mehr="${esc(fid(f))}"><b${o.durch?' class="durch"':o.neu?' class="rot"':''}>${z}</b><b class="o${nAus(f)?' durch':''}">${esc(nKurz(f.place))}</b><span class="n">${esc(gNr(f))}</span><span class="s">${o.t?`<span${o.rot?' class="rot"':''}>${o.h||esc(o.t)}</span>`:''}${o.u?`<small${o.urot?' class="rot"':''}>${esc(o.u)}</small>`:''}</span></button></li>`;
 function gBand(){
  const B=data&&data.board;if(!B)return `<div class="leer"><p>${loadErr?'Die Flugtafel ist gerade nicht erreichbar.':'Lade Flüge …'}</p></div>`;
  if(nGestern())return '<div class="leer"><p>Der Plan für heute kommt gleich.</p><p class="kl">Die Flugtafel ist noch von gestern.</p></div>';
@@ -91,15 +91,15 @@ function gTag(){
 // ---------- Ankünfte und Abflüge: rechts die Meldung genau wie auf der Tafel des Flughafens ----------
 function gFluege(kind){
  const now=Date.now(),b=data.board;return (kind==='arr'?b.arrivals:b.departures).map(f=>{
-  const T=(f.info||'').replace(/gestar tet/i,'gestartet').trim(),aus=nAus(f),t=tOf(f.time),neu=fTime(f)-t>=15*60000;
-  if(kind==='arr'){const w=nAnk(f),l=w.da||aus?null:gLage(f);return{f,t,alt:w.da&&now-w.zeit>10*60000||aus&&t<now,o:{t:T||(w.da?w.t:/^landet \d/.test(w.t)&&Math.abs(w.zeit-t)>=5*60000?w.t:''),rot:aus,durch:aus,u:l?l.t:'',urot:!!(l&&l.rot),kl:l&&l.t==='im Landeanflug'||w.t==='landet gerade'?'jetzt':''}}}
-  const weg=nFrei(f),l=weg&&nPhase(f),c=deps().includes(f)&&!aus&&!weg?ciOf(f):null;
-  return{f,t,alt:weg&&now-fTime(f)>10*60000||aus&&t<now,o:{t:T||(weg?'gestartet':''),rot:aus||neu&&!weg||/versp|delay|umgeleitet|divert/i.test(T)&&!weg,durch:aus||neu&&nNeu(f),u:l?l.t:c&&c.s!=='todo'&&c.s!=='done'?'Check-in bis '+hmMs(c.close):''}};
+  const T=nMeld(f),aus=nAus(f),t=tOf(f.time),spaet=/versp|delay|umgeleitet|divert/i.test(T);
+  if(kind==='arr'){const w=nAnk(f),l=w.da||aus?null:gLage(f);return{f,t,alt:w.da&&now-w.zeit>10*60000||aus&&t<now,o:{t:T||(w.da?w.t:/^landet \d/.test(w.t)&&Math.abs(w.zeit-t)>=5*60000?w.t:''),rot:aus||spaet&&!w.da,durch:aus,u:l?l.t:'',urot:!!(l&&l.rot),kl:l&&l.t==='im Landeanflug'||w.t==='landet gerade'?'jetzt':''}}}
+  const weg=nFrei(f),l=weg&&nPhase(f);
+  return{f,t,alt:weg&&now-fTime(f)>10*60000||aus&&t<now,o:{t:T||(weg?'gestartet':''),rot:aus||spaet&&!weg,durch:aus,u:l?l.t:''}};   // nur der Abflug: der Check-in steht beim Check-in
  }).sort((x,y)=>x.t-y.t);
 }
 function gTafel(kind){
  const wort=kind==='arr'?'Ankünfte':'Abflüge';if(!data||!data.board)return `<div class="leer"><p>${loadErr?'Die Flugtafel ist gerade nicht erreichbar.':'Lade Flüge …'}</p></div>`;
- const X=gFluege(kind),stand=`Meldungen vom Flughafen, Stand ${hm(data.board.fetched||data.generated)}`,z=x=>gZeile(hmMs(x.t),x.f,{...x.o,kl:x.alt?'alt':x.o.kl});
+ const X=gFluege(kind),stand=`Meldungen vom Flughafen, Stand ${hm(data.board.fetched||data.generated)}`,z=x=>gZeile(nZeitT(x.f),x.f,{...x.o,neu:nSpaet(x.f)&&nNeu(x.f)&&!x.alt&&!nAus(x.f),kl:x.alt?'alt':x.o.kl});
  if(N.form!=='schmal'&&N.tab===kind)return `<div class="leg"><h2>${wort} heute</h2><span>${stand}</span></div>`+gSpalten($('#'+kind),X,{b:46,h:4.6,oben:52*N.z,z});
  const A=X.filter(x=>x.alt),R=X.filter(x=>!x.alt);
  return `<div class="tkopf">`+(N.form==='schmal'?'':`<h2 class="gr">${wort}</h2>`)+(A.length?`<button class="fertig" data-fr="${kind}" aria-expanded="${N.fr[kind]}"><span>${N.fr[kind]?'Frühere ausblenden':A.length===1?'1 früheren anzeigen':A.length+' frühere anzeigen'}</span></button>`:'')+`</div><ul class="li">${N.fr[kind]?A.map(z).join(''):''}${R.map(z).join('')}</ul>${R.length?'':'<p class="ende">Heute keine mehr.</p>'}<p class="stand">${stand}</p>`;
@@ -142,15 +142,15 @@ function gVor(){T.demo=performance.now();for(const f of T.F.values())f.g.remove(
 function gMehr(){
  const g=findFlight(N.mehr);if(!g)return '';const ab=g.kind==='dep',f=ab?g:data.board.departures.find(d=>nPaar(d)===g)||null,a=ab?nPaar(g):g,c=f&&deps().includes(f)?ciOf(f):null,w=nAnk(a),l=a&&!w.da?gLage(a):null,now=Date.now(),Z=[];
  const ci=()=>{if(c)Z.push(['Check-in',nAus(f)?'gestrichen':`${hmMs(c.open)} bis ${hmMs(c.close)}`,nAus(f)?'':now<c.open?`öffnet in ${nMin((c.open-now)/60000)}`:now<c.close?`noch ${nMin((c.close-now)/60000)}`:'ist zu'])};
- if(ab)ci();                                                            // Abflug: erst der Check-in, dann der Flieger dazu. Ankunft: erst die Landung, dann womit es weitergeht
+ const fl=()=>f&&Z.push(['Abflug',nAus(f)?'gestrichen':hmMs(fTime(f)),nAus(f)?`geplant war ${f.time}`:nFrei(f)?'ist weg':nNeu(f)?`geplant war ${f.time}`:'']);
+ if(ab)N.vonCi?ci():fl();                                               // zuerst das, wonach man geschaut hat: auf der Check-in-Seite der Check-in, bei den Abflügen der Abflug, bei den Ankünften die Landung
  if(a){
   const d=w.zeit-tOf(a.time),typ=[a.type,nP(a)&&nP(a).reg].filter(Boolean).join(', ');Z.push([w.da?'Gelandet':'Landet',w.aus?'gestrichen':w.da||/^landet \d/.test(w.t)?hmMs(w.zeit):w.t,w.aus||Math.abs(d)<60000?'':`geplant war ${a.time}`]);
   const wo=l?[l.t,w.wo&&w.wo!==l.t&&!l.t.includes(w.wo)&&w.wo!=='unterwegs'?w.wo:''].filter(Boolean).join(', '):w.wo;if(wo)Z.push(['Gerade',wo,'']);else if(nOhne(w))Z.push(['Radar','noch nicht erkannt','']);
   if(ab)Z.push(['Flieger',`${gNr(a)} aus ${nOrt(a.place)}`,typ]);else if(typ)Z.push(['Flieger',typ,'']);
  }else if(!nAus(f))Z.push(['Flieger','noch nicht sicher','']);
- if(!ab&&!w.aus)Z.push(['Weiter als',f?`${gNr(f)} nach ${nOrt(f.place)}`:'noch nicht sicher','']);
- if(!ab)ci();
- if(f)Z.push(['Abflug',nAus(f)?'gestrichen':hmMs(fTime(f)),nAus(f)?`geplant war ${f.time}`:nFrei(f)?'ist weg':nNeu(f)?`geplant war ${f.time}`:'']);
+ if(!ab&&!w.aus)Z.push(['Weiter als',f?`${gNr(f)} nach ${nOrt(f.place)}`:'noch nicht sicher',f&&!nAus(f)?'um '+hmMs(fTime(f)):'']);
+ if(ab&&N.vonCi)fl();
  if(g.info)Z.push(['Flughafen',`„${g.info}“`,'']);
  const p=nSicht(g)?g.p:a&&nSicht(a)?a.p:null;
  return `<div class="ko"><div class="wer"><b>${esc(nKurz(g.place))}</b><span><b>${ab?'nach':'aus'} ${esc(nOrt(g.place))}</b>${esc(gNr(g))}${g.airline?'<br>'+esc(g.airline):''}</span></div><button class="zu" aria-label="Schließen">${NKREUZ}</button></div><dl>${Z.map(([t,x,k])=>`<dt>${t}</dt><dd><b>${esc(x)}</b>${k?` <span>${esc(k)}</span>`:''}</dd>`).join('')}</dl>${p?`<button class="btn pri" data-zeig="${esc(p.hex)}">Am Radar zeigen</button>`:''}`;
@@ -201,7 +201,7 @@ $('#app').addEventListener('click',e=>{
  if(x=t('[data-tab]')){nFensterZu();if(N.tab===x.dataset.tab&&N.form==='schmal')$('#haupt').scrollTop=0;N.tab=x.dataset.tab;st.sel=st.selF=null;N.tipp=0;N.html={};render();if(N.form==='schmal')$('#haupt').scrollTop=0;return}
  if(x=t('[data-radar]')){N.radar=x.dataset.radar;N.tipp=0;st.sel=st.selF=null;store.set('gelbRadar',N.radar);if(/d$/.test(N.radar)){N.karte=N.radar;store.set('gelbKarte',N.karte)}return render()}
  if(x=t('[data-fr]')){N.fr[x.dataset.fr]=!N.fr[x.dataset.fr];return render()}
- if(x=t('[data-mehr]')){N.mehr=x.dataset.mehr;return gAuf('#mehr')}
+ if(x=t('[data-mehr]')){N.mehr=x.dataset.mehr;N.vonCi=!!x.closest('#band,#tag');return gAuf('#mehr')}
  if(t('[data-ein]')){const zu=nOffen();nFensterZu();if(!zu)gAuf('#nEin');gReiter()}
 });
 $('#mehr').addEventListener('click',e=>{const x=e.target.closest('[data-zeig]');if(x){const p=planes.find(p=>p.hex===x.dataset.zeig);gZu('#mehr');if(p)nKarte(p);return}if(e.target.id==='mehr'||e.target.closest('.zu'))gZu('#mehr')});
