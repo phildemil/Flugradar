@@ -488,7 +488,7 @@ function nZeichne(){
   const drei=N.sicht!=='tal'&&N.bild!=='2d',karte=N.sicht!=='tal'&&!drei;
   if(drei)sicher('3D',dZeigen);
   if(N.sicht!=='karte'){if(data&&!N.geht)sicher('Inntal',nTal);if(N.kommt)nTalKommt();if(!gr)fe('nRl',nRadarListe)}
-  if(karte){if(!N.mapInit&&KARTE.clientWidth){N.mapInit=true;setRange(st.range||100)}renderScope()}
+  if(karte){if(!N.mapInit&&KARTE.clientWidth){N.mapInit=true;setRange(st.range||100)}szene();renderScope()}
  });
  sicher('Laufschrift',nLauf);if(gr){fe('nTa',nTag);if(N.tagMin!==N.tagAlt){N.tagAlt=N.tagMin;requestAnimationFrame(nZeichne)}}
  if((gr||N.tab==='fl')&&data){if(gr||N.fl==='arr')fe('nFa',()=>nFluege('arr'));if(gr||N.fl==='dep')fe('nFd',()=>nFluege('dep'))}

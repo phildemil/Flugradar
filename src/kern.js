@@ -1,6 +1,6 @@
 // ================= Kern: Daten holen, Zeiten rechnen, flache Karte =================
 // Der Server liefert alles fertig: Flugtafel, Flieger mit Spur und die Zuordnung Flugzeug ↔ Flug. Hier wird nur gerechnet, was angezeigt wird.
-const FASSUNG='3.19 · 23.12.2026';                                       // bei jeder Änderung erhöhen
+const FASSUNG='3.20 · 23.12.2026';                                       // bei jeder Änderung erhöhen
 const SERVER='https://flugradar.phildemil.workers.dev';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -142,8 +142,8 @@ function vorbereiten(){
  spurMerken();const vor=st.sel?planes.find(x=>x.hex===st.sel&&!x.ghost):null;if(vor)lastSel=vor;
  planes=data.aircraft.filter(x=>x.lat!=null).map(x=>({...x,d:dist(x.lat,x.lon,apt.lat,apt.lon),fl:null,c:{k:null}}));
  zuSetzen();planes=planes.filter(p=>!p.far||p.fl);                       // weit weg: nur Flieger, die zu einem unserer Flüge gehören
- // Der gewählte Flieger sendet nicht mehr: höchstens 15 Minuten blass an der letzten Stelle stehen lassen, statt kommentarlos zu verschwinden
- if(st.sel&&!planes.some(x=>x.hex===st.sel)&&lastSel&&lastSel.hex===st.sel){const weg=lastSel.lostAt||data.generated;if(data.generated-weg<=15*60)planes.push({...lastSel,ghost:true,lostAt:weg,lastSeen:lastSel.lastSeen||lastSel.genAt})}
+ // Der gewählte Flieger sendet nicht mehr: höchstens 15 Minuten nach der letzten Position blass stehen lassen, statt kommentarlos zu verschwinden
+ if(st.sel&&!planes.some(x=>x.hex===st.sel)&&lastSel&&lastSel.hex===st.sel){const weg=lastSel.lostAt||lastSel.genAt||data.generated;if(data.generated-weg<=15*60)planes.push({...lastSel,ghost:true,lostAt:weg,lastSeen:lastSel.lastSeen||lastSel.genAt})}
  for(const p of planes)if(!p.ghost)p.genAt=data.generated;
  if(st.selF){const f=findFlight(st.selF),h=f&&f.p?f.p.hex:null;if(h!==st.sel&&(h||!planes.some(x=>x.hex===st.sel))){const neu=!st.sel;st.sel=h;if(h&&neu)insBild(f.p)}}
  if(st.sel&&!st.selF){const p=planes.find(x=>x.hex===st.sel);if(p&&p.fl)st.selF=fid(p.fl)}
@@ -378,7 +378,20 @@ function clampView(){
  view.cy=Math.max(-MAPLIM+hy,Math.min(MAPLIM-hy,view.cy));
 }
 const nMitte=weg=>$('#nMap').classList.toggle('weg',weg);
-const verschoben=()=>!st.range&&(Math.hypot(view.cx,view.cy)>8*view.u||Math.abs(view.u*(Math.min(VW,VH)/2-14)/(store.get('range',100)||100)-1)>.04);   // ein Antippen mit unruhigem Finger zählt nicht
+const verschoben=()=>!SZ.an;
+// Die Karte rückt von selbst das ins Bild, was zählt: Innsbruck und die Flieger in der Nähe, sonst den nächsten unserer Flüge, sonst den eingestellten Umkreis.
+// Beim Öffnen immer, danach nur, solange niemand selbst schiebt, vergrößert oder einen Flieger wählt. Der Knopf zum Zentrieren schaltet es wieder ein
+const SZ={an:true,vor:0,raf:0};
+function szene(){
+ const neu=Date.now()-SZ.vor>5000;SZ.vor=Date.now();if(neu&&!st.sel)SZ.an=true;if(!SZ.an||st.sel||!KARTE.clientWidth)return;
+ VW=KARTE.clientWidth;VH=KARTE.clientHeight||400;const L=planes.filter(p=>kindOf(p)!=='oth'&&!p.ghost&&(!p.ground||p.d<15)),nah=L.filter(p=>p.d<90),F=nah.length?nah:L.filter(p=>!p.ground).sort((a,b)=>a.d-b.d).slice(0,1),halb=Math.min(VW,VH)/2-14;
+ let z;if(!F.length)z={cx:0,cy:0,u:(store.get('range',100)||100)/halb};
+ else{const P=[[0,0],...F.map(p=>km(...livePos(p)))],X=P.map(q=>q[0]),Y=P.map(q=>q[1]),x0=Math.min(...X),x1=Math.max(...X),y0=Math.min(...Y),y1=Math.max(...Y),rx=VW<520?150:300,ry=170;
+  z={cx:(x0+x1)/2,cy:(y0+y1)/2,u:Math.max((x1-x0)/Math.max(80,VW-rx),(y1-y0)/Math.max(80,VH-ry),32/halb)}}
+ const raus=F.some(p=>{const [a,b]=km(...livePos(p)),x=px(a),y=py(b);return x<50||y<60||x>VW-90||y>VH-40}),da=Math.abs(z.u/view.u-1)<.45&&Math.hypot(z.cx-view.cx,z.cy-view.cy)<.22*Math.min(VW,VH)*view.u;
+ if(neu||matchMedia('(prefers-reduced-motion:reduce)').matches){if(neu||raus||!da)Object.assign(view,z);return}
+ if(!raus&&da||SZ.raf)return;const v={...view},t0=performance.now(),S=t=>{const k=Math.min(1,Math.max(0,(t-t0)/900)),e=k*k*(3-2*k);if(!SZ.an||document.hidden){SZ.raf=0;return}view.cx=v.cx+(z.cx-v.cx)*e;view.cy=v.cy+(z.cy-v.cy)*e;view.u=v.u*(z.u/v.u)**e;renderScope();SZ.raf=k<1?requestAnimationFrame(S):0};SZ.raf=requestAnimationFrame(S);
+}
 function setRange(r){const s=KARTE;VW=s.clientWidth||400;VH=s.clientHeight||400;view.cx=0;view.cy=0;view.u=r/(Math.min(VW,VH)/2-14)}
 let BUBS=[];
 // Schlichte Beschriftung: nur die Flugnummer neben dem Flieger. Überlappt sie überall, bleibt sie weg
@@ -525,7 +538,7 @@ function zoomAt(f,sx,sy){
  const nu=Math.min(20,Math.max(.03,view.u*f));
  const kx=view.cx+(sx-VW/2)*view.u,ky=view.cy+(sy-VH/2)*view.u;
  view.u=nu;view.cx=kx-(sx-VW/2)*nu;view.cy=ky-(sy-VH/2)*nu;
- st.range=0;renderScopeSoon();
+ st.range=0;SZ.an=false;renderScopeSoon();
 }
 {
  const box=KARTE,pts=new Map();let moved=0,last=null;
@@ -535,7 +548,7 @@ function zoomAt(f,sx,sy){
  box.addEventListener('pointermove',e=>{
   if(!pts.has(e.pointerId))return;
   const prev=pts.get(e.pointerId),cur=pos(e);pts.set(e.pointerId,cur);
-  if(pts.size===1){view.cx-=(cur[0]-prev[0])*view.u;view.cy-=(cur[1]-prev[1])*view.u;moved+=Math.hypot(cur[0]-prev[0],cur[1]-prev[1]);st.range=0;renderScopeSoon()}
+  if(pts.size===1){view.cx-=(cur[0]-prev[0])*view.u;view.cy-=(cur[1]-prev[1])*view.u;moved+=Math.hypot(cur[0]-prev[0],cur[1]-prev[1]);if(moved>6)SZ.an=false;st.range=0;renderScopeSoon()}
   else if(pts.size===2){
    const [a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]),mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;
    if(last){view.cx-=(mx-last.mx)*view.u;view.cy-=(my-last.my)*view.u;zoomAt(last.d/d,mx,my)}
@@ -551,7 +564,7 @@ function zoomAt(f,sx,sy){
  // Eine Leiste für beide Karten. Zentrieren ist nur da, solange die Karte verschoben oder vergrößert ist
  const drei=()=>N.bild==='3d',klick=(id,f)=>$(id).addEventListener('click',()=>{N.tipp=Date.now();f()});
  klick('#zin',()=>drei()?dNaeher(1.5):zoomAt(1/1.5,VW/2,VH/2));klick('#zout',()=>drei()?dNaeher(1/1.5):zoomAt(1.5,VW/2,VH/2));
- klick('#zhome',()=>{if(drei())return dZurueck();st.range=store.get('range',100)||100;setRange(st.range);renderScope()});
+ klick('#zhome',()=>{if(drei())return dZurueck();st.range=store.get('range',100)||100;st.sel=st.selF=null;SZ.an=true;SZ.vor=0;szene();render();renderScope()});
  window.addEventListener('resize',renderScopeSoon);
 }
 setInterval(()=>{if(!document.hidden&&KARTE.clientWidth&&!KARTE.classList.contains('drag'))sicher('Karte',renderScope)},1000);
@@ -563,11 +576,11 @@ function fitTrack(p,dazu){
  // Platz, den das Infofenster verdeckt, freihalten (Handy: unten oder oben, breit: seitlich)
  const b=$('#rinfo'),on=b.classList.contains('on'),wide=VW>=520,side=on&&wide?b.offsetWidth+16:0,low=on&&!wide?b.offsetHeight+14:0,L=b.classList.contains('sl'),top=b.classList.contains('top');
  view.u=Math.min(20,Math.max(.03,(x1-x0)/Math.max(80,VW-(wide?90:70)-Math.max(side,wide?62:62)),(y1-y0)/Math.max(80,VH-90-low)));
- const q=nSperr(),ob=q?q[3]+22:0;if(q&&!low)view.u=Math.min(20,Math.max(.03,(x1-x0)/Math.max(80,VW-150-side),(y1-y0)/Math.max(80,VH-ob-44)));view.cx=(x0+x1)/2+(side?(L?-1:1)*side/2:0)*view.u;view.cy=(y0+y1)/2+(top?-1:1)*low/2*view.u-(q&&!low?(ob-44)/2*view.u:0);if(q&&!dazu){const D=planes.filter(o=>{if(o===p||kindOf(o)==='oth'||o.lat==null)return false;const [a,b]=km(...livePos(o)),x=px(a),y=py(b);return x>q[0]-16&&x<q[2]+16&&y>-60&&y<q[3]+16});if(D.length)return fitTrack(p,D)}st.range=0;renderScope();
+ const q=nSperr(),ob=q?q[3]+22:0;if(q&&!low)view.u=Math.min(20,Math.max(.03,(x1-x0)/Math.max(80,VW-150-side),(y1-y0)/Math.max(80,VH-ob-44)));view.cx=(x0+x1)/2+(side?(L?-1:1)*side/2:0)*view.u;view.cy=(y0+y1)/2+(top?-1:1)*low/2*view.u-(q&&!low?(ob-44)/2*view.u:0);if(q&&!dazu){const D=planes.filter(o=>{if(o===p||kindOf(o)==='oth'||o.lat==null)return false;const [a,b]=km(...livePos(o)),x=px(a),y=py(b);return x>q[0]-16&&x<q[2]+16&&y>-60&&y<q[3]+16});if(D.length)return fitTrack(p,D)}st.range=0;SZ.an=false;renderScope();
 }
 // Nah an den Flieger heran: am Boden so weit, dass man das Rollen sieht
 function zoomPlane(p){
- if(!p||!VW)return;const [kx,ky]=km(...livePos(p));view.cx=kx;view.cy=ky;view.u=(p.ground?2.5:25)/(Math.min(VW,VH)/2);st.range=0;justSel=true;placeInfo(p);renderScope();
+ if(!p||!VW)return;const [kx,ky]=km(...livePos(p));view.cx=kx;view.cy=ky;view.u=(p.ground?2.5:25)/(Math.min(VW,VH)/2);st.range=0;SZ.an=false;justSel=true;placeInfo(p);renderScope();
 }
 function insBild(p){
  if(!p||!VW)return;const [kx,ky]=km(p.lat,p.lon),x=px(kx),y=py(ky);

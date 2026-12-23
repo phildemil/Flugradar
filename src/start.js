@@ -10,6 +10,7 @@ setInterval(laden,15000);setInterval(syncHolen,300000);setInterval(fassungPruefe
 let wegSeit=0;
 document.addEventListener('visibilitychange',()=>{                      // zurück in der App: sofort frisch holen; war sie länger zu, gilt auch das Radarbild von vorhin nicht mehr
  if(document.hidden){wegSeit=Date.now();return}
+ if(wegSeit&&Date.now()-wegSeit>600000){st.sel=st.selF=null;lastSel=null;MINI=null}                    // nach zehn Minuten ist auch die Auswahl von vorhin überholt
  if(wegSeit&&Date.now()-wegSeit>60000){for(const f of T.F.values())f.g.remove();T.F.clear();N.talBis=0;render()}wegSeit=0;
  LIVE.weiter=0;laden();syncHolen();fassungPruefen();
 });

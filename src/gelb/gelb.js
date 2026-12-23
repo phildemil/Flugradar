@@ -2,7 +2,7 @@
 // Gelb = offen, Schwarz = schließt gleich, Weiß = kommt noch. Das Loch im Anhänger ist gefüllt, sobald der Flieger da ist. Rot steht nur, wenn etwas nicht nach Plan läuft.
 // Daten, Zeiten, Karte und Inntal sind dieselben wie im Original (kern.js, radar.js, logik.js), hier steht nur, wie es aussieht.
 const TAFEL=/[?&](tag|tafel)\b/.test(location.search);
-const N={form:'schmal',z:1,html:{},pfad:'gelb/',tab:TAFEL?'ci':'alles',radar:store.get('gelbRadar','auto'),karte:store.get('gelbKarte','2d'),bild:'2d',sicht:'2d',tipp:0,mehr:null,fr:{ci:false,arr:false,dep:false},mapInit:false,wetter:null,anp:false,tafel:TAFEL,beide:false,radH:0,talH:0,talBis:0,kreis:'',thema:store.get('neuThema','auto'),wach:store.get('neuWach',false)};
+const N={form:'schmal',z:1,html:{},pfad:'gelb/',tab:TAFEL?'ci':'alles',radar:store.get('gelbRadar','auto'),karte:store.get('gelbKarte','2d'),bild:'2d',sicht:'2d',tipp:0,mehr:null,fr:{ci:false,arr:false,dep:false},mapInit:false,wetter:null,anp:false,tafel:TAFEL,beide:false,radH:0,talH:0,talBis:0,thema:store.get('neuThema','auto'),wach:store.get('neuWach',false)};
 Object.assign(MASS,{lab:8.6,schrift:'B612,Verdana,sans-serif',schmal:'B612,Verdana,sans-serif'});
 const GLEICH=10;                                                        // so viele Minuten vorher gilt „schließt gleich“ und „öffnet gleich“
 const GFL=`<svg viewBox="-7 -7 14 14" aria-hidden="true"><path d="${PLANE}" transform="rotate(180)" fill="currentColor"/></svg>`;
@@ -132,7 +132,7 @@ function gRadar(){
  }else if(s==='3d')sicher('3D',dZeigen);
  else if(KARTE.clientWidth){
   if(!N.mapInit){N.mapInit=true;setRange(st.range||100)}
-  const k=planes.filter(gKreist),h=k.map(p=>p.hex).join();if(h&&h!==N.kreis&&!st.sel)setRange(Math.max(40,...k.map(p=>p.d*1.35)));N.kreis=h;renderScope();   // kreist einer, rückt die Karte so, dass man ihn sieht
+  szene();renderScope();
  }
  if(N.form==='schmal')sicher('Danach',()=>nSet('danach',s==='tal'?gDanach():''));
 }
