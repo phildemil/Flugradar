@@ -1,0 +1,23 @@
+name: Rufzeichen
+on:
+  workflow_dispatch:
+    inputs:
+      tage: { description: 'Tage, durch Leerzeichen getrennt', required: true }
+permissions: { contents: read }
+jobs:
+  liste:
+    runs-on: ubuntu-latest
+    outputs: { tage: "${{ steps.t.outputs.tage }}" }
+    steps:
+      - id: t
+        env: { T: "${{ inputs.tage }}" }
+        run: echo "tage=$(printf '%s\n' $T | grep -E '^20[0-9]{2}-[0-9]{2}-[0-9]{2}$' | jq -Rcn '[inputs]')" >> "$GITHUB_OUTPUT"
+  tag:
+    needs: liste
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy: { fail-fast: false, max-parallel: 4, matrix: { tag: "${{ fromJSON(needs.liste.outputs.tage) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - env: { GH_TOKEN: "${{ github.token }}", TAG: "${{ matrix.tag }}" }
+        run: python3 scripts/rufzeichen.py "$TAG" > "$TAG.json" && cat "$TAG.json"
