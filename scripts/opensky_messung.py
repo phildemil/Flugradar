@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Läuft zu Hause (Home Assistant) und macht zweierlei:
-1. Schickt rund um jeden Abflug alle 4 Sekunden die Positionen von adsb.fi an den Bandplan-Server. Dort hört eine Antenne direkt am Flughafen mit, auch beim Rollen.
+1. Fragt adsb.fi nach den Fliegern, die der Bandplan-Server gerade sucht, und schickt ihm ihre Positionen: in Innsbruck rund um Start und Landung, sonst dort, wo unsere Ankünfte starten.
+   Wo und wie oft gefragt wird, sagt der Server (/suche). Deshalb muss diese Datei bei Änderungen nicht mehr getauscht werden.
    adsb.fi ist für private, nicht kommerzielle Zwecke frei. Braucht den Bandplan-Code in der Datei bandplan_code.txt neben dem Skript.
 2. Misst, ob OpenSky Abflüge in Innsbruck früher sieht als der Bandplan-Server.
 
@@ -132,60 +133,84 @@ def frage(z):
     z["stand"] = {k: v for k, v in S.items() if jetzt - v[0] < 7200}
 
 
-ADSBFI = os.environ.get("ADSBFI", "https://opendata.adsb.fi/api/v3/lat/47.2602/lon/11.3439/dist/20")
+ADSBFI = os.environ.get("ADSBFI", "https://opendata.adsb.fi/api/v3")
 CODE = os.environ.get("BANDPLAN_CODE", os.path.join(os.path.dirname(os.path.abspath(__file__)), "bandplan_code.txt"))
 FELDER = ("hex", "flight", "r", "t", "lat", "lon", "alt_baro", "alt_geom", "gs", "track", "true_heading", "baro_rate", "geom_rate")
 
 
-def schluessel(z):   # den Code nur einmal einlösen, danach gilt der Schlüssel
+def schluessel(z):   # den Code nur einmal einlösen, danach gilt der Schlüssel. Stimmt er nicht, 15 Minuten Ruhe
     if not z.get("schluessel"):
+        if time.time() < z.get("code_pause", 0):
+            raise PermissionError
         with open(CODE, encoding="utf-8") as f:
             code = f.read().strip()
+        z["code_pause"] = time.time() + 900
         z["schluessel"] = hole(SERVER + "/code", 10, {"Content-Type": "application/json"}, json.dumps({"code": code}).encode())[0]["schluessel"]
+        z["code_pause"] = 0
     return z["schluessel"]
 
 
-def funken(z, ende, takt=4):
-    alt, L = {}, {f["hex"] for f in z.get("abfluege") or [] if f["hex"]}
+def umkreis(f):   # nur Zahlen kommen in die Adresse
+    return f"{ADSBFI}/lat/{float(f['lat']):.4f}/lon/{float(f['lon']):.4f}/dist/{min(25, max(1, int(f['dist'])))}"
+
+
+def funken(z, ende):
+    """Führt aus, was der Server wissen will (/suche): welche Umkreise, wie oft, welche Flieger. Höchstens eine Abfrage je 1,2 s."""
+    alt, S, geholt, dran = {}, {}, 0, {}
+    n = z.setdefault("funk", {})
+    if time.time() < n.get("pause", 0):
+        return
     while time.time() < ende:
         t0 = time.time()
         try:
-            d, _ = hole(ADSBFI, 8); jetzt = d["now"] / 1000 if d["now"] > 1e11 else d["now"]; ac = []
+            if t0 - geholt > 20:
+                S, geholt = hole(SERVER + "/suche", 8)[0], t0
+            F = S.get("fragen") or []
+            if not F:
+                return
+            f = min(F, key=lambda f: dran.get(f["ort"], 0))
+            if dran.get(f["ort"], 0) > t0:
+                time.sleep(max(0.1, min(dran[f["ort"]] - t0, 5))); continue
+            dran[f["ort"]] = t0 + max(4, float(f["takt"]))
+            d, _ = hole(umkreis(f), 8); jetzt = d["now"] / 1000 if d["now"] > 1e11 else d["now"]; ac = []
             for a in d.get("ac") or d.get("aircraft") or []:
                 at = jetzt - (a.get("seen_pos") or 0)
-                if a.get("hex") in L and a.get("lat") is not None and at > alt.get(a["hex"], 0) + 1 and jetzt - at < 45:
+                unser = a.get("hex") in S["hex"] or (a.get("flight") or "").strip() in S["cs"] or (a.get("r") or "").replace("-", "") in S["reg"]
+                if unser and a.get("lat") is not None and at > alt.get(a["hex"], 0) + 1 and jetzt - at < 45:
                     alt[a["hex"]] = at; ac.append({**{k: a[k] for k in FELDER if k in a}, "at": round(at, 1)})
             if ac:
                 hole(SERVER + "/funk", 8, {"Content-Type": "application/json", "Authorization": "Bearer " + schluessel(z)}, json.dumps({"ac": ac}).encode())
-                z["funk"] = {"zuletzt": round(time.time()), "gesendet": (z.get("funk") or {}).get("gesendet", 0) + len(ac), "fehler": None}
+                n.update(zuletzt=round(time.time()), gesendet=n.get("gesendet", 0) + len(ac), fehler=None)
+                O = n.setdefault("orte", {}); O[f["ort"]] = O.get(f["ort"], 0) + len(ac)
         except urllib.error.HTTPError as e:
-            z.setdefault("funk", {})["fehler"] = f"HTTP {e.code} {e.url.split('?')[0]}"
+            n["fehler"] = f"HTTP {e.code} {e.url.split('?')[0]}"
             if e.code == 401:
                 z.pop("schluessel", None)
             if e.code in (403, 429):   # nicht nachbohren
+                if e.url.startswith(ADSBFI):
+                    n["pause"] = time.time() + 600
                 return
+        except (FileNotFoundError, PermissionError) as e:
+            n["fehler"] = "bandplan_code.txt fehlt" if isinstance(e, FileNotFoundError) else "Der Code in bandplan_code.txt stimmt nicht"
+            return
         except Exception as e:
-            z.setdefault("funk", {})["fehler"] = type(e).__name__ + (": bandplan_code.txt fehlt" if isinstance(e, FileNotFoundError) else "")
-            if isinstance(e, FileNotFoundError):
-                return
-        time.sleep(max(1, takt - (time.time() - t0)))
+            n["fehler"] = type(e).__name__
+        time.sleep(max(0.1, 1.2 - (time.time() - t0)))
 
 
 def messen():
-    z = lade(); start = time.time(); funk = None
+    z = lade(); start = time.time()
     try:
         L = abfluege(z)
     except Exception as e:
         z["fehler"] = "Bandplan: " + type(e).__name__; L = z.get("abfluege") or []
-    if faellig(L):
-        funk = threading.Thread(target=funken, args=(z, start + 50), daemon=True); funk.start()
+    funk = threading.Thread(target=funken, args=(z, start + 50), daemon=True); funk.start()
     while faellig(L):
         frage(z); sichere(z)
         if time.time() - start + PAUSE > 45:
             break
         time.sleep(PAUSE)
-    if funk:
-        funk.join(max(0, start + 52 - time.time()))
+    funk.join(max(0, start + 52 - time.time()))
     sichere(z)
 
 
@@ -219,7 +244,7 @@ def bericht():
     bo = sum(1 for f in A if f["os_boden"] and not f["wir_boden"])
     print(f"Bisher {len(A)} Abflüge an {len(z['tage'])} Tagen: OpenSky {fr}-mal früher, Bandplan {sp}-mal früher, {len(A) - fr - sp}-mal gleich. Nur OpenSky sah ihn schon am Boden: {bo}-mal.")
     if z.get("funk"):
-        print(f"adsb.fi: {z['funk'].get('gesendet', 0)} Positionen an den Bandplan geschickt" + (f", letzter Fehler: {z['funk']['fehler']}" if z["funk"].get("fehler") else ""))
+        print(f"adsb.fi: {z['funk'].get('gesendet', 0)} Positionen an den Bandplan geschickt" + (" (" + ", ".join(f"{o} {n}" for o, n in z["funk"]["orte"].items()) + ")" if z["funk"].get("orte") else "") + (f", letzter Fehler: {z['funk']['fehler']}" if z["funk"].get("fehler") else ""))
     print(f"OpenSky-Abfragen heute: {z.get('abfragen', {}).get('n', 0)}, erlaubt {GRENZE + GRENZE // 19}" + (f", letzter Fehler: {z['fehler']}" if z.get("fehler") else ""))
 
 

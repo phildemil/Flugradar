@@ -802,6 +802,8 @@ function tkWanted(board, csi, adb, snap, near, now, keys, zu, eigen) {   // Eint
   }
   return { cs, regs };
 }
+// Passt ein gesehener Flieger zu dem, was gesucht wird? Rufzeichen mit Flugnummer geht vor, sonst das Kennzeichen
+function knVon(w, a) { const k1 = w.cs.get(a.cs) || null, k2 = w.regs.get((a.reg || '').replace(/-/g, '')) || null; return k2 && !(k1 && k1[4]) && (k2[5] || !(a.ground === false && !k1)) ? k2 : k1; }
 function tkPoint(tr, a, t) {   // Punkt anhängen, Geraden ausdünnen
   const p = [a.lat, a.lon, t, a.ground ? 0 : a.alt], P = tr.p, l = P[P.length - 1], v = P[P.length - 2];
   if (l && (t <= l[2] || distKm(l[0], l[1], p[0], p[1]) < (a.ground ? 0.05 : 0.3))) return;
@@ -832,6 +834,7 @@ export class Tracker {
     if (u.pathname === '/code') return json(...await this.code(await req.json().catch(() => ({}))));
     if (u.pathname === '/plan') return json(await this.plan(now));
     if (u.pathname === '/push') return json(...await (req.method === 'POST' ? this.abo(await req.json().catch(() => ({}))) : this.pushSchluessel().then(v => [{ key: v.pub }])));
+    if (u.pathname === '/suche') return json(this.suche(now, (await this.L.get('obs')).deps || {}));
     if (u.pathname === '/funk') return json(...await this.funk(req));
     if (u.pathname === '/fehler') { await this.fehler(await req.text()); return new Response(null, { status: 204, headers: CORS }); }
     const snap = await this.L.get('snap');
@@ -871,22 +874,42 @@ export class Tracker {
   }
   // ---- Welche Quelle sah einen Abflug zuerst? Getrennt für die bisherigen Netze und adsb.fi von zu Hause, ab der Landung davor. [Zeit der Position, Zeit des Empfangs, am Boden, Höhe ft] ----
   woher(hex, q, at, ground, a) {
-    const z = this.T.z; if (!z || !z.m || distKm(a.lat, a.lon, APT.lat, APT.lon) > 45) return; const e = Object.entries(z.m).find(([k, v]) => k[0] === 'd' && v.hex === hex && !v.ziel); if (!e) return;
-    const an = Object.entries(z.m).find(([k, v]) => k[0] === 'a' && v.hex === hex && v.land); if (an && at < an[1].land + 600) return;
+    const z = this.T.z; if (!z || !z.m) return; const M = Object.entries(z.m), d = distKm(a.lat, a.lon, APT.lat, APT.lon), an = M.find(([k, v]) => k[0] === 'a' && v.hex === hex && (!v.land || at < v.land + 600));
+    const e = an || d <= 45 && M.find(([k, v]) => k[0] === 'd' && v.hex === hex && !v.ziel); if (!e) return;   // Ankünfte: ab wann am Abflughafen gesehen, und wann hier am Boden (da)
     const W = this.c.woher || (this.c.woher = {}), k = z.day + ' ' + e[0], w = W[k] || (W[k] = {}), o = w[q] || (w[q] = { n: 0, erste: null, luft: null, zuletzt: 0 }); if (at <= o.zuletzt + 0.5) return;
-    const p = [Math.round(at), Math.round(Date.now() / 1000), !!ground, ground ? 0 : a.alt]; o.n++; o.zuletzt = at; if (!o.erste) o.erste = p; if (!ground && !o.luft) o.luft = p;
+    const p = [Math.round(at), Math.round(Date.now() / 1000), !!ground, ground ? 0 : a.alt]; o.n++; o.zuletzt = at; if (!o.erste) o.erste = p; if (!ground && !o.luft) o.luft = p; if (an) { if (ground && d < 15) o.da = o.da || p; else if (d < 45) o.tief = p; }
     if (p[1] - (this.c.woherT || 0) > 20 || o.n < 3) { this.c.woherT = p[1]; this.L.get('woher').then(alt => this.L.put('woher', Object.fromEntries(Object.entries({ ...alt, ...W }).slice(-120)))).catch(() => {}); }
   }
   // ---- Positionen rund um Innsbruck von zu Hause (scripts/opensky_messung.py fragt adsb.fi): dort hört eine Antenne direkt am Flughafen mit, auch beim Rollen und beim Start nach Westen ----
-  // Nur mit Schlüssel, nur im Umkreis von 45 km, nur frische Meldungen, und nur Flieger, die der Server schon einem Flug zugeordnet hat
+  // Was gefragt wird, bestimmt der Server (/suche), das Skript zu Hause führt es nur aus: Innsbruck alle 4 s rund um Start und Landung, die Abflughäfen unserer Ankünfte alle 30 s, bis der Flieger in der Luft gesehen wurde
+  suche(now, deps) {
+    const T = this.T, b = T.b, s = now / 1000, M = 60000, leer = { fragen: [], hex: [], cs: [], reg: [] }; if (!b || b.day !== wien(now).slice(0, 10)) return leer;
+    const m = (T.z && T.z.day === b.day && T.z.m) || {}, w = this.c.w || { cs: new Map(), regs: new Map() }, zeit = f => { const x = /(\d{1,2}:\d{2})/.exec(f.info || ''); return viennaMs(b.day, x ? x[1] : f.time); };
+    const ab = (b.departures || []).some(f => {
+      const o = m[zuId('D', f)], i = f.info || '', t = zeit(f); if (!o || !o.hex || zuWeg(f)) return false; if (o.weg) return s < o.weg + 180; if (/gestar ?tet|abgeflogen/i.test(i)) return now < t + 15 * M;
+      return now > t - 3 * M && now < t + 40 * M || /gate ?geschl/i.test(i) && now < t + 90 * M;
+    }), an = (b.arrivals || []).some(f => {
+      const o = m[zuId('A', f)], a = o && T.t[o.hex] && T.t[o.hex].a; if (!a || zuWeg(f)) return false; return o.land ? s < o.land + 120 : s - a.at < 600 && distKm(a.lat, a.lon, APT.lat, APT.lon) < 70;
+    }), fern = new Map();
+    for (const f of b.arrivals || []) {
+      const ap = apVon(f), O = OBS_APT[ap], o = m[zuId('A', f)], a = o && T.t[o.hex] && T.t[o.hex].a; if (!O || zuWeg(f) || /gelandet/i.test(f.info || '') || o && o.land || a && !a.ground && s - a.at < 900) continue;   // schon in der Luft: ab hier verfolgen ihn die bisherigen Netze
+      const D = deps[flugKey(f.flights[0]) + '@' + b.day], start = D && D.kind === 'Start' ? Date.parse(D.dep) : null, plan = abGeschaetzt(b, f), spaet = Math.max(0, zeit(f) - viennaMs(b.day, f.time));
+      if (start ? now > start + 20 * M : now < plan - 50 * M || now > plan + spaet + 60 * M) continue; const q = Math.abs(now - (start || plan + spaet)); if (!(fern.get(ap) < q)) fern.set(ap, q);
+    }
+    const fragen = [...fern].sort((x, y) => x[1] - y[1]).slice(0, 8).map(([ap]) => ({ ort: ap, lat: OBS_APT[ap][0], lon: OBS_APT[ap][1], dist: 8, takt: 30 })); if (ab || an) fragen.unshift({ ort: APT.iata, lat: APT.lat, lon: APT.lon, dist: 20, takt: 4 });
+    const will = L => [...L].filter(([, k]) => k && k[0] === 'A' && fern.has(k[2])).map(([x]) => x);
+    return { fragen, hex: fragen.length ? [...new Set(Object.values(m).filter(o => !o.ziel).map(o => o.hex))] : [], cs: will(w.cs), reg: will(w.regs) };
+  }
+  // Nur mit Schlüssel, nur frische Meldungen. Rund um Innsbruck nur Flieger, die schon einem Flug zugeordnet sind, am Abflughafen auch die gesuchten Rufzeichen und Kennzeichen
   async funk(req) {
     const z = await this.L.get('zugang'), k = (req.headers.get('Authorization') || '').replace(/^Bearer /, ''); if (!z.hash || k.length !== 64 || k !== z.schluessel) return [{ error: 'Code nötig' }, 401];
     const j = await req.json().catch(() => null), T = this.T, s = Date.now() / 1000, H = new Set(Object.values((T.z && T.z.m) || {}).map(o => o.hex)); let n = 0; if (!j || !Array.isArray(j.ac)) return [{ error: 'kein JSON' }, 400];
     for (const raw of j.ac.slice(0, 60)) {
-      const a = raw && slim(raw), at = num(raw && raw.at); if (!a || !H.has(a.hex) || at == null || at > s + 5 || s - at > 60 || distKm(a.lat, a.lon, APT.lat, APT.lon) > 45) continue;
+      const a = raw && slim(raw), at = num(raw && raw.at); if (!a || !a.hex || at == null || at > s + 5 || s - at > 60) continue;
+      const kn = this.c.w ? knVon(this.c.w, a) : null, O = kn && kn[0] === 'A' && OBS_APT[kn[2]]; if (!(H.has(a.hex) && distKm(a.lat, a.lon, APT.lat, APT.lon) <= 45) && !(O && distKm(a.lat, a.lon, ...O) <= 35)) continue;
       this.woher(a.hex, 'zuhause', at, a.ground, a); const o = T.t[a.hex]; if (o && o.a && at < o.a.at + 1) continue; const alt = o && o.a, x = o || (T.t[a.hex] = { p: [], a: null, kn: null });
       if (alt && (alt.ground && at - alt.at > 1200 || a.cs && alt.cs && a.cs !== alt.cs)) x.p = [];   // neuer Flug, neue Spur
-      x.a = { ...a, cs: a.cs || (alt && alt.cs) || '', reg: a.reg || (alt && alt.reg) || '', at }; for (const w of ['seen', 'desc', 'rt']) delete x.a[w]; tkPoint(x, x.a, at); n++;
+      x.a = { ...a, cs: a.cs || (alt && alt.cs) || '', reg: a.reg || (alt && alt.reg) || '', at }; for (const w of ['seen', 'desc', 'rt']) delete x.a[w]; if (O) x.kn = kn; tkPoint(x, x.a, at); n++;
     }
     this.c.funk = { t: Math.round(s), n: ((this.c.funk || {}).n || 0) + n }; return [{ ok: true, n }];
   }
@@ -992,7 +1015,7 @@ export class Tracker {
     if (!c.csi || now - c.csiAt > 600000) { c.csi = csiMap(await this.L.get('csi'), await this.L.get('verz')); c.keys = csKeys(await this.L.get('cslog')); c.csiAt = now; }
     const w = board && board.day ? tkWanted(board, c.csi, adb, snap, obs.near, now, c.keys, T.z, obs.eigen) : { cs: new Map(), regs: new Map() };
     for (const x of Object.values(T.t)) if (x.a.cs && s - x.a.at < 1200 && !w.cs.has(x.a.cs)) w.cs.set(x.a.cs, x.kn);
-    T.w = w.cs.size + w.regs.size;
+    T.w = w.cs.size + w.regs.size; c.w = w;
     for (const [h, x] of Object.entries(T.t)) if (s - x.a.at > 1500) delete T.t[h];
     const fertig = async () => { T.z = zuordnen(T.z, { board, trk: T.t, bound: obs.bound, eigen: obs.eigen, snap, adb, now }); T.at = Math.floor(s); await this.s.storage.put('tr', T); };
     if (!T.w) { T.err = null; await fertig(); return 120000; }
@@ -1008,7 +1031,7 @@ export class Tracker {
       for (const raw of J.ac || []) {
         const a = slim(raw); if (!a || !a.hex) continue;
         const at = at0 - (a.seen || 0); if (at0 - at > 300) continue; this.woher(a.hex, 'bisher', at, a.ground, a);
-        const k1 = w.cs.get(a.cs) || null, k2 = w.regs.get((a.reg || '').replace(/-/g, '')) || null, kn = k2 && !(k1 && k1[4]) && (k2[5] || !(a.ground === false && !k1)) ? k2 : k1, o = T.t[a.hex];
+        const kn = knVon(w, a), o = T.t[a.hex];
         if (o && o.a.cs !== a.cs && a.cs && o.a.cs && at - o.a.at > 0) delete T.t[a.hex];   // neues Rufzeichen: neuer Flug, neue Spur
         const x = T.t[a.hex] || (T.t[a.hex] = { p: [], a: null, kn }); if (x.a && at < x.a.at) continue;
         delete a.seen; delete a.desc; x.a = { ...a, at }; x.kn = kn || x.kn; tkPoint(x, a, at);
@@ -1156,7 +1179,7 @@ export default {
       return tracker(env, p, { method: 'POST', body, headers: { Authorization: request.headers.get('Authorization') || '' } });
     }
     if (request.method !== 'GET') return json({ error: 'nicht erlaubt' }, 405);
-    if (['/settings', '/push', '/plan', '/stand'].includes(p)) return tracker(env, p);
+    if (['/settings', '/push', '/plan', '/stand', '/suche'].includes(p)) return tracker(env, p);
     if (p !== '/state') return json({ ok: true, info: 'Bandplan, privates Projekt: ' + SEITE + '/Flugradar/' });
     // net=fia oder net=lol: nur dieses eine Radarnetz zeigen (zum Vergleichen)
     const full = url.searchParams.get('tr') === '1', net = { fia: 'FlyItalyADSB', lol: 'adsb.lol' }[url.searchParams.get('net')] || null, now = Date.now(), nets = {};
