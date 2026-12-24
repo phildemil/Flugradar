@@ -45,6 +45,7 @@ Beim nächsten Versuch in der App lässt sich ein neuer festlegen.
 ## Datenquellen
 
 - Flugtafel: [Flughafen Innsbruck](https://www.innsbruck-airport.com/)
+- Data: [planedata.io](https://planedata.io/) mit [The OpenSky Network](https://opensky-network.org/): wer wo gestartet und nach Innsbruck unterwegs ist (nicht kommerziell)
 - Flugzeugpositionen: [FlyItalyADSB](https://flyitalyadsb.com/) (CC BY-SA 4.0), [adsb.lol](https://adsb.lol) (ODbL 1.0)
 - Start- und Landezeiten an anderen Flughäfen: deren öffentliche Flugtafeln, sonst [AeroDataBox](https://aerodatabox.com/)
 - Wetter: [Open-Meteo](https://open-meteo.com/) (CC BY 4.0)

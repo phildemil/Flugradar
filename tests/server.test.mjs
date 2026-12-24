@@ -28,6 +28,7 @@ function internet(req) {
     const cs = /callsign\/([^?]*)/.exec(u.pathname), rg = /reg\/([^?]*)/.exec(u.pathname), will = x => cs ? cs[1].includes(x.flight) : rg ? rg[1].includes(x.r) : true;
     return J({ now: jetzt(), ac: HIMMEL.filter(will) }, 200, { 'x-fia-used-month': '123' });
   }
+  if (u.host === 'planedata.io') return J({ arrivals: [] });
   if (u.host === 'api.adsb.lol') return J({ now: jetzt() * 1000, ac: [] });
   if (u.host === 'raw.githubusercontent.com' && u.pathname === '/phildemil/Flugradar/rufzeichen/rufzeichen.json') return J(VERZ);
   if (u.host === 'viennaairport.com') return netz.wienAus ? new Response('', { status: 500 }) : J({ monitor: { departure: u.pathname.endsWith('out.json') ? [{ fn: 'OS 107', destinations: [{ iataCode: 'INN' }], scheduledatetime: '2026-12-21T17:05:00+01:00', actualdatetime: '2026-12-21T16:52:00+01:00', status: { code: 'AIR', description: 'departed' } }] : [] } });
@@ -327,4 +328,15 @@ test('Startlisten: Flughäfen ohne Kennzeichen vor dem Start werden nicht mehr v
   const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bp-')), 'w.mjs'); fs.writeFileSync(f, fs.readFileSync(process.env.WORKER || new URL('../worker/worker.js', import.meta.url), 'utf8').replace('export class Tracker', 'class Tracker').replace('export default {', 'const HAUPT = {') + '\nexport { vorabFragen };');
   const { vorabFragen } = await import(f), um = h => Date.parse(`2026-12-24T${h}:00+01:00`), b = { day: '2026-12-24', arrivals: [{ time: '11:45', flights: ['U2 8695'], place: 'London LGW', info: '' }], departures: [] }, frag = o => vorabFragen(b, null, o, { flights: [] }, um('09:50'));
   assert.deepEqual(frag({}), ['LGW']); assert.deepEqual(frag({ vorab: { LGW: { leer: 1, t: um('08:00') } } }), []); assert.deepEqual(frag({ vorab: { LGW: { leer: 0, t: um('08:00') } } }), ['LGW']); assert.deepEqual(frag({ vorab: { LGW: { leer: 1, t: um('08:00') - 15 * 864e5 } } }), ['LGW'], 'nach zwei Wochen neuer Versuch');
+});
+test('planedata.io: Start dort gesehen und hierher unterwegs bestätigt ein Rufzeichen, findet unbekannte und wirft falsche hinaus', async () => {
+  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bp-')), 'w.mjs'); fs.writeFileSync(f, fs.readFileSync(process.env.WORKER || new URL('../worker/worker.js', import.meta.url), 'utf8').replace('export class Tracker', 'class Tracker').replace('export default {', 'const HAUPT = {') + '\nexport { pdLesen, zuordnen, tkWanted };');
+  const { pdLesen, zuordnen, tkWanted } = await import(f), jetzt = 1798125914000, id = 'arr:BA 2622@17:15', b = { day: '2026-12-24', arrivals: [{ time: '17:15', flights: ['BA 2622'], place: 'London LGW', type: 'A320', info: 'erwartet 17:05' }], departures: [] };
+  const zeile = { callsign: 'EFW1LC', icao24: '405a46', reg: 'G-EUUX', origin: { icao: 'EGKK', iata: 'LGW', how: 'ground' }, destination: { icao: 'LOWI', iata: 'INN', how: 'history', seen: 9 }, status: 'active', takeoff_at: 1798122941, eta: 1798128067 };   // so stand es am 24.12. um 16:25 dort
+  const pd = pdLesen({ arrivals: [{ ...zeile, callsign: 'PIZ42', status: 'lost' }, zeile, { ...zeile, callsign: 'EFW9ZZ', icao24: '400000', origin: { iata: 'LGW', how: 'history' } }] }, jetzt); assert.deepEqual(pd.map(e => e.cs), ['EFW1LC'], 'nur wer dort gesehen wurde'); assert.deepEqual(pdLesen({}, jetzt), []);
+  assert.deepEqual(tkWanted(b, new Map(), {}, null, {}, jetzt, new Map(), null, {}, pd).cs.get('EFW1LC'), ['A', 'EGKK', 'LGW', 9, null], 'wird gesucht, auch wenn wir das Rufzeichen nicht kennen');
+  const S = { flights: [] }, a = { type: 'A320', ground: false, alt: 39000, gs: 490, vr: 0, trk: 118, at: jetzt / 1000 - 3 }, trk = { '405a46': { p: [], kn: ['A', 'EGKK', 'LGW', 9, null], a: { ...a, cs: 'EFW1LC', reg: 'G-EUUX', lat: 49.84, lon: 8.81 } }, '400001': { p: [], kn: null, a: { ...a, cs: 'EFW7XY', reg: 'G-XXXX', lat: 49.5, lon: 8.2 } } };
+  const lauf = (z, pd) => zuordnen(z, { board: b, bound: {}, adb: {}, now: jetzt, snap: S, trk, pd }).m[id];
+  assert.ok(!lauf(null, []).fest, 'ohne zweiten Beleg offen'); assert.equal(lauf(null, pd).fest, 1, 'bestätigt');
+  const falsch = { day: b.day, m: { [id]: { hex: '400001', cs: 'EFW7XY', reg: 'G-XXXX', how: 'obs' } }, log: [] }; assert.equal(lauf(structuredClone(falsch), []).reg, 'G-XXXX'); assert.equal(lauf(structuredClone(falsch), pd).reg, 'G-EUUX', 'die falsche fliegt hinaus');
 });
