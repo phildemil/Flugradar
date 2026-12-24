@@ -10,7 +10,7 @@ const GFL=`<svg viewBox="-7 -7 14 14" aria-hidden="true"><path d="${PLANE}" tran
 const GAB=GFL.replace('rotate(180)','rotate(0)');                          // Nase nach oben: fliegt ab, nach unten: kommt
 const gNr=f=>String(f.flights[0]||'').replace(/\s0+(?=\d)/,' ');        // „OS 0677“ → „OS 677“, wie am Kofferanhänger
 // Am Radar steht bei Ankünften, wie lange es noch dauert, bei Abflügen die Flugnummer
-const nName=p=>{if(!p.fl)return pName(p);const o=nKurz(p.fl.place),e=p.fl.kind==='arr'&&!p.ground?nEta(p):null;return gKreist(p)?o+' kreist':e!=null?`${o} ${nMin(e)}`:`${o} ${gNr(p.fl)}`};
+const nName=p=>{if(!p.fl)return pName(p);const o=nKurz(p.fl.place),e=p.fl.kind==='arr'&&!nAnk(p.fl).da?restSek(p):null;return gKreist(p)?o+' kreist':e!=null?`${o} ${tRest(e)||'jetzt'}`:`${o} ${gNr(p.fl)}`};
 const nSperr=(k='.nart')=>{const n=$(k);if(!n||!n.offsetWidth)return null;const q=n.getBoundingClientRect(),e=KARTE.getBoundingClientRect(),z=MASS.k;return q.bottom<=e.top||q.top>=e.bottom?null:[Math.max(10,(q.left-e.left)/z-4),(q.top-e.top)/z-4,(q.right-e.left)/z+4,(q.bottom-e.top)/z+4]};   // Platz der Knöpfe auf der Karte
 
 // ---------- Schlechtes Wetter: kreist er, ist er durchgestartet? ----------
@@ -132,7 +132,7 @@ function gSicht(){
 function gTalKopf(){                                                    // groß: wann der Nächste landet
  const L=tJetzt();if(L.length>1)return N.form==='schmal'?'':'<i></i>';  // bei mehreren steht alles auf dem Schild am Flieger, eine große Zahl darüber wäre zweideutig
  const q=L.find(q=>q.k==='arr'&&q.boden&&Date.now()-q.zeit<30000)||L.filter(q=>q.k==='arr'&&!q.boden&&q.eta!=null).sort((a,b)=>a.eta-b.eta)[0]||L.find(q=>q.k==='arr')||L[0];if(!q)return '';
- const [o,...n]=q.name.split(' '),f=T.F.get(q.hex),r=q.eta==null?null:f&&f.lz?Math.max(0,(f.lz-Date.now())/1000):q.eta*60,nr=n.join(' ').replace(/\s0+(?=\d)/,' '),wo=q.p&&!q.boden?nBei(...livePos(q.p)):'';
+ const [o,...n]=q.name.split(' '),r=q.eta==null?null:q.eta*60,nr=n.join(' ').replace(/\s0+(?=\d)/,' '),wo=q.p&&!q.boden?nBei(...livePos(q.p)):'';
  const g=q.p&&gDurch(q.p)?'Startet durch':q.k==='dep'?(q.boden?tRollt(q.gs):'Gestartet'):q.boden?'Gelandet':r==null?'Kommt':tRest(r).replace(/ (min|h)$/,'<small>$1</small>').replace('jetzt','')||'Landet';
  return `<h2 class="${/^\d/.test(g)?'zahl':g.length>10?'lang':''}">${g}</h2><p><b>${esc(o)}</b><span>${esc(nr)}${wo&&wo!=='unterwegs'?', '+wo:''}</span></p>`;
 }

@@ -389,14 +389,6 @@ const verschoben=()=>!SZ.an;
 // Die Karte rückt von selbst das ins Bild, was zählt: Innsbruck und die Flieger in der Nähe, sonst alle, die gerade fliegen, sonst den eingestellten Umkreis.
 // Beim Öffnen immer, danach nur, solange niemand selbst schiebt, vergrößert oder einen Flieger wählt. Der Knopf zum Zentrieren schaltet es wieder ein
 const SZ={an:true,vor:0,raf:0};
-// Eine Regel für alle Ansichten (2D, 3D, Inntal):
-// 1. Wer in Innsbruck steht, ist kein Flieger auf der Karte, sondern steht als Schild unter INN. Das gilt auch, wenn er am Boden nichts sendet.
-// 2. Ein Flieger am Boden erscheint nur, solange er wirklich rollt oder gerade erst gelandet ist.
-// 3. Im Bild ist, wer näher als 90 km fliegt. Ist keiner so nah, sind es alle, die gerade fliegen
-const parkt=p=>p.ground&&p.d<15&&!(p.gs>3&&posAge(p)<60)&&!(p.fl&&p.fl.kind==='arr'&&Date.now()-nAnk(p.fl).zeit<NACH);
-const hierSteht=()=>((data&&data.board&&data.board.departures)||[]).filter(f=>{if(nFrei(f)||nAus(f))return false;const z=f.zu,a=nPaar(f),p=z&&planes.find(p=>p.hex===z.hex);return !!(z&&z.hex&&z.how!=='est'&&!z.weg||a&&nAnk(a).da)&&!(p&&!p.ghost&&(!p.ground||!parkt(p)))}).sort((a,b)=>fTime(a)-fTime(b));
-const hierText=()=>{const L=hierSteht();return [...L.slice(0,3).map(f=>nKurz(f.place)+' '+f.flights[0]+' steht'),...(L.length>3?[`und ${L.length-3} weitere`]:[])]};
-const imBild=()=>{const L=planes.filter(p=>kindOf(p)!=='oth'&&!p.ghost&&!p.ground),nah=L.filter(p=>p.d<90);return nah.length?nah:L};
 function szene(){
  const neu=Date.now()-SZ.vor>5000;SZ.vor=Date.now();if(neu&&!st.sel)SZ.an=true;if(!SZ.an||st.sel||!KARTE.clientWidth)return;
  VW=KARTE.clientWidth;VH=KARTE.clientHeight||400;const F=imBild(),halb=Math.min(VW,VH)/2-14;
@@ -515,11 +507,11 @@ function renderScope(){
  if(!data)h+=INNZ;
  if(data){
   const items=[],m=22;
-  for(const p of planes){
+  for(const p of [...planes.filter(p=>kindOf(p)==='oth'||p.ghost),...amBild().map(q=>q.p)]){
    const k=kindOf(p);
    const [la,lo]=livePos(p),[kx,ky]=km(la,lo);let x=px(kx),y=py(ky);
    const out=x<m||y<m||x>VW-m||y>VH-m;
-   if(k==='oth'?!st.others||out:parkt(p)&&st.sel!==p.hex)continue;
+   if(k==='oth'&&(!st.others||out))continue;
    if(out){ // an den Rand setzen, Richtung vom Kartenmittelpunkt
     const cx=VW/2,cy=VH/2,dx=x-cx,dy=y-cy,t=Math.min((VW/2-m)/Math.abs(dx||1e-9),(VH/2-m)/Math.abs(dy||1e-9));x=cx+dx*t;y=cy+dy*t;for(const[i,q]of KN.entries())if(x>q[0]-14&&x<q[2]+14&&y>q[1]-14&&y<q[3]+14){if(!i&&q[2]-x<x-q[0]+60)x=q[2]+22;else y=q[3]+20}
    }
@@ -549,7 +541,7 @@ function renderScope(){
          :`<path class="fp" d="${PLANE}" fill="${c}" stroke="var(--bg)" stroke-width="1" stroke-linejoin="round" paint-order="stroke" transform="rotate(${rot.toFixed(0)}) scale(${k==='oth'?1.2:1.9})"/>`;
    h+=`</g>`;
    if(k!=='oth'||sel){
-    const l1=nName(p)+frag(p);
+    const l1=nName(p)+zusatz(p);
     const anc=x>VW*.6?'end':'start';
     labels.push({sel,p,s:()=>`<g class="pt ${k}" data-hex="${esc(p.hex)}" style="cursor:pointer"${p.ghost?' opacity=".55"':''}>${label(x,y,anc,l1,sel)}</g>`});
    }
@@ -558,7 +550,7 @@ function renderScope(){
   labels.sort((a,b)=>b.sel-a.sel);
   h+=labels.map(l=>l.s()).join('');
  }
- svg.innerHTML=h;
+ svg.innerHTML=h;svg.dataset.lage=[...svg.querySelectorAll('g.pt[transform]:not(.oth)')].map(e=>e.dataset.hex).sort().join();   // was wirklich gezeichnet ist, für den Abgleich der Ansichten im Test
 }
 // Zoomen und Verschieben (Maus, Mausrad, Touch mit zwei Fingern)
 function zoomAt(f,sx,sy){
@@ -685,7 +677,7 @@ function zeichneMini(el,f){
  if(spur.length>1)h+=`<path d="${spur.map((t,i)=>{const [a,b]=km(t[0],t[1]);return (i?'L':'M')+X(a).toFixed(1)+' '+Y(b).toFixed(1)}).join('')}L${X(pp[0]).toFixed(1)} ${Y(pp[1]).toFixed(1)}" fill="none" stroke="${col}" stroke-width="2.4" opacity=".45" stroke-linecap="round" stroke-linejoin="round"/>`;
  const x=X(pp[0]),y=Y(pp[1]);
  h+=`<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${p.trk||0}) scale(2.3)"${p.ghost?' opacity=".5"':''}><path d="${PLANE}" fill="${col}" stroke="var(--panel)" stroke-width=".7"/></g>`;
- const t1=nName(p)+frag(p);
+ const t1=nName(p)+zusatz(p);
  const t2=p.ghost?`Signal weg seit ${hm(p.lastSeen)}`:[p.ground?(p.d>15?groundTxt(p):'am Boden'):p.alt!=null?nf(p.alt*0.3048)+' m':'',nf(p.d)+' km'].filter(Boolean).join(' · ');
  // Beschriftung rechts, links, darüber oder darunter – dort, wo sie INN, das Signal-Schild und den Rand nicht berührt
  const lw=Math.max(t1.length*8.4,t2.length*6.9),ix=X(0),iy=Y(0);

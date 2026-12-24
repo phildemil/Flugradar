@@ -13,17 +13,13 @@ const dM=h=>String(Math.round(h/10)*10).replace(/\B(?=(\d{3})+$)/g,'\u202f')+' m
 function dFarben(){const c=getComputedStyle($('#nDrei')),v=n=>c.getPropertyValue(n).trim();DR.C={arr:v('--arr'),dep:v('--dep'),bg:v('--bg'),ink:v('--ink'),mute:v('--mute'),line:v('--line'),land:v('--land'),sea:v('--sea'),ctry:v('--ctry')||v('--geo'),soft:v('--soft'),river:v('--river')}}
 function dDaten(){                                                      // Flieger mit Spur in km (Ost, Nord), Höhe in Metern
  const now=Date.now(),da=new Set();
- for(const p of planes){
-  const k=kindOf(p);if(k==='oth'||p.ghost||p.ground&&p.d<15&&(k!=='dep'||parkt(p)))continue;const e=k==='arr'?nEnd(p):null;if(e&&e.da&&now-e.at>180000)continue;
-  const w=k==='arr'?nAnk(p.fl):null,m=k==='arr'?(p.ground?w&&w.m:nEta(p)):Math.max(0,(now-fTime(p.fl))/60000);let f=DR.F.get(p.hex);da.add(p.hex);
+ for(const {p,k,z,zeit} of amBild()){
+  const w=k==='arr'?nAnk(p.fl):null,m=k==='arr'?(z==='dort'?w&&w.m:null):Math.max(0,(now-fTime(p.fl))/60000);let f=DR.F.get(p.hex);da.add(p.hex);
   const tr=(TRAIL.get(p.hex)||[]).map(t=>{const[a,b]=km(t[0],t[1]);return[a,-b,t[3]==null?(p.alt||0)*.3048:t[3]*.3048,t[2]]});
   if(k==='dep'){const c=tr[0];if(!c||Math.hypot(c[0],c[1])>2&&Math.hypot(c[0],c[1])<45)tr.unshift([0,0,581,c?c[3]-Math.min(8,Math.hypot(c[0],c[1])/6)*60000:now-60000])}
   if(!f)DR.F.set(p.hex,f={hex:p.hex});
-  const ru=rund(tr,1);Object.assign(f,{p,k,m:m==null?null:m,tr:ru,tr0:ru,name:nKurz(p.fl.place)+' '+p.fl.flights[0]+frag(p),kz:nKurz(p.fl.place),nr:p.fl.flights[0]+frag(p),ort:nOrt(p.fl.place),land:e&&e.da?e.at:0,ph:k==='dep'?nPhase(p.fl):null,zeit:k==='arr'?(w?w.zeit:fTime(p.fl)):fTime(p.fl),am:p.ground});
- }
- for(const a of data&&data.board&&data.board.arrivals||[]){              // Signal schon weg, aber eben gelandet
-  const w=nAnk(a),h=a.zu&&a.zu.hex;if(!w.da||!h||now-w.zeit>180000||now<w.zeit||da.has(h))continue;da.add(h);const alt=DR.F.get(h)||{hex:h},b=PISTE[0],c=PISTE[1],p=alt.p&&alt.p.fl===a?alt.p:{hex:h,fl:a,trk:260,gs:0,vr:0,alt:1907};
-  DR.F.set(h,Object.assign(alt,{p,k:'arr',m:0,tr:[],tr0:[],name:nKurz(a.place)+' '+a.flights[0],kz:nKurz(a.place),nr:a.flights[0],ort:nOrt(a.place),zeit:w.zeit,land:w.zeit,am:false,fest:[c[0]+(b[0]-c[0])*.7,c[1]+(b[1]-c[1])*.7]}));
+  const ru=rund(tr,1);Object.assign(f,{p,k,m:m==null?null:m,tr:ru,tr0:ru,name:nKurz(p.fl.place)+' '+p.fl.flights[0]+frag(p),kz:nKurz(p.fl.place),nr:p.fl.flights[0]+frag(p),ort:nOrt(p.fl.place),z,ph:k==='dep'?nPhase(p.fl):null,zeit:k==='arr'?(w?w.zeit:fTime(p.fl)):fTime(p.fl),am:p.ground&&z!=='gelandet'});
+  if(z==='gelandet'){const e=nEnd(p),[b,c]=PISTE;f.land=zeit;f.fest=e&&e.da?null:[c[0]+(b[0]-c[0])*.7,c[1]+(b[1]-c[1])*.7]}else f.land=0,f.fest=null;
  }
  for(const h of DR.F.keys())if(!da.has(h))DR.F.delete(h);
 }
@@ -32,13 +28,12 @@ function dStand(f){                                                     // Ort j
  const [la,lo]=livePos(f.p),e=f.k==='arr'&&nEnd(f.p),[x,s]=km(la,lo),dt=Math.min(40,posAge(f.p)),n=Date.now(),S=nSteig(f.p);f.x=x;f.y=-s;let h=f.am?0:Math.max(600,(S?S.alt:(f.p.alt||0)+(f.p.vr||0)/60*dt)*.3048);if(e)h=581+(nM(f.p.alt)-581)*e.u;
  f.h=f.hz&&n-f.hz<4000&&!f.am&&!(e&&e.da)&&Math.abs(h-f.h)<2500?f.h+(h-f.h)*(1-Math.exp((f.hz-n)/2500)):h;f.hz=n;   // Höhe ruhig nachführen
  const w=f.p.trk==null||f.am?0:1,zs=Math.sin((f.p.trk||0)*R),zc=Math.cos((f.p.trk||0)*R);let i=f.tr0.length;while(w&&i&&(f.tr0[i-1][0]-x)*zs+(f.tr0[i-1][1]+s)*zc>0&&Math.hypot(f.tr0[i-1][0]-x,f.tr0[i-1][1]+s)<15)i--;f.tr=i<f.tr0.length?f.tr0.slice(0,i):f.tr0;   // Spur endet am Flieger
- f.land=e&&e.da?e.at:0;f.fest=null;
  f.zx=Math.sin((f.p.trk||0)*R);f.zy=Math.cos((f.p.trk||0)*R);
 }
 const dHoehe=(f,m)=>{const T=Math.min(24,f.m||0);return m>=T?f.h:581+(f.h-581)*(m/Math.max(T,.1))**.95};   // erwartete Höhe m Minuten vor der Landung: gleich hoch bis etwa 24 Minuten davor, dann Sinkflug
 const dGross=s=>(s=s.replace(/^im /,''),s[0].toUpperCase()+s.slice(1));
-const dDa=f=>f.am&&f.k==='dep'&&f.p.d<15;                                   // rollt in Innsbruck zum Start
-const dWort=f=>dDa(f)?tRollt(f.p.gs):f.land?'Gelandet '+hmMs(f.land):f.k==='dep'?dGross(f.ph?f.ph.t:'unterwegs'):f.am?(f.p.gs>3?'rollt':'steht'):f.m==null?nBei(...livePos(f.p)):f.m<.02?'Jetzt':f.m<3?`${Math.floor(f.m)}:${String(Math.floor(f.m*60%60)).padStart(2,'0')} min`:nMin(f.m);
+const dDa=f=>f.z==='rollt';                                                // rollt in Innsbruck zum Start
+const dWort=f=>{const r=f.z==='fliegt'&&f.k==='arr'?restSek(f.p):null;return dDa(f)?tRollt(f.p.gs):f.land?'Gelandet '+hmMs(f.land):r!=null?tRest(r)||'Jetzt':f.k==='dep'?dGross(f.ph?f.ph.t:'unterwegs'):f.am?(f.p.gs>3?'rollt':'steht'):f.m==null?nBei(...livePos(f.p)):nMin(f.m)};
 const dUnter=f=>dDa(f)?'nach '+f.ort:f.land?'aus '+f.ort:f.am&&f.k==='dep'?'in '+f.ort:f.am?'noch in '+f.ort:(f.k==='dep'?'gestartet ':'landet ')+hmMs(f.zeit);
 // Zeichenhelfer
 const dT=(g,s,x,y,sz,o={})=>{const C=DR.C;g.font=`${o.w||400} ${sz*DR.s}px ${o.z?MASS.schmal:MASS.schrift}`;g.textAlign=o.an||'left';g.lineJoin='round';if(o.halo!==0){g.lineWidth=(o.hb||4.5)*DR.s;g.strokeStyle=o.hc||C.bg;g.strokeText(s,x,y)}g.fillStyle=o.c||C.ink;g.fillText(s,x,y);return g.measureText(s).width};
@@ -164,7 +159,7 @@ function d3D(g,t){
  for(let n=0;n<4;n++)for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const a=L[i],b=L[j],l=Math.abs(b.x-a.x),h=Math.abs(b.y-a.y)/(16*s),m=20*s*(1-h*h);if(h>=1||l>=m)continue;const k=a.f.hex+b.f.hex;if(!n&&(l>5*s||!SE.has(k)))SE.set(k,b.x>=a.x?1:-1);const v=SE.get(k),w=(m-(b.x-a.x)*v)/2;if(w>0){a.x-=v*w;b.x+=v*w}}
  for(const q of L){const v=q.x-q.x0;q.f.nx=q.f.nx==null?v:q.f.nx+(v-q.f.nx)*dSanft(.3);q.x=q.x0+q.f.nx}
  for(const q of L)dModell(g,q.x,q.y,q.dx,q.dy,q.f.am&&q.f.k==='arr'?dDeck(C.arr,.6):C[q.f.k],q.f.am?1.9:2.3);
- const BX=da?[[inn[0]-24*s,inn[1]+4*s,inn[0]+24*s,inn[1]+36*s],...(hier.length?[[inn[0]-62*s,inn[1]+33*s,inn[0]+62*s,inn[1]+(36+hier.length*16)*s]]:[])]:[];DR.hit=L;dSchild(g,L.filter(q=>q.x>0&&q.x<DR.W&&q.y>0&&q.y<DR.H),BX,f=>f.am||f.land?dUnter(f):dM(f.h));dNamen(g,DR.namen||[],BX);dRand(g,K,L);
+ const BX=da?[[inn[0]-24*s,inn[1]+4*s,inn[0]+24*s,inn[1]+36*s],...(hier.length?[[inn[0]-62*s,inn[1]+33*s,inn[0]+62*s,inn[1]+(36+hier.length*16)*s]]:[])]:[];DR.hit=L;dSchild(g,L.filter(q=>q.x>0&&q.x<DR.W&&q.y>0&&q.y<DR.H),BX,f=>f.am||f.land?dUnter(f):dM(f.h));dNamen(g,DR.namen||[],BX);dRand(g,K,L,BX);const D=$('#nDrei').dataset,la=L.map(q=>q.f.hex).filter((h,i,A)=>A.indexOf(h)===i).sort().join(),hi=hier.join();if(D.lage!==la)D.lage=la;if(D.hier!==hi)D.hier=hi;
 }
 const dDrauf=()=>{const H=new Set(imBild().map(p=>p.hex)),A=[...DR.F.values()],B=A.filter(f=>H.has(f.hex)||f.land);return B.length?B:A.filter(f=>!f.am)};   // dieselbe Auswahl wie auf der flachen Karte
 // Kamera so weit weg wie nötig: Innsbruck und alle, die ins Bild gehören, samt Höhe
@@ -176,13 +171,13 @@ function dPassend(){
  DR.dist=al;return Math.max(26,b);
 }
 // Wer außerhalb ist, bekommt einen Pfeil am Rand, genau wie auf der flachen Karte
-function dRand(g,K,L){
+function dRand(g,K,L,BX){
  const s=DR.s,{W,H}=DR,m=20*s,P=[],F=[...DR.F.values()].filter(f=>{const q=L.find(q=>q.f===f);return !q||q.x<8||q.x>W-8||q.y<8||q.y>H-8});
  for(const f of F){
   const c=K.cam(f.x,f.y,Math.max(0,f.h-581)),z=K.pr(f.x,f.y,Math.max(0,f.h-581)),vorn=c[2]>K.nah,dx=vorn?z[0]-W/2:c[0]||.1,dy=vorn?z[1]-H/2:Math.abs(c[2])+K.nah,k=Math.min((W/2-m)/Math.abs(dx||1e-6),(H/2-m)/Math.abs(dy||1e-6));let x=W/2+dx*k,y=H/2+dy*k;
-  const name=nName(f.p)+frag(f.p),re=x>W*.6;g.font=`600 ${15*s}px ${MASS.schrift}`;const lw=g.measureText(name).width+24*s,xa=re?x-lw:x-10*s,xb=re?x+10*s:x+lw;   // Pfeil samt Name weicht den Knöpfen aus
+  const name=nName(f.p)+zusatz(f.p),re=x>W*.6;g.font=`600 ${15*s}px ${MASS.schrift}`;const lw=g.measureText(name).width+24*s,xa=re?x-lw:x-10*s,xb=re?x+10*s:x+lw;   // Pfeil samt Name weicht den Knöpfen aus
   for(const q of [DR.sperr,DR.sperr2])if(q&&xb>q[0]&&xa<q[2]&&y>q[1]-14*s&&y<q[3]+14*s)y=q[3]+16*s;
-  for(let i=0;i<8;i++){const o=P.find(o=>Math.abs(o.x-x)<90*s&&Math.abs(o.y-y)<24*s);if(!o)break;y=o.y+(o.y<H-60*s?25:-25)*s}
+  {const y0=y,frei=y=>y>14*s&&y<H-14*s&&!P.some(o=>Math.abs(o.x-x)<90*s&&Math.abs(o.y-y)<24*s)&&![DR.sperr,DR.sperr2,...BX].some(q=>q&&xb>q[0]&&xa<q[2]&&y+9*s>q[1]&&y-11*s<q[3]);for(let i=0;i<40;i++){const v=y0+(i%2?1:-1)*Math.ceil(i/2)*13*s;if(frei(v)){y=v;break}}}   // nicht auf andere Pfeile und nicht auf die Schilder der Flieger
   P.push({x,y});g.save();g.translate(x,y);g.rotate(Math.atan2(dx,-dy));g.scale(s,s);g.beginPath();g.moveTo(0,-9);g.lineTo(7.5,6);g.lineTo(-7.5,6);g.closePath();g.fillStyle=DR.C[f.k];g.fill();g.lineWidth=1.4;g.lineJoin='round';g.strokeStyle=DR.C.ink;g.stroke();g.restore();
   dT(g,name,x+(re?-15:15)*s,y+5*s,15,{w:600,an:re?'right':'left'});L.push({f,x,y});
  }

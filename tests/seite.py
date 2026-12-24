@@ -263,7 +263,7 @@ with sync_playwright() as p:
         else: klick(pg, '.nnav [data-n=ra]'); klick(pg, '[data-radar=karte]', 1500)
         weg = pg.evaluate("(()=>{const S=document.querySelector('#scope'),i=[...S.querySelectorAll('g')].find(g=>g.textContent==='INN').getAttribute('transform').match(/-?[\\d.]+/g).map(Number);return Math.min(...[...S.querySelectorAll('path.sl')].map(p=>p.getAttribute('d').match(/-?[\\d.]+/g).slice(0,2).map(Number)).map(q=>Math.hypot(q[0]-i[0],q[1]-i[1])))})()"); pruefe(n, weg < 2, f'die Spur beginnt {weg:.0f} Punkte neben dem Flughafen')
         klick(pg, '[data-radar="3d"]' if s else '[data-art="3d"]', 12000); probe = "(()=>{const c=document.querySelector('#nDrei canvas'),g=c.getContext('2d');return [[.04,.97],[.96,.97],[.5,.99]].map(([x,y])=>[...g.getImageData(c.width*x|0,c.height*y|0,1,1).data].join()).join(' ')})()"; vor = pg.evaluate(probe)
-        pg.evaluate("[...__C,document.querySelector('#nDrei canvas')].forEach(c=>{c.width=c.width})"); lauf(pg, 6000); nach = pg.evaluate(probe); pruefe(n, vor == nach and '0,0,0,0' not in nach, f'vorher {vor}, nachher {nach}'); (gelb if s else blick)(pg, n); c.close()
+        pg.evaluate("[...__C,document.querySelector('#nDrei canvas')].forEach(c=>{c.width=c.width})"); lauf(pg, 6000); nach = pg.evaluate(probe); hell = lambda t: [[int(v) for v in q.split(',')] for q in t.split()]; pruefe(n, all(q[3] == 255 and max(q[:3]) > 25 and all(abs(a - b) < 25 for a, b in zip(p, q)) for p, q in zip(hell(vor), hell(nach))), f'vorher {vor}, nachher {nach}'); (gelb if s else blick)(pg, n); c.close()
     # Start von Manchester am 23.12.: eine einzige Position beim Abheben, dann fast zwei Minuten Funkloch. Der Flieger bleibt sichtbar und steigt weiter, und alle Teile im Inntal bewegen sich ohne Rundungssprünge
     def abgehoben(F):
         k, z = next((k, z) for k, z in F['zu']['f'].items() if k.startswith('dep:EW 9715')); h = z['hex']; x = next(t for t in F['trk'] if t['hex'] == h); t = F['t'] - 5; z['weg'] = t; z.pop('ziel', None); F['zu']['p'][h] = k; x.update(lat=47.259, lon=11.332, alt=2000, gs=161, trk=261, vr=3000, at=t, ground=False, tr=[[47.259, 11.332, t, 2000]])
@@ -284,7 +284,8 @@ with sync_playwright() as p:
             n = f'Rollt zum Start {"Gelb" if s else "Original"} {g}'; print(n); H = {}; c, pg = oeffne(b, 'wt_1704', g, seite=s, aendern=lambda F: (H.update(F=F), rollt(F)))
             if s or g == 'Handy': klick(pg, ('#unten [data-tab=radar]' if g == 'Handy' else '[data-tab=radar]') if s else '.nnav [data-n=ra]', 900)
             lauf(pg, 3000); im = "(()=>{const e=document.querySelector('#nTal svg');return !!e&&e.getClientRects().length>0})()"; pruefe(n, not pg.evaluate(im), 'Inntal schon ohne Signal')
-            H['F']['rx']['at'] = H['F']['t']; H['F']['trk'] = [H['F']['rx']]; lauf(pg, 25000); t = pg.evaluate("document.querySelector('#nTal .t1')?.textContent"); pruefe(n, pg.evaluate(im) and t == 'DUS rollt zum Start', f'kein Inntal beim ersten Signal: {t}'); (gelb if s else blick)(pg, n)
+            H['F']['rx'].update(at=H['F']['t'], gs=0); H['F']['trk'] = [H['F']['rx']]; lauf(pg, 16000); pruefe(n, not pg.evaluate(im), 'Inntal, obwohl er mit Signal noch am Platz steht')
+            H['F']['rx'].update(gs=9, at=H['F']['t'] + 18); H['F']['um'] = H['F']['t'] + 18; lauf(pg, 20000); t = pg.evaluate("document.querySelector('#nTal .t1')?.textContent"); pruefe(n, pg.evaluate(im) and t == 'DUS rollt zum Start', f'kein Inntal beim ersten Signal: {t}'); (gelb if s else blick)(pg, n)
             x = H['F']['rx']; x.update(lat=47.256, lon=11.3, alt=4000, gs=165, vr=2500, trk=270, ground=False, at=H['F']['t'] + 28); lauf(pg, 16000); pruefe(n, pg.evaluate(im), 'im Steigflug über Zirl fehlt das Inntal')
             x.update(lat=47.2933, lon=11.128, alt=10025, trk=310, gs=240, at=H['F']['t'] + 46); H['F']['um'] = H['F']['t'] + 46; lauf(pg, 18000); pruefe(n, not pg.evaluate(im), 'aus dem Tal hinaus, aber noch immer das Inntal'); c.close()
     # Fremden Flieger antippen, dann „Nur Innsbruck“: sein Fenster muss mit ihm verschwinden. Ein eigener Flieger bleibt gewählt
@@ -332,6 +333,16 @@ with sync_playwright() as p:
         klick(pg, '[data-radar="2d"]', 2500); t = pg.evaluate("[...document.querySelectorAll('#scope .hier')].map(e=>e.textContent).join()"); pruefe(n, 'EW 9715 steht' in t and not pg.evaluate("document.querySelectorAll('#scope .pt.dep .fp').length"), f'2D: {t!r}'); gelb(pg, n + ' 2d')
         klick(pg, '[data-radar="3d"]', 9000); gelb(pg, n + ' 3d'); klick(pg, '[data-radar="tal"]', 2500); t = pg.evaluate("document.querySelector('#nTal .f3').textContent"); pruefe(n, 'EW 9715' in t, f'Inntal: {t!r}')
         r = pg.evaluate("(()=>{const s=document.querySelector('#nTal svg').getBoundingClientRect();return ['f1','f2','f3'].map(k=>document.querySelector('#nTal .'+k).getBoundingClientRect()).every(q=>q.left>=s.left-1&&q.right<=s.right+1)})()"); pruefe(n, r, 'Inntal: Text ist abgeschnitten'); gelb(pg, n + ' tal'); c.close()
+    # Eine Lage, drei Ansichten: 2D und 3D zeichnen genau dieselben Flieger und dieselben Schilder unter INN, das Inntal nur welche davon. Geprüft wird, was wirklich gezeichnet ist
+    def lande(F): x = anflug(F); gelandet(F, x)
+    LAGEN = [('wt_1704', None, 'wie er ist'), ('sa_1220', None, 'Samstag'), ('wt_1704', zwei, 'steigt und landet'), ('wt_1704', steht, 'steht'), ('wt_1704', anflug, 'Anflug'), ('wt_1704', lande, 'eben gelandet'), ('wt_1704', abgehoben, 'abgehoben'), ('wt_1704', lambda F: (abgehoben(F), F['trk'][0].update(lat=47.2595, lon=11.351, alt=0, gs=9, vr=0, ground=True, tr=[]), F['zu']['f'][F['zu']['p'][F['trk'][0]['hex']]].pop('weg', None)), 'rollt')]
+    for F, ae, was in LAGEN:
+        for g in ('Handy', 'Laptop'):
+            n = f'Gleiche Lage {was} {g}'; print(n); c, pg = oeffne(b, F, g, seite='gelb/', **({'aendern': ae} if ae else {})); g == 'Handy' and klick(pg, '#unten [data-tab=radar]', 900); r = {}
+            for a, q in (('2d', '#scope'), ('3d', '#nDrei'), ('tal', '#nTal'), ('2d', '#scope')):
+                klick(pg, f'[data-radar="{a}"]', 3000); r[a] = [x for x in (pg.get_attribute(q, 'data-lage') or '').split(',') if x]
+                if a != 'tal': r['h' + a] = pg.evaluate("[...document.querySelectorAll('#scope .hier')].map(e=>e.textContent).join()") if a == '2d' else pg.get_attribute(q, 'data-hier') or ''
+            pruefe(n, r['2d'] == r['3d'] and r['h2d'] == r['h3d'] and set(r['tal']) <= set(r['2d']) and (r['2d'] or r['h2d']), f'Ansichten zeigen Verschiedenes: {r}'); c.close()
     # Markiert, Tab eine Stunde im Hintergrund, inzwischen gelandet und ohne Signal: darf nicht an der alten Stelle stehen bleiben
     for s in ('', 'gelb/'):
         n = 'Markierter Flieger nach einer Stunde ' + ('Gelb' if s else 'Original'); print(n); H = {}; c, pg = oeffne(b, 'wt_1704', 'Laptop', seite=s, aendern=lambda F: H.update(F=F))

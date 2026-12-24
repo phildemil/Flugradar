@@ -19,6 +19,7 @@ auch wenn niemand die App offen hat. Der **Worker** beantwortet nur die Anfragen
 Alle Geräte bekommen dieselben fertigen Daten.
 
 - `src/kern.js` Daten holen, Zeiten, flache Karte, Einstellungen
+- `src/lage.js` die eine Liste, wer gerade da ist und was er macht. Alle Ansichten zeichnen nur diese Liste, keine entscheidet selbst
 - `src/logik.js` was alle Ansichten gemeinsam haben: Zustand der Flüge, Inntal, Wetter, Meldungen; `src/radar.js` 3D-Karte; `src/start.js` Start und Selbst-Aktualisierung
 - **Original** (`/`): `src/ansicht.js`, `src/grund.css`, `src/ansicht.css`, `src/ansicht.html`
 - **Gelbe Variante** (`/gelb/`): `src/gelb/`, zum Vergleichen, mit demselben Server und derselben Logik. `/gelb/?tafel` zeigt am großen Schirm gleich alle Check-ins des Tages, `/?tafel` dasselbe im Original

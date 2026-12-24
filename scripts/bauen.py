@@ -24,7 +24,7 @@ regeln.pop('_hinweis', None)
 
 def seite_bauen(ansicht, stil, inhalt, basis, kopf, titel, klasse, name):
     """Setzt eine Seite zusammen: Kern, Radar und Logik sind für alle Ansichten gleich, nur die Ansicht selbst ist verschieden."""
-    skript = '{\n' + lies('kern.js') + 'const GNAH=' + lies('geo_nah.json').strip() + ';\n' + lies('radar.js') + lies('logik.js') + ansicht + lies('start.js') + '}\n'
+    skript = '{\n' + lies('kern.js') + 'const GNAH=' + lies('geo_nah.json').strip() + ';\n' + lies('radar.js') + lies('logik.js') + lies('lage.js') + ansicht + lies('start.js') + '}\n'
     skript = ersetze(skript, '/*REGELN*/{}', json.dumps(regeln, ensure_ascii=False, separators=(',', ':')))
     seite = lies('seite.html').replace('{{NAME}}', name)
     for marke, wert in {'BASIS': basis, 'KOPF': kopf, 'TITEL': titel, 'KLASSE': klasse}.items():

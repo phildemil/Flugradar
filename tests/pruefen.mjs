@@ -28,7 +28,7 @@ function tot(name, text, art, nur) {
   for (const k of D.keys()) if (!da.has(k)) { if (nur && !nur.has(k)) (UNBENUTZT[k] = UNBENUTZT[k] || []).push(name); else F.push(`${name}: ${k} wird nirgends benutzt`); }
 }
 
-const teil = a => '{\n' + ['src/kern.js', 'src/radar.js', 'src/logik.js', a, 'src/start.js'].map(lies).join('') + 'GNAH;\n}', seite = teil('src/ansicht.js'), gelb = teil('src/gelb/gelb.js'), server = lies('worker/worker.js'), tests = ['tests/server.test.mjs', 'tests/samstag.mjs', 'tests/pruefen.mjs'];
+const teil = a => '{\n' + ['src/kern.js', 'src/radar.js', 'src/logik.js', 'src/lage.js', a, 'src/start.js'].map(lies).join('') + 'GNAH;\n}', seite = teil('src/ansicht.js'), gelb = teil('src/gelb/gelb.js'), server = lies('worker/worker.js'), tests = ['tests/server.test.mjs', 'tests/samstag.mjs', 'tests/pruefen.mjs'];
 await stil('Seite', seite, 'script', { ...globals.browser, GNAH: 'readonly' }); tot('Seite', seite, 'script', eigen('src/ansicht.js'));
 await stil('Gelb', gelb, 'script', { ...globals.browser, GNAH: 'readonly' }, eigen('src/gelb/gelb.js')); tot('Gelb', gelb, 'script', eigen('src/gelb/gelb.js'));
 for (const [k, L] of Object.entries(UNBENUTZT)) if (L.length > 1) F.push(`${k} wird in keiner Ansicht benutzt`);   // gemeinsame Teile dürfen in einer Ansicht fehlen

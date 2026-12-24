@@ -8,7 +8,7 @@ const nCodeHtml=p=>{const c=nCode(p);return c?`<b class="z">${c}</b>`:`<b class=
 const NPL='M0 -10C1.4 -10 2 -8.4 2 -6.8L2 -2L10 2.8L10 5.2L2 2.9L1.6 7.4L4.4 9.4L4.4 10.8L0 9.8L-4.4 10.8L-4.4 9.4L-1.6 7.4L-2 2.9L-10 5.2L-10 2.8L-2 -2L-2 -6.8C-2 -8.4 -1.4 -10 0 -10Z';
 const NFARBE={arr:'var(--arr)',dep:'var(--dep)',still:'var(--mute)',hell:'currentColor'};
 const nIc=(k,w=22,style='',f=k)=>`<svg class="nic" aria-hidden="true" width="${w}" height="${w}" viewBox="-11 -11 22 22"${style?` style="${style}"`:''}><path d="${NPL}" transform="rotate(${k==='dep'?0:180}) scale(.92)" fill="${NFARBE[f]}"/></svg>`;
-const nName=p=>p.fl?`${nCode(p.fl.place)||nOrt(p.fl.place)} ${p.fl.flights[0]}${nAmZiel(p.fl)?' gelandet':''}`:pName(p);
+const nName=p=>p.fl?`${nCode(p.fl.place)||nOrt(p.fl.place)} ${p.fl.flights[0]}`:pName(p);
 // ---------- Check-in ----------
 // Ein Block: links wohin, rechts wann – wie in den Zeilen der Liste. Unter einer Stunde Minuten, darüber die Uhrzeit.
 function nBlock(o){

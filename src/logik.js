@@ -156,7 +156,6 @@ function nKommt(a,w){
 const RUHIG=matchMedia('(prefers-reduced-motion:reduce)');
 const TPL='M24 .9C22.4-1.9 18.6-3.6 14-3.6L-13-3.6L-20.4-12.6L-24.6-12.6L-21.4-3.2L-25.6-2.2C-21 .8-15.6 3.4-10 3.4L15 3.4C19.4 3.4 23 2.8 24 .9Z',TFL='M5.6 1L-9.4 6.6L-13 6.6L-4.6.6Z',TTW='M7.6 3.2L1 3.2L-.4 4.4L-.4 6L1 7L7 7Q8.6 5.2 7.6 3.2Z',TLW='M-17.6-2.6L-25-5L-27.2-5L-23.4-1.8Z';
 const NACH=60000;                                                       // so lange steht „Gelandet“ noch im Bild, dann geht es zurück auf die Karte
-const ALT=120;                                                          // Positionen von früher zählen nicht, etwa wenn die App lange zu war
 const T={F:new Map(),sp:64,top:4200,W:0,H:0,el:null,raf:0,last:0,demo:0};
 const TVOR=['Telfs','Schwaz','Imst','Kufstein','Hall','Zirl','Landeck','Rattenberg','Wattens','Jenbach','Wörgl','Silz'];
 const tX=k=>T.W/2+Math.sign(k)*(Math.abs(k)/T.sp)**T.ex*T.half,tY=m=>Math.max(T.ob,T.fl-(Math.max(581,m)-581)/(T.top-581)*(T.fl-T.ob-10));
@@ -169,27 +168,17 @@ function tDemo(t){                                                      // Vorf�
 }
 function tJetzt(){                                                      // wer ist gerade im Bild
  if(T.demo){const L=tDemo((performance.now()-T.demo)/1000);if(L)return L;T.demo=0}
- const now=Date.now(),L=[];
- for(const p of planes){
-  const k=kindOf(p);const S=nSteig(p);if(k==='oth'||p.ghost||posAge(p)>(S||k==='dep'&&p.ground?200:ALT))continue;
-  const f=T.F.get(p.hex),name=nKurz(p.fl.place)+' '+p.fl.flights[0];
-  if(p.ground){
-   if(!(p.d<8))continue;
-   if(k==='dep'){if(p.gs>2||/gate geschl/i.test(p.fl.info||''))L.push({hex:p.hex,p,k,name,km:0,m:581,gs:p.gs,vr:0,ost:f?f.ost:p.trk==null||Math.sin(p.trk*R)>=0,boden:true,roll:true})}
-   else{const w=nAnk(p.fl),z=w&&w.da?w.zeit:null;if(f&&(!f.land||now-f.landT<NACH)||z&&now-z<NACH&&now>=z)L.push({hex:p.hex,p,k,name,km:0,m:581,gs:p.gs||0,vr:0,ost:f?f.ost:false,boden:true,zeit:z||now})}
-   continue;
-  }
-  if(p.alt==null)continue;
-  const e=k==='arr'&&nEnd(p),w=k==='arr'&&!e?nAnk(p.fl):null;
-  if(w&&w.da){if(now-w.zeit<NACH&&now>=w.zeit)L.push({hex:p.hex,p,k,name,km:0,m:581,gs:0,vr:0,ost:f?f.ost:false,boden:true,zeit:w.zeit});continue}   // unten, das letzte Signal war noch in der Luft
-  if(e){if(e.da&&now-e.at>NACH)continue;const km=nKmO(p.lon)*e.u;L.push({hex:p.hex,p,k,name,km,m:581+(nM(p.alt)-581)*e.u,gs:p.gs,vr:p.vr,ost:nKmO(p.lon)<0,eta:Math.max(0,(e.at-now)/60000),boden:e.da,...(e.da?{zeit:e.at}:{})});continue}
+ const L=[];                                                             // wer da ist, steht in der Lage, hier geht es nur noch darum, wo im Tal er ist
+ for(const {p,k,z,zeit} of amBild()){
+  const S=nSteig(p),f=T.F.get(p.hex),name=nKurz(p.fl.place)+' '+p.fl.flights[0],boden={hex:p.hex,p,k,name,km:0,m:581,gs:p.gs||0,vr:0,boden:true};
+  if(z==='rollt'){L.push({...boden,ost:f?f.ost:p.trk==null||Math.sin(p.trk*R)>=0,roll:true});continue}
+  if(z==='gelandet'){L.push({...boden,ost:f?f.ost:false,zeit});continue}
+  if(z!=='fliegt'||p.alt==null)continue;
+  const e=k==='arr'&&nEnd(p),r=k==='arr'?restSek(p):null,eta=r==null?null:r/60;
+  if(e){L.push({hex:p.hex,p,k,name,km:nKmO(p.lon)*e.u,m:581+(nM(p.alt)-581)*e.u,gs:p.gs,vr:p.vr,ost:nKmO(p.lon)<0,eta,boden:e.da,...(e.da?{zeit:e.at}:{})});continue}
   const [la,lo]=livePos(p),dt=Math.min(25,posAge(p)),m=Math.max(590,nM(S?S.alt:p.alt+(p.vr||0)/60*dt));if(!nImTal(la,lo,nM(p.alt)))continue;
   const km=nKmO(lo),quer=S||p.trk==null||Math.abs(Math.sin(p.trk*R))<.5;
-  L.push({hex:p.hex,p,k,name,km,m,gs:p.gs,vr:p.vr,ost:quer?(k==='arr')!==(km>0):Math.sin(p.trk*R)>=0,eta:k==='arr'?nEta(p):null});
- }
- for(const a of data&&data.board&&data.board.arrivals||[]){              // eben gelandet, sein Signal ist schon weg
-  const w=nAnk(a),h=a.zu&&a.zu.hex;if(!w||!w.da||!h||now-w.zeit>=NACH||now<w.zeit||L.some(q=>q.hex===h))continue;
-  const f=T.F.get(h);L.push({hex:h,p:null,k:'arr',name:nKurz(a.place)+' '+a.flights[0],km:0,m:581,gs:0,vr:0,ost:f?f.ost:false,boden:true,zeit:w.zeit});
+  L.push({hex:p.hex,p,k,name,km,m,gs:p.gs,vr:p.vr,ost:quer?(k==='arr')!==(km>0):Math.sin(p.trk*R)>=0,eta});
  }
  return L;
 }
@@ -227,6 +216,7 @@ function nTal(){
  if(RUHIG.matches){for(const f of T.F.values())f.dx=null;tBild(performance.now(),true)}else if(T.F.size&&!T.raf){T.last=performance.now();T.raf=requestAnimationFrame(tBild)}else if(!T.F.size)tOrte();
 }
 function tPlan(){
+ const el=$('#nTal');
  const now=Date.now(),L=tJetzt(),da=new Set(L.map(q=>q.hex));
  for(const q of L){
   let f=T.F.get(q.hex);
@@ -253,11 +243,12 @@ function tPlan(){
   const b=data&&data.board||{},A=(b.arrivals||[]).map(a=>({a,w:nAnk(a)})).filter(x=>!x.w.da&&!x.w.aus&&x.w.m!=null&&x.w.zeit>now-60000).sort((x,y)=>x.w.zeit-y.w.zeit)[0],
    // Ein verspäteter Abflug steht noch da und kommt als Nächster dran; ist sein Flieger noch gar nicht gelandet, zählt erst die Landung
    zD=f=>{const a=nPaar(f),w=a&&nAnk(a);return Math.max(now,fTime(f),w&&!w.da?w.zeit+25*60000:0)},D=(b.departures||[]).filter(f=>!nFrei(f)&&!nAus(f)&&fTime(f)>now-3*3600e3).map(f=>({f,z:zD(f)})).sort((x,y)=>x.z-y.z||fTime(x.f)-fTime(y.f))[0];
-  const ank=A&&(!D||A.w.zeit<=D.z),f=ank?A.a:D&&D.f,z=f&&(ank?A.w.zeit:D.z),m=z&&(z-now)/60000,spaet=!!f&&!ank&&m<1&&tOf(f.time)<now-60000,s=f?`${nKurz(f.place)} ${f.flights[0]} ${ank?'landet':'startet'} ${spaet?(/gate geschl|letzter aufruf/i.test(f.info||'')||now-tOf(f.time)<20*60000?'gleich':'verspätet'):m<6?m<1?'jetzt':'in '+nMin(m):'um '+hmMs(z)}`:'';
+  const ank=A&&(!D||A.w.zeit<=D.z),f=ank?A.a:D&&D.f,z=f&&(ank?A.w.zeit:D.z),m=z&&(z-now)/60000,noch=!!f&&!ank&&lage().some(q=>q.z==='steht'&&q.f===f)&&(m<1||/gate geschl/i.test(f.info||'')),spaet=!!f&&!ank&&m<1&&tOf(f.time)<now-60000,s=noch?`${nKurz(f.place)} ${f.flights[0]} steht noch hier`:f?`${nKurz(f.place)} ${f.flights[0]} ${ank?'landet':'startet'} ${spaet?(/gate geschl|letzter aufruf/i.test(f.info||'')||now-tOf(f.time)<20*60000?'gleich':'verspätet'):ank&&m<6?m<1?'jetzt':'in '+nMin(m):'um '+hmMs(z)}`:'';
   // Sein Flugzeug ist gelandet und noch nicht weg: es steht hier, auch wenn es am Boden kein Signal sendet
-  const da=hierSteht(),hier=da.length>0,h3=da.length?'Hier stehen: '.replace('stehen',da.length>1?'stehen':'steht')+da.slice(0,T.eng?3:5).map(f=>nKurz(f.place)+' '+f.flights[0]).join(', ')+(da.length>(T.eng?3:5)?' …':''):'';if(T.$f3.textContent!==h3)T.$f3.textContent=h3;const wd=hier?'':'none';if(T.$wa.getAttribute('display')!==wd)hier?T.$wa.removeAttribute('display'):T.$wa.setAttribute('display','none');
-  const a=!f?'Gerade kein Flieger im Inntal':spaet?`Sollte schon um ${esc(f.time)} starten:`:'Gerade kein Flieger im Inntal. Als Nächstes:';if(T.$f1.textContent!==a)T.$f1.textContent=a;if(T.$f2.textContent!==s)T.$f2.textContent=s;
+  const da=lage().filter(q=>q.z==='steht').map(q=>q.f),hier=da.length>0,h3=da.length?'Hier stehen: '.replace('stehen',da.length>1?'stehen':'steht')+da.slice(0,T.eng?3:5).map(f=>nKurz(f.place)+' '+f.flights[0]).join(', ')+(da.length>(T.eng?3:5)?' …':''):'';if(T.$f3.textContent!==h3)T.$f3.textContent=h3;const wd=hier?'':'none';if(T.$wa.getAttribute('display')!==wd)hier?T.$wa.removeAttribute('display'):T.$wa.setAttribute('display','none');
+  const a=!f?'Gerade kein Flieger im Inntal':noch?`${esc(nMeld(f)||'Noch nicht gestartet')}, geplant ${esc(f.time)}:`:spaet?`Sollte schon um ${esc(f.time)} starten:`:'Gerade kein Flieger im Inntal. Als Nächstes:';if(T.$f1.textContent!==a)T.$f1.textContent=a;if(T.$f2.textContent!==s)T.$f2.textContent=s;
  }
+ const la=K.map(f=>f.hex).sort().join();if(el.dataset.lage!==la)el.dataset.lage=la;
  tSchrift();
 }
 function tSchrift(){                                                    // Schrift dorthin, wo Platz ist; bleibt möglichst auf ihrer Seite
@@ -281,19 +272,17 @@ function tSchrift(){                                                    // Schri
   if(c){f.$lb.setAttribute('width',(w+16).toFixed(1));f.$lb.setAttribute('height',f.$t3.textContent?70:52);BX.push(frei(c));f.ci=c.i;f.zdx=c.x;f.zdy=c.y;if(f.dx==null){f.dx=c.x;f.dy=c.y}}
  }
 }
-// Countdown bis zur Landung: die letzten drei Minuten auf die Sekunde, davor ganze Minuten. Überall derselbe Text
-const tRest=r=>r<1?'':r<180?`${Math.floor(r/60)}:${String(Math.floor(r%60)).padStart(2,'0')} min`:nMin(r/60);
 function tText(f){                                                     // oben Ort und was er macht, darunter die Flugnummer. So ist auch bei mehreren Fliegern klar, wer landet und wer steigt
- const q=f.q,now=Date.now(),[ort,...nr]=f.name.split(' ');let a='',b='',tut='';
+ const q=f.q,[ort,...nr]=f.name.split(' ');let a='',b='',tut='';
  if(f.k==='arr'){
   if(f.land){a='gelandet';tut='um '+hmMs(f.zeit||f.landT)}
-  else{const s=q.eta==null?null:Math.max(0,q.eta*60);if(s!=null){const z=now+s*1000;f.lz=f.lz==null||Math.abs(f.lz-z)>9000?z:f.lz+(z-f.lz)*.05;if(T.demo)f.lz=z;const r=Math.max(0,(f.lz-now)/1000);tut=r<1?'landet jetzt':'landet';a=tRest(r)}else{a='kommt';tut=q.p?nBei(...livePos(q.p)):''}}
+  else{const r=q.eta==null?null:Math.max(0,q.eta*60);if(r!=null){tut=r<1?'landet jetzt':'landet';a=tRest(r)}else{a='kommt';tut=q.p?nBei(...livePos(q.p)):''}}
  }else a=f.boden||q.boden?tRollt(q.gs).replace(/^./,x=>x.toLowerCase()):f.m<1500?'startet':'steigt';
  if(!f.boden&&!f.land)b=`${nZahl(Math.round(f.m/10)*10)} m, ${Math.round(f.gs*1.852/5)*5} km/h`;
  a=(ort+' '+a).trim();const c=nr.join(' ').replace(/\s0+(?=\d)/,' ')+(tut?', '+tut:'');if(f.$t2.textContent!==c)f.$t2.textContent=c;
  if(f.$t1.textContent!==a)f.$t1.textContent=a;if(f.$t3.textContent!==b)f.$t3.textContent=b;
 }
-const tRollt=v=>v>35?'Startet':v>2?'Rollt zum Start':'Startet gleich';
+const tRollt=v=>v>35?'Startet':v>1?'Rollt zum Start':'Wartet auf den Start';
 function tOrte(){                                                       // Orte folgen der Kamera, überlappende bleiben weg
  const k=[T.sp.toFixed(2),T.W].join();if(k===T.ort)return;T.ort=k;const R1=[[T.W/2-32,T.W/2+32]],an={};
  for(const n of TVOR){const o=NTAL.find(o=>o[0]===n),x=tX(nKmO(o[2])),w=n.length*7.8/2+(T.eng?5:12);an[n]={x,s:x>-2&&x<T.W+2&&!R1.some(r=>x-w<r[1]&&x+w>r[0])};if(an[n].s)R1.push([x-w,x+w])}
@@ -406,7 +395,7 @@ function nLandCheck(){
 // Auto zeigt das Inntal, sobald dort ein Flieger zu sehen ist: ein Abflug ab dem ersten Signal am Boden, eine Ankunft im Tal oder 6 min vor der Landung. Auf allen Geräten gleich
 function nTalAktiv(){
  if(T.demo)return true;const b=data&&data.board;if(!b)return false;const now=Date.now(),A=tJetzt(),L=A.filter(q=>q.k!=='dep'||!q.p||q.boden||q.m<3000&&nImTal(...livePos(q.p),null,6));let an=L.length>0;const unten=an&&L.every(q=>q.k==='arr'&&q.boden);
- if(!an)an=planes.some(p=>{if(kindOf(p)!=='arr'||p.ghost||p.ground||posAge(p)>ALT||(nAnk(p.fl)||{}).da)return false;const e=nEta(p);return e!=null&&e<6});           // gleich im Tal
+ if(!an)an=lage().some(q=>q.z==='fliegt'&&q.k==='arr'&&(q=restSek(q.p))!=null&&q<360);           // gleich im Tal
  if(an){N.talBis=unten?0:now+20000;N.talWer=L.map(q=>q.hex)}
  // Nach einer Landung oder wenn ein Abflug aus dem Tal hinaus ist (über 3000 m oder seitlich weg), sofort zurück auf die Karte. Nur wenn sein Signal stockt, kurz warten
  else if((N.talWer||[]).some(h=>planes.some(p=>p.hex===h&&!p.ghost&&!p.ground&&posAge(p)<60)))N.talBis=0;
