@@ -42,7 +42,8 @@ function gKomm({f,a}){
  const m=nSpaet(f)||w&&w.spaet?'verspätet':'';
  if(nNeu(f)&&(spaet||nSpaet(f)))return{t:'Abflug '+hmMs(fTime(f)),h:GAB+nAltNeu(f.time,hmMs(fTime(f))),m,rot:true,da};
  if(nSpaet(f))return{t:m,rot:true,da};
- if(!w)return{t:'',da};if(w.aus)return{t:'Flieger fehlt',rot:true,da};if(da)return{t:'Flieger da',da};
+ if(!w)return{t:'',da};if(w.aus)return{t:'Flieger fehlt',rot:true,da};if(da)return{t:'da seit '+hmMs(w.zeit),k:'da '+hmMs(w.zeit),da};          // mit Uhrzeit: sind mehrere da, sieht man, wer zuerst gekommen ist und zuerst ausgeladen wird
+
  const l=gLage(a);if(l&&l.rot)return{t:l.t.startsWith('kreist')?'Flieger kreist':'durchgestartet',k:l.t.startsWith('kreist')?'kreist':'startet durch',rot:true,da};
  if(w.spaet)return{t:'Flieger '+hmMs(w.zeit),h:GFL+nAltNeu(a.time,hmMs(w.zeit)),m,rot:true,da};
  if(l&&l.t==='im Landeanflug')return{t:l.t,k:'landet',da};
@@ -129,7 +130,8 @@ function gSicht(){
  if(Date.now()-N.tipp<60000)return N.sicht;return nTalAktiv()?'tal':N.karte;
 }
 function gTalKopf(){                                                    // groß: wann der Nächste landet
- const L=tJetzt(),q=L.find(q=>q.k==='arr'&&q.boden&&Date.now()-q.zeit<30000)||L.filter(q=>q.k==='arr'&&!q.boden&&q.eta!=null).sort((a,b)=>a.eta-b.eta)[0]||L.find(q=>q.k==='arr')||L[0];if(!q)return '';
+ const L=tJetzt();if(L.length>1)return N.form==='schmal'?'':'<i></i>';  // bei mehreren steht alles auf dem Schild am Flieger, eine große Zahl darüber wäre zweideutig
+ const q=L.find(q=>q.k==='arr'&&q.boden&&Date.now()-q.zeit<30000)||L.filter(q=>q.k==='arr'&&!q.boden&&q.eta!=null).sort((a,b)=>a.eta-b.eta)[0]||L.find(q=>q.k==='arr')||L[0];if(!q)return '';
  const [o,...n]=q.name.split(' '),m=q.eta==null?null:Math.round(q.eta),nr=n.join(' ').replace(/\s0+(?=\d)/,' '),wo=q.p&&!q.boden?nBei(...livePos(q.p)):'';
  const g=q.p&&gDurch(q.p)?'Startet durch':q.k==='dep'?(q.boden?tRollt(q.gs):'Gestartet'):q.boden?'Gelandet':m==null?'Kommt':m<1?'Landet':`${m}<small>min</small>`;
  return `<h2 class="${/^\d/.test(g)?'zahl':g.length>10?'lang':''}">${g}</h2><p><b>${esc(o)}</b><span>${esc(nr)}${wo&&wo!=='unterwegs'?', '+wo:''}</span></p>`;

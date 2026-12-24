@@ -96,11 +96,14 @@ p.tl{height:3.2em;margin:0;color:var(--m)}.tl>*{font-size:2.2em;white-space:nowr
 .weit #scopeBox{zoom:var(--z);width:100%;height:100%}.weit #nDrei{width:100%;height:100%}
 /* Inntal: gelb, sobald jemand kommt */
 #talbox{background:var(--karte);--bg:var(--karte);--ink:var(--i);--arr:var(--ank);--dep:var(--ank);--liarr:var(--w);--lidep:var(--w)}
-.kommt #talbox{background:var(--y);--bg:var(--y);--ink:var(--yi);--arr:var(--yi);--dep:var(--yi);--mute:#4a3d00;--liarr:#fff3bf;--lidep:#fff3bf;color:var(--yi)}
+.kommt #talbox{background:var(--y);--bg:var(--y);--ink:var(--yi);--arr:var(--yi);--dep:#fff;--mute:#4a3d00;--liarr:#fff3bf;--lidep:#fff3bf;color:var(--yi)}
 .schmal #talkopf:not(:empty){padding:14px 14px 0}.weit #talkopf:not(:empty){padding:56px 24px 0}#talkopf h2{font-size:46px;line-height:1;padding:0}#talkopf h2.zahl{font-size:88px}#talkopf h2.lang{font-size:38px}#talkopf small{font-size:26px;margin-left:9px}#talkopf p{display:flex;flex-direction:column;margin-top:8px}#talkopf b{font-size:24px}#talkopf p span{font-size:16px;margin-top:2px}
 .weit #talkopf:not(:empty){display:flex;align-items:baseline;gap:26px}.weit #talkopf h2.zahl{font-size:64px}.weit #talkopf p{flex-direction:row;gap:12px;align-items:baseline}
 #nTal{flex:1;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden}.weit #nTal{padding:0 28px 10px}.breit #nTal{padding:0 20px 10px}#nTal svg{display:block;width:100%;height:auto;max-height:100%}
 #nTal text{font-family:B612,Verdana,sans-serif}.eins #nTal .tx,#nTal .wel{display:none}
+/* Schilder wie auf der Karte: Ankunft schwarz mit gelber Schrift, Abflug weiß mit schwarzer. Auch der Flieger selbst ist beim Abflug weiß */
+#nTal .lb{fill:var(--yi)}#nTal .dep .lb{fill:#fff}#nTal .tx text{stroke:none;fill:var(--y)}#nTal .tx .t3{fill:#fff}#nTal .dep .tx text{fill:var(--yi)}#nTal .dep .fz>path:not(.licht){stroke:var(--yi);stroke-width:1}
+.kommt #talbox .dep .ziel,.kommt #talbox .dep .lot{stroke:var(--yi)}.kommt #talbox .dep .fuss{fill:var(--yi)}
 #nTal .orte g{transition:opacity .5s}#nTal .tf{animation:tein .7s both}#nTal .tf.weg{opacity:0;transition:opacity .8s;animation:none}#nTal .tf>*{transition:opacity .4s}#nTal .fz{cursor:pointer}#nTal .licht,#nTal .rad{transition:opacity .9s}#nTal .tf.da .sp{opacity:0;transition:opacity 1.6s}
 #nTal .rad{display:inline}#nTal .frei{opacity:0;transition:opacity .8s;pointer-events:none}#nTal .leer .frei{opacity:1}#nTal .ziel{animation:tfluss .9s linear infinite}#nTal .lauf{opacity:0}#nTal .lauf.an{opacity:1}#nTal .lauf circle{opacity:.22}#nTal .lauf.an circle{animation:tlauf 1.15s linear infinite}
 #nTal .blitz{fill:var(--ink);opacity:0;animation:tblitz 1.3s linear infinite}#nTal .blitz.b2{animation-delay:.55s}.twe .w1{animation:tkante 1.5s cubic-bezier(.1,.7,.2,1) both}.twe .w2{animation:tbox 2.4s ease-out both}.twe .w3{animation:tbogen 1.9s cubic-bezier(.1,.6,.3,1) both}

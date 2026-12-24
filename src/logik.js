@@ -101,7 +101,7 @@ const nFrei=f=>/gestar ?tet|abgeflogen/i.test(f.info||'')||!!(f.kind==='dep'&&f.
 function nPhase(f){
  const p=f&&nP(f),dep=f&&f.kind==='dep';if(!p||p.ghost||dep&&!nFrei(f))return null;
  if(p.ground)return nAmZiel(f)?{t:'gelandet '+hmMs(f.zu&&f.zu.ziel?f.zu.ziel*1000:Date.now()),da:true}:!dep&&p.d>15?{t:p.gs>45?'startet':p.gs>3?'rollt zum Start':'noch am Boden'}:null;
- if(!dep&&(nEnd(p)||{}).da)return null;
+ if(!dep&&nAnk(f).da)return null;                                        // steht schon als gelandet da, auch wenn das letzte Signal noch aus der Luft ist
  const l=placeLL(f.place),dl=l?dist(p.lat,p.lon,l[0],l[1]):null,hin=dep?dl:p.d,her=dep?p.d:dl,vr=p.vr||0;
  if(hin!=null&&hin<45&&nM(p.alt)<3800&&vr<300&&(her==null||her>hin))return{t:'im Landeanflug'};
  if(vr<-300&&(hin==null||hin<450))return{t:'im Sinkflug'};
@@ -199,9 +199,9 @@ function tNeu(f){                                                       // die T
  f.g=tE('g',{class:'tf '+f.k});
  f.g.innerHTML=`<defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${c}" stop-opacity="0"/><stop offset=".35" stop-color="${c}" stop-opacity=".45"/><stop offset="1" stop-color="${c}" stop-opacity=".95"/></linearGradient></defs><path class="sp" fill="none" stroke="url(#${id})" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/><path class="ziel" fill="none" stroke="${c}" stroke-width="2" stroke-dasharray="2 7" stroke-linecap="round"/><line class="lot" stroke="${c}" stroke-width="1.5" stroke-dasharray="1 4" stroke-linecap="round"/><circle class="fuss" r="3.5" fill="${c}"/><g class="lauf">${Array.from({length:9},(_,i)=>`<circle r="2.8" fill="${c}" style="animation-delay:${(i*.09).toFixed(2)}s"/>`).join('')}</g>
 <g class="fz" data-hex="${esc(f.hex)}"><path class="licht" d="M23 1.4L104 -11L104 26Z" fill="url(#tL${f.k})"/><g class="rad" stroke="${c}" stroke-width="1.6" fill="${c}"><path d="M15.5 3L16 8M-3.6 4L-3.6 8.4" fill="none"/><circle cx="16" cy="8.6" r="1.7" stroke="none"/><circle cx="-3.6" cy="9" r="2" stroke="none"/></g><path d="${TLW}" fill="${c}"/><path d="${TPL}" fill="${c}"/><path d="${TTW}" fill="${c}" stroke="var(--bg)" stroke-width=".9"/><path d="${TFL}" fill="${c}" stroke="var(--bg)" stroke-width=".9"/><path d="M19.6-1.5L16.4-1.5" stroke="var(--bg)" stroke-width="1.3" stroke-linecap="round"/><circle class="blitz" cx="-23.2" cy="-13.6" r="2.1"/><circle class="blitz b2" cx="-12" cy="7.4" r="1.7"/><circle r="30" fill="transparent"/></g>
-<g class="tx"><text class="z t1" font-size="${T.eng?28:32}" font-weight="700" fill="var(--ink)" stroke="var(--bg)" stroke-width="5" paint-order="stroke"></text><text class="t2" y="19" font-size="16" fill="var(--ink)" stroke="var(--bg)" stroke-width="4" paint-order="stroke"></text><text class="t3" y="36" font-size="14" fill="var(--mute)" stroke="var(--bg)" stroke-width="4" paint-order="stroke"></text></g>`;
- for(const k of['sp','ziel','lot','fuss','lauf','fz','licht','rad','tx','t1','t2','t3'])f['$'+k]=f.g.querySelector('.'+k);
- f.$lg=f.g.querySelector('linearGradient');f.$li=[...f.$lauf.children];f.$t2.textContent=f.name;
+<g class="tx"><rect class="lb" x="-8" y="-26" height="70"/><text class="z t1" font-size="${T.eng?24:30}" font-weight="700" fill="${c}" stroke="var(--bg)" stroke-width="5" paint-order="stroke"></text><text class="t2" y="19" font-size="16" fill="var(--ink)" stroke="var(--bg)" stroke-width="4" paint-order="stroke"></text><text class="t3" y="36" font-size="14" fill="var(--mute)" stroke="var(--bg)" stroke-width="4" paint-order="stroke"></text></g>`;
+ for(const k of['sp','ziel','lot','fuss','lauf','fz','licht','rad','tx','lb','t1','t2','t3'])f['$'+k]=f.g.querySelector('.'+k);
+ f.$lg=f.g.querySelector('linearGradient');f.$li=[...f.$lauf.children];
  T.$F.append(f.g);
 }
 function tWelle(k){                                                     // Aufsetzen oder Abheben: Lichtkante läuft die Bahn entlang, INN leuchtet kurz
@@ -211,7 +211,7 @@ function tWelle(k){                                                     // Aufse
 }
 function nTal(){
  const el=$('#nTal'),breit=N.form==='breit',W=Math.round(el.clientWidth-(N.form==='schmal'?0:breit?40:56));if(W<200)return;
- const eng=W<600,H=N.beide?Math.round(Math.max(130,Math.min(N.radH-190,N.talH?N.talH*innerHeight/N.z:Math.max(180,Math.min(300,N.radH*.42))))):N.form==='schmal'?264:Math.max(150,Math.min(460,N.radH-(breit?20:80)));
+ const eng=W<600,H=N.beide?Math.round(Math.max(130,Math.min(N.radH-190,N.talH?N.talH*innerHeight/N.z:Math.max(180,Math.min(300,N.radH*.42))))):N.form==='schmal'?(N.pfad&&tJetzt().length>1?360:264):Math.max(150,Math.min(460,N.radH-(breit?20:80)));
  if(!T.el||T.el.parentElement!==el||T.W!==W||T.H!==H){
   T.W=W;T.H=H;T.fl=H-34;T.ob=breit&&!N.beide?70:30;T.eng=eng;T.half=W/2-(eng?10:24);T.ex=eng?.75:1;T.big=eng?1.05:Math.max(1.2,Math.min(1.7,H/165));
   T.el=tE('svg',{role:'img',viewBox:`0 0 ${W} ${H}`});
@@ -265,7 +265,7 @@ function tSchrift(){                                                    // Schri
  if(T.demo)BX.push(N.form==='breit'?[T.W-190,0,T.W,24]:[0,0,190,20]);
  const P=[...T.F.values()].filter(f=>!f.weg);for(const f of P)f.zx=tX(f.km),f.zy=Math.min(tY(f.m),T.fl-11*T.big);
  for(const f of P)BX.push([f.zx-26*T.big,f.zy-13*T.big,f.zx+26*T.big,f.zy+9*T.big]);
- const LN=[];for(const f of P){                                         // Spur, Weg voraus und Lichtkegel möglichst nicht überschreiben
+ const kasten=N.pfad==='gelb/',weit=(r,p)=>Math.hypot(Math.max(r[0]-p.zx,0,p.zx-r[2]),Math.max(r[1]-p.zy,0,p.zy-r[3])),LN=[];for(const f of P){                                         // Spur, Weg voraus und Lichtkegel möglichst nicht überschreiben
   const s=f.ost?1:-1,S=f.land||f.boden?[]:[...(f.k==='dep'?[[T.W/2,T.fl]]:[]),...(f.tr||[]).filter(([a])=>(f.k==='arr')===(Math.abs(a)>Math.abs(f.km))).map(([a,b])=>[tX(a),tY(b)]),[f.zx,f.zy]];
   for(let i=1;i<S.length;i++){const [a,b]=S[i-1],[c,d]=S[i],n=Math.max(1,Math.min(40,Math.ceil(Math.hypot(c-a,d-b)/12)));for(let k=0;k<n;k++)LN.push([a+(c-a)*k/n,b+(d-b)*k/n])}   // die ganze Linie, nicht nur ihre Punkte: im Funkloch liegen die weit auseinander
   if(f.k==='arr'&&!f.land)for(let i=1;i<14;i++)LN.push([tX(f.km*(1-i/14)),tY(f.m+(581-f.m)*i/14)]);else if(f.k==='dep'&&!f.boden)for(let i=1;i<6;i++)LN.push([f.zx+s*(30+i*16),f.zy-6*i]);
@@ -273,21 +273,22 @@ function tSchrift(){                                                    // Schri
   if(f.m<3000&&!f.land)for(let i=1;i<6;i++)LN.push([f.zx+s*(26+i*14)*T.big,f.zy+i*2]);
  }
  for(const f of P){
-  tText(f);const w=Math.max(f.$t1.getComputedTextLength(),f.$t2.getComputedTextLength(),f.$t3.textContent?100:0)+2,o=26*T.big+8,vor=f.ost?1:-1;
+  tText(f);const w=Math.max(f.$t1.getComputedTextLength(),f.$t2.getComputedTextLength(),f.$t3.getComputedTextLength())+2,o=26*T.big+8,vor=f.ost?1:-1;
   const h0=-14*T.big-44,C=(f.k==='arr'?[[0,h0,'m'],[-vor,32],[vor,h0],[-vor,h0],[vor,46],[0,9*T.big+32,'m'],[1.2*vor,30-f.zy],[2.6*vor,h0+14],[2.6*vor,46]]:[[0,h0,'m'],[vor,38],[-vor,h0],[vor,h0],[-vor,60],[0,9*T.big+32,'m'],[-2.2*vor,h0],[-2.2*vor,30]]).map(([s,y,m],i)=>({i,x:m?-w/2:s>0?o*Math.abs(s):-o*Math.abs(s)-w,y}));
-  const frei=c=>{const x=f.zx+c.x,y=f.zy+c.y,r=[x,y-24,x+w,y+(f.$t3.textContent?40:23)];return r[0]>4&&r[2]<T.W-4&&r[1]>2&&r[3]<T.fl-1&&!BX.some(b=>!(r[2]<b[0]||r[0]>b[2]||r[3]<b[1]||r[1]>b[3]))&&r};
-  const F=C.map(c=>({c,r:frei(c)})).filter(q=>q.r);for(const q of F)q.n=LN.filter(([a,b])=>a>q.r[0]-4&&a<q.r[2]+4&&b>q.r[1]&&b<q.r[3]).length+Math.max(0,Math.abs(q.c.y)-85)/20;
+  const frei=c=>{const x=f.zx+c.x,y=f.zy+c.y,r=[x,y-24,x+w,y+(f.$t3.textContent?40:23)];return r[0]>(kasten?10:4)&&r[2]<T.W-(kasten?10:4)&&r[1]>2&&r[3]<T.fl-1&&!BX.some(b=>!(r[2]<b[0]||r[0]>b[2]||r[3]<b[1]||r[1]>b[3]))&&r};
+  const F=C.map(c=>({c,r:frei(c)})).filter(q=>q.r);for(const q of F)q.n=LN.filter(([a,b])=>a>q.r[0]-4&&a<q.r[2]+4&&b>q.r[1]&&b<q.r[3]).length+Math.max(0,Math.abs(q.c.y)-85)/20+(P.some(p=>p!==f&&weit(q.r,p)<weit(q.r,f)+30)?60:0);   // nie näher an einem anderen Flieger als am eigenen
   F.sort((a,b)=>a.n-b.n||a.c.i-b.c.i);const alt=F.find(q=>q.c.i===f.ci),c=(alt&&alt.n<=F[0].n+1?alt:F[0]||{}).c;f.$tx.style.opacity=c?1:0;
-  if(c){BX.push(frei(c));f.ci=c.i;f.zdx=c.x;f.zdy=c.y;if(f.dx==null){f.dx=c.x;f.dy=c.y}}
+  if(c){f.$lb.setAttribute('width',(w+16).toFixed(1));f.$lb.setAttribute('height',f.$t3.textContent?70:52);BX.push(frei(c));f.ci=c.i;f.zdx=c.x;f.zdy=c.y;if(f.dx==null){f.dx=c.x;f.dy=c.y}}
  }
 }
-function tText(f){
- const q=f.q,now=Date.now();let a='',b='';
+function tText(f){                                                     // oben Ort und was er macht, darunter die Flugnummer. So ist auch bei mehreren Fliegern klar, wer landet und wer steigt
+ const q=f.q,now=Date.now(),[ort,...nr]=f.name.split(' ');let a='',b='',tut='';
  if(f.k==='arr'){
-  if(f.land){a='Gelandet '+hmMs(f.zeit||f.landT)}
-  else{const s=q.eta==null?null:Math.max(0,q.eta*60);if(s!=null){const z=now+s*1000;f.lz=f.lz==null||Math.abs(f.lz-z)>9000?z:f.lz+(z-f.lz)*.05;if(T.demo)f.lz=z;const r=Math.max(0,(f.lz-now)/1000);a=r<1?'Jetzt':r<180?`${Math.floor(r/60)}:${String(Math.floor(r%60)).padStart(2,'0')} min`:nMin(r/60)}else a=q.p?nBei(...livePos(q.p)):''}
- }else a=f.boden||q.boden?tRollt(q.gs):f.m<1500?'Startet':'Steigflug';
+  if(f.land){a='gelandet';tut='um '+hmMs(f.zeit||f.landT)}
+  else{const s=q.eta==null?null:Math.max(0,q.eta*60);if(s!=null){const z=now+s*1000;f.lz=f.lz==null||Math.abs(f.lz-z)>9000?z:f.lz+(z-f.lz)*.05;if(T.demo)f.lz=z;const r=Math.max(0,(f.lz-now)/1000);tut=r<1?'landet jetzt':'landet';a=r<1?'':r<180?`${Math.floor(r/60)}:${String(Math.floor(r%60)).padStart(2,'0')} min`:nMin(r/60)}else{a='kommt';tut=q.p?nBei(...livePos(q.p)):''}}
+ }else a=f.boden||q.boden?tRollt(q.gs).replace(/^./,x=>x.toLowerCase()):f.m<1500?'startet':'steigt';
  if(!f.boden&&!f.land)b=`${nZahl(Math.round(f.m/10)*10)} m, ${Math.round(f.gs*1.852/5)*5} km/h`;
+ a=(ort+' '+a).trim();const c=nr.join(' ').replace(/\s0+(?=\d)/,' ')+(tut?', '+tut:'');if(f.$t2.textContent!==c)f.$t2.textContent=c;
  if(f.$t1.textContent!==a)f.$t1.textContent=a;if(f.$t3.textContent!==b)f.$t3.textContent=b;
 }
 const tRollt=v=>v>35?'Startet':v>2?'Rollt zum Start':'Startet gleich';
@@ -316,7 +317,7 @@ function tBild(t,starr){
   // Spur
   if(!q.p&&T.demo&&!f.land&&!q.boden){f.tr=f.tr||[];const l=f.tr[f.tr.length-1];if(!l||Math.abs(l[0]-f.km)>1.2)f.tr.push([f.km,f.m])}
   const P=(f.tr||[]).filter(a=>arr?Math.abs(a[0])>=Math.abs(f.km)+.4:Math.abs(a[0])<=Math.abs(f.km)-.2).map(([a,b])=>[tX(a),tY(b)]).filter(a=>arr||Math.abs(a[0]-T.W/2)<Math.abs(x-T.W/2)-24*T.big);if(!arr&&!f.boden)P.unshift([T.W/2,T.fl]);   // was unter dem Rumpf liegt, gehört nicht zur Spur: sonst knickt sie am Heck
-  const hk=(f.ost?-1:1)*22*T.big;if(!f.land)f.$sp.setAttribute('d',P.length?'M'+[...P,[x+hk,y+(arr?-1:2)]].map(([a,b])=>a.toFixed(3)+' '+b.toFixed(3)).join('L'):'');
+  const hk=(f.ost?-1:1)*22*T.big;if(!f.land)f.$sp.setAttribute('d',P.length?'M'+rund([...P,[x+hk,y+(arr?-1:2)]],8).map(([a,b])=>a.toFixed(3)+' '+b.toFixed(3)).join('L'):'');
   if(P.length&&!f.land){f.$lg.setAttribute('x1',P[0][0]);f.$lg.setAttribute('y1',P[0][1]);f.$lg.setAttribute('x2',x);f.$lg.setAttribute('y2',y+.1)}
   // Weg vor ihm: Ankunft bis zur Bahn, Abflug eine Minute voraus
   let z='';if(arr&&!f.land&&!q.boden)z='M'+Array.from({length:17},(_,i)=>{const a=f.km*(1-i/16),b=f.m+(581-f.m)*i/16;return tX(a).toFixed(3)+' '+Math.min(tY(b),T.fl-2).toFixed(3)}).join('L');

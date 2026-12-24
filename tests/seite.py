@@ -212,7 +212,7 @@ with sync_playwright() as p:
             if t > 66: sah.append(w)
             if 72 < t < 80 and BILDER: pg.screenshot(path=str(BILDER / (n.replace(' ', '_') + '.png')))
             if t > 66: pruefe(n, not any(k in w for k in ('estartet', 'Startet', 'Steigflug', 'km/h', ' min')), f'{t:.0f} s: {w}')
-            if 72 < t < 100: pruefe(n, tal() and 'Gelandet' in w, f'{t:.0f} s: „Gelandet“ fehlt: {w}')
+            if 72 < t < 100: pruefe(n, tal() and 'gelandet' in w.lower(), f'{t:.0f} s: „Gelandet“ fehlt: {w}')
             if t > 145: pruefe(n, not tal(), f'{t:.0f} s: noch immer das Inntal')
         c.close()
         n = 'Rückflug nach der Landung ' + ('Gelb' if s else 'Original'); print(n); H = {}; c, pg = oeffne(b, 'wt_1704', 'Handy', seite=s, aendern=lambda F: H.update(F=F, x=anflug(F))); F = H['F']; lauf(pg, 64000); gelandet(F, H['x'])
@@ -284,7 +284,7 @@ with sync_playwright() as p:
             n = f'Rollt zum Start {"Gelb" if s else "Original"} {g}'; print(n); H = {}; c, pg = oeffne(b, 'wt_1704', g, seite=s, aendern=lambda F: (H.update(F=F), rollt(F)))
             if s or g == 'Handy': klick(pg, ('#unten [data-tab=radar]' if g == 'Handy' else '[data-tab=radar]') if s else '.nnav [data-n=ra]', 900)
             lauf(pg, 3000); im = "(()=>{const e=document.querySelector('#nTal svg');return !!e&&e.getClientRects().length>0})()"; pruefe(n, not pg.evaluate(im), 'Inntal schon ohne Signal')
-            H['F']['rx']['at'] = H['F']['t']; H['F']['trk'] = [H['F']['rx']]; lauf(pg, 25000); t = pg.evaluate("document.querySelector('#nTal .t1')?.textContent"); pruefe(n, pg.evaluate(im) and t == 'Rollt zum Start', f'kein Inntal beim ersten Signal: {t}'); (gelb if s else blick)(pg, n)
+            H['F']['rx']['at'] = H['F']['t']; H['F']['trk'] = [H['F']['rx']]; lauf(pg, 25000); t = pg.evaluate("document.querySelector('#nTal .t1')?.textContent"); pruefe(n, pg.evaluate(im) and t == 'DUS rollt zum Start', f'kein Inntal beim ersten Signal: {t}'); (gelb if s else blick)(pg, n)
             x = H['F']['rx']; x.update(lat=47.256, lon=11.3, alt=4000, gs=165, vr=2500, trk=270, ground=False, at=H['F']['t'] + 28); lauf(pg, 16000); pruefe(n, pg.evaluate(im), 'im Steigflug über Zirl fehlt das Inntal')
             x.update(lat=47.2933, lon=11.128, alt=10025, trk=310, gs=240, at=H['F']['t'] + 46); H['F']['um'] = H['F']['t'] + 46; lauf(pg, 18000); pruefe(n, not pg.evaluate(im), 'aus dem Tal hinaus, aber noch immer das Inntal'); c.close()
     # Fremden Flieger antippen, dann „Nur Innsbruck“: sein Fenster muss mit ihm verschwinden. Ein eigener Flieger bleibt gewählt
@@ -309,6 +309,17 @@ with sync_playwright() as p:
         n = f'Restzeit {g}'; print(n); c, pg = oeffne(b, 'sa_1220', g, seite='gelb/')
         r = pg.evaluate("[...document.querySelectorAll('.anh.offen,.anh.gleich')].map(e=>[e.querySelector('.u').textContent.match(/\\d+:\\d+/)?.[0],e.querySelector('.bk').textContent])")
         soll = lambda u: (int(u[:2]) * 60 + int(u[3:])) - 740; pruefe(n, r and all(u and t == (f'{soll(u)} min' if soll(u) <= 30 else '') for u, t in r), f'Restzeit falsch: {r}'); c.close()
+    # Einer steigt über Telfs, einer landet bei Hall: jedes Schild steht näher am eigenen Flieger als am anderen und sagt, was er macht
+    def zwei(F):
+        an = next(dict(t) for t in F['trk'] if t['hex'] in F['zu']['p'] and F['zu']['p'][t['hex']].startswith('arr')); abgehoben(F); t = F['t']
+        F['trk'][0].update(lat=47.29, lon=11.09, alt=12800, gs=265, vr=2400, trk=290, ground=False, at=t); an.update(lat=47.275, lon=11.5, alt=4000, gs=135, vr=-800, trk=258, ground=False, at=t, tr=[]); F['trk'].append(an); F['aircraft'] = []
+    for s in ('', 'gelb/'):
+        for g in ('Handy', 'Laptop'):
+            n = f'Steigt und landet {"Gelb" if s else "Original"} {g}'; print(n); c, pg = oeffne(b, 'wt_1704', g, seite=s, aendern=zwei)
+            if g == 'Handy': klick(pg, '#unten [data-tab=radar]' if s else '.nnav [data-n=ra]', 900)
+            lauf(pg, 5000)
+            r = pg.evaluate("(()=>{const m=e=>{const r=e.getBoundingClientRect();return[r.left,r.top,r.right,r.bottom]},F=[...document.querySelectorAll('#nTal .tf')].map(e=>({k:e.classList.contains('arr')?'arr':'dep',o:+e.querySelector('.tx').style.opacity,t:e.querySelector('.t1').textContent+' '+e.querySelector('.t2').textContent,s:m(e.querySelector('.tx .t1')),p:(q=>[(q[0]+q[2])/2,(q[1]+q[3])/2])(m(e.querySelector('.fz circle:last-child')))})),d=(s,p)=>Math.hypot(Math.max(s[0]-p[0],0,p[0]-s[2]),Math.max(s[1]-p[1],0,p[1]-s[3]));return F.map(f=>({k:f.k,t:f.t,o:f.o,ok:F.every(x=>x===f||d(f.s,f.p)<d(f.s,x.p))}))})()")
+            pruefe(n, len(r) == 2 and all(f['ok'] and f['o'] and ('steigt' in f['t'] if f['k'] == 'dep' else 'landet' in f['t']) for f in r), f'Schilder falsch: {r}'); (gelb if s else blick)(pg, n); c.close()
     # Markiert, Tab eine Stunde im Hintergrund, inzwischen gelandet und ohne Signal: darf nicht an der alten Stelle stehen bleiben
     for s in ('', 'gelb/'):
         n = 'Markierter Flieger nach einer Stunde ' + ('Gelb' if s else 'Original'); print(n); H = {}; c, pg = oeffne(b, 'wt_1704', 'Laptop', seite=s, aendern=lambda F: H.update(F=F))
