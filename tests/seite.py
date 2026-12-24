@@ -299,10 +299,10 @@ with sync_playwright() as p:
             pg.evaluate(tipp, True); lauf(pg, 1500); pruefe(n, pg.evaluate(auf), 'das Fenster geht nicht auf')
             pg.evaluate("[...document.querySelectorAll('button')].find(e=>/Einstellungen/.test(e.getAttribute('aria-label')||e.title||'')&&e.getClientRects().length).click()"); lauf(pg, 500); pg.evaluate(aus + '.click()'); lauf(pg, 1500)
             pruefe(n, not pg.evaluate(auf) and not pg.evaluate("document.querySelectorAll('#scope .pt.oth').length"), 'die Informationen stehen noch da'); c.close()
-    # So viel ist los: die Welle steht ganz am Schluss, nichts ragt hinaus, die Stunden liegen nicht aufeinander
+    # So viel ist los: die Welle steht ganz am Schluss, im Punkt steht die Zahl der offenen Anhänger, nichts ragt hinaus, die Stunden liegen nicht aufeinander
     for F, g in (('wt_1704', 'Handy'), ('sa_1220', 'Handy'), ('sa_1220', 'Handy klein'), ('sa_1220', 'Laptop')):
         n = f'Auslastung {F} {g}'; print(n); c, pg = oeffne(b, F, g, seite='gelb/')
-        r = pg.evaluate("(()=>{const e=document.querySelector('.welle'),b=document.querySelector('#band');if(!e)return null;const B=[...e.querySelectorAll('.std span')].map(s=>s.getBoundingClientRect());return{schluss:b.lastElementChild===e,raus:b.scrollWidth>b.clientWidth+1,eng:B.some((q,i)=>i&&q.left<B[i-1].right+2),punkt:!!e.querySelector('i')}})()")
+        r = pg.evaluate("(()=>{const e=document.querySelector('.welle'),b=document.querySelector('#band');if(!e)return null;const B=[...e.querySelectorAll('.std span')].map(s=>s.getBoundingClientRect());return{schluss:b.lastElementChild===e,raus:b.scrollWidth>b.clientWidth+1,eng:B.some((q,i)=>i&&q.left<B[i-1].right+2),punkt:+(e.querySelector('i')||{}).textContent===document.querySelectorAll('.anh.offen,.anh.gleich').length}})()")
         pruefe(n, r == {'schluss': True, 'raus': False, 'eng': False, 'punkt': True}, f'Welle stimmt nicht: {r}'); pg.evaluate("document.querySelector('.welle').scrollIntoView({block:'end'})"); gelb(pg, n); c.close()
     # Markiert, Tab eine Stunde im Hintergrund, inzwischen gelandet und ohne Signal: darf nicht an der alten Stelle stehen bleiben
     for s in ('', 'gelb/'):

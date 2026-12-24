@@ -57,14 +57,17 @@ function gAnh(x,art,gr){
  return `<li><button class="anh ${art}" data-mehr="${esc(fid(f))}"><i class="loch${k.da?' da':''}">${k.da?GFL:''}</i><b class="o">${esc(nKurz(f.place))}</b><span class="n">${esc(gNr(f))}</span><b class="u">${u}</b>${k.m&&gr==='gross'?`<span class="k rot">${k.m}</span>`:''}<span class="k${k.rot?' rot':''}">${dicht&&k.k||k.h||esc(k.t)}</span>${art==='offen'||art==='gleich'?gBalken(c):''}</button></li>`;
 }
 const gZeile=(z,f,o={})=>`<li><button class="zl${o.kl?' '+o.kl:''}" data-mehr="${esc(fid(f))}"><b${o.durch?' class="durch"':o.neu?' class="rot"':''}>${z}</b><b class="o${nAus(f)?' durch':''}">${esc(nKurz(f.place))}</b><span class="n">${esc(gNr(f))}</span><span class="s">${o.t?`<span${o.rot?' class="rot"':''}>${o.h||esc(o.t)}</span>`:''}${o.u?`<small${o.urot?' class="rot"':''}>${esc(o.u)}</small>`:''}</span></button></li>`;
-// Wie viel wann los ist, als Welle ohne Zahlen: je höher, desto mehr Check-ins sind gleichzeitig offen. Grau = vorbei, Weiß = kommt noch, der gelbe Punkt ist jetzt
+// Wie viel wann los ist, als Welle: links steht, wie viele Check-ins gleichzeitig offen sind. Grau = vorbei, Weiß = kommt noch, im gelben Punkt steht, wie viele es jetzt sind
 function gWelle(L,W){
  const S=nStufen(L),now=Date.now(),M=60000;if(S.length<3||S[S.length-1].b<=now)return '';
- const t0=S[0].a-20*M,t1=S[S.length-1].b+20*M,h=3600e3,x=t=>(t-t0)/(t1-t0)*100,je=(W-28)*h/(t1-t0)<24?2:1,G=[];for(let d=-30;d<=30;d+=3)G.push([d*M,Math.exp(-d*d/288)]);
- const sum=G.reduce((a,g)=>a+g[1],0),hoch=t=>G.reduce((a,[d,g])=>{const s=S.find(s=>s.a<=t+d&&s.b>t+d);return a+(s?s.n*g:0)},0)/sum,P=[];for(let t=t0;t<=t1;t+=3*M)P.push([x(t),hoch(t)]);   // über rund eine Viertelstunde geglättet
- const max=Math.max(3,...P.map(p=>p[1])),y=v=>100-v/max*94,d='M0 100L'+P.map(p=>p[0].toFixed(2)+' '+y(p[1]).toFixed(1)).join('L')+'L100 100Z',j=Math.max(0,Math.min(100,x(now)));let std='';
+ const t0=S[0].a-15*M,t1=S[S.length-1].b+15*M,h=3600e3,x=t=>(t-t0)/(t1-t0)*100,je=(W-50)*h/(t1-t0)<24?2:1,jetzt=S.find(s=>s.a<=now&&s.b>now);
+ // Die Welle schwingt weich von der Mitte einer Stufe zur nächsten und ist über ein paar Minuten geglättet, bleibt aber bei der echten Zahl
+ const K=[[t0,0],...S.flatMap(s=>s.b-s.a>50*M?[[s.a+22*M,s.n],[s.b-22*M,s.n]]:[[(s.a+s.b)/2,s.n]]),[t1,0]],roh=t=>{const i=Math.max(1,K.findIndex(k=>k[0]>=t)),[a,v]=K[i-1],[b,w]=K[i],u=Math.max(0,Math.min(1,(t-a)/(b-a)));return v+(w-v)*u*u*(3-2*u)},G=[-12,-9,-6,-3,0,3,6,9,12].map(d=>[d*M,Math.exp(-d*d/50)]),sum=G.reduce((a,g)=>a+g[1],0),hoch=t=>G.reduce((a,[d,g])=>a+g*roh(Math.max(t0,Math.min(t1,t+d))),0)/sum;
+ const max=Math.max(3,...S.map(s=>s.n)),y=v=>100-v/max*92,P=[];for(let t=t0;t<=t1;t+=2*M)P.push(`${x(t).toFixed(2)} ${y(hoch(t)).toFixed(1)}`);
+ const d='M0 100L'+P.join('L')+'L100 100Z',j=Math.max(0,Math.min(100,x(now)));let std='',zahl='';
  for(let t=Math.ceil(t0/h)*h;t<=t1;t+=je*h)if(x(t)>2&&x(t)<98)std+=`<span style="left:${x(t).toFixed(2)}%">${+hmMs(t).slice(0,2)}</span>`;
- return `<h2>So viel ist los</h2><div class="welle" role="img" aria-label="Welle: So viele Check-ins sind im Lauf des Tages gleichzeitig offen"><div class="st"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><clipPath id="vorbei"><rect width="${j.toFixed(2)}" height="100"/></clipPath><path d="${d}"/><path class="alt" d="${d}" clip-path="url(#vorbei)"/></svg>${now>t0?`<i style="left:${j.toFixed(2)}%;top:${y(hoch(now)).toFixed(1)}%"></i>`:''}</div><div class="std">${std}</div></div>`;
+ for(let v=max<6?1:2;v<=max;v+=max<6?1:2)zahl+=`<b style="top:${y(v).toFixed(1)}%">${v}</b>`;
+ return `<h2>So viel ist los <small>Check-ins gleichzeitig offen</small></h2><div class="welle" role="img" aria-label="Jetzt ${jetzt?jetzt.n:0} Check-ins offen, heute höchstens ${max} gleichzeitig"><div class="st">${zahl}<svg viewBox="0 0 100 100" preserveAspectRatio="none"><clipPath id="vorbei"><rect width="${j.toFixed(2)}" height="100"/></clipPath><path d="${d}"/><path class="alt" d="${d}" clip-path="url(#vorbei)"/></svg>${now>t0?`<i style="left:${j.toFixed(2)}%;top:${y(hoch(now)).toFixed(1)}%">${jetzt?jetzt.n:0}</i>`:''}</div><div class="std">${std}</div></div>`;
 }
 function gBand(){
  const B=data&&data.board;if(!B)return `<div class="leer"><p>${loadErr?'Die Flugtafel ist gerade nicht erreichbar.':'Lade Flüge …'}</p></div>`;
