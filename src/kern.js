@@ -1,6 +1,6 @@
 // ================= Kern: Daten holen, Zeiten rechnen, flache Karte =================
 // Der Server liefert alles fertig: Flugtafel, Flieger mit Spur und die Zuordnung Flugzeug ↔ Flug. Hier wird nur gerechnet, was angezeigt wird.
-const FASSUNG='3.34 · 24.12.2026';                                       // bei jeder Änderung erhöhen
+const FASSUNG='4.0 · 24.12.2026';                                       // bei jeder Änderung erhöhen
 const SERVER='https://flugradar.phildemil.workers.dev';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -21,18 +21,6 @@ function melde(e,wo=''){
 const sicher=(wo,f)=>{try{return f()}catch(e){melde(e,wo)}};
 addEventListener('error',e=>{if(e.error)melde(e.error,'Seite')});
 addEventListener('unhandledrejection',e=>melde(e.reason,'Abruf'));
-
-// ---------- Laufschrift: Text bricht nie um; passt er nicht in seinen Platz, läuft er langsam durch ----------
-const tk=t=>`<span class="tk"><span>${esc(t)}</span></span>`;
-function laufschriften(){
- document.querySelectorAll('.tk:not(.ok)').forEach(b=>{
-  if(!b.offsetParent)return;b.classList.add('ok');                       // gerade unsichtbar: später nochmal
-  const sp=b.firstElementChild;if(!sp||sp.scrollWidth<=b.clientWidth+1||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
-  const h=sp.innerHTML,len=sp.textContent.length;sp.innerHTML=h+'<i class="tsep"> · </i>'+h+'<i class="tsep"> · </i>';b.style.setProperty('--dur',Math.max(6,len*.45)+'s');b.classList.add('run');
- });
-}
-let tkWartet=false;
-new MutationObserver(()=>{if(!tkWartet){tkWartet=true;requestAnimationFrame(()=>{tkWartet=false;laufschriften()})}}).observe(document.body,{childList:true,subtree:true});
 
 // ---------- Zeiten: immer Wiener Zeit, auch wenn das Gerät woanders steht ----------
 const TZ='Europe/Vienna';
@@ -110,7 +98,7 @@ function verfolgteMischen(j){
 }
 
 // ---------- Laden: alle 15 Sekunden der fertige Stand vom Server ----------
-const LIVE={at:0,ok:null,fehler:'',gen:0,ac:null,nets:null,stand:null,trk:null,weiter:0,laeuft:false,tafel:0};
+const LIVE={at:0,ok:null,fehler:'',gen:0,ac:null,nets:null,stand:null,trk:null,weiter:0,laeuft:false};
 let ZU=null,ZUR=[],PT={};                                               // Zuordnung, verfolgte Flieger und Zeiten der Partnerflughäfen vom Server
 async function laden(){
  if(document.hidden||LIVE.laeuft||Date.now()<LIVE.weiter)return;LIVE.laeuft=true;let j=null;
@@ -323,7 +311,7 @@ async function melSenden(test){                                         // melde
  let a=await r.pushManager.getSubscription();const schick=o=>holeJson(SERVER+'/push',15000,{method:'POST',body:JSON.stringify({abo:a,...o})});
  if(!an){if(a){await schick({aus:1}).catch(()=>{});await a.unsubscribe()}return}
  if(!a)a=await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:(await holeJson(SERVER+'/push')).key});
- await schick({auf:MEL.auf,zu:MEL.zu,land:MEL.land,tag:MEL.wie==='heute'?MEL.tag:'',wo:N.pfad||'',test:test?1:0});
+ await schick({auf:MEL.auf,zu:MEL.zu,land:MEL.land,tag:MEL.wie==='heute'?MEL.tag:'',wo:'gelb/',test:test?1:0});
 }
 async function melStell(k,v){
  NT.err='';if(k==='wie'){if(v!=='aus'&&!await ntErlaubt())v='aus';MEL.wie=v;MEL.tag=viennaDay()}else if(k)MEL[k]=+v;
@@ -647,50 +635,3 @@ $('#rinfo').addEventListener('click',e=>{
 });
 
 // ---------- Kleiner Radar unter einer Zeile (Handy): nur dieser eine Flieger ----------
-function zeichneMini(el,f){
- const p=f.p;if(!p||!p.lat)return;buildKm();
- const W=Math.max(240,Math.round((el.parentElement.clientWidth||320)-18)),H=Math.round(Math.min(260,Math.max(190,W*.55))),ll=placeLL(f.place),pl=ll&&km(ll[0],ll[1]),k=f.kind,col=COL[k];
- const pp=km(...livePos(p)),spur=TRAIL.get(p.hex)||[],pts=[[0,0],pp,...spur.filter(t=>p.d>70||dist(apt.lat,apt.lon,t[0],t[1])<90).map(t=>km(t[0],t[1]))];   // kurz vor Innsbruck größer zeigen, ohne die ganze Strecke
- const xs=pts.map(q=>q[0]),ys=pts.map(q=>q[1]);
- const cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2;
- const u=Math.max((Math.max(...xs)-Math.min(...xs))/(W-90),(Math.max(...ys)-Math.min(...ys))/(H-80),30/Math.min(W,H));
- const X=x=>(x-cx)/u+W/2,Y=y=>(y-cy)/u+H/2;
- const gp=(list,close)=>{const x0=cx-W/2*u,x1=cx+W/2*u,y0=cy-H/2*u,y1=cy+H/2*u;let d='';
-  for(const {a,bb} of list){if(bb[2]<x0||bb[0]>x1||bb[3]<y0||bb[1]>y1)continue;
-   for(let i=0;i<a.length;i+=2)d+=(i?'L':'M')+X(a[i]).toFixed(1)+' '+Y(a[i+1]).toFixed(1);if(close)d+='Z'}return d};
- let h=`<rect width="${W}" height="${H}" fill="${KM?'var(--sea)':'var(--land)'}"/>`;
- if(KM){
-  h+=`<path d="${gp(KM.land,true)}" fill="var(--land)" fill-rule="evenodd"/>`;
-  h+=`<path d="${gp(KM.coast,false)}" fill="none" stroke="var(--geo)" stroke-width="1"/>`;
-  h+=`<path d="${gp(KM.lakes,true)}" fill="var(--sea)" stroke="var(--geo)" stroke-width=".7"/>`;
-  h+=`<path d="${gp(KM.borders,false)}" fill="none" stroke="var(--geo)" stroke-width=".9" stroke-dasharray="5 4"/>`;
- }
- // Eine Linie, eine Bedeutung: durchgezogen = schon geflogen (Spur), gestrichelt = Reststrecke ab dem Flieger
- // (Ankunft bzw. ankommendes Flugzeug: bis INN; Abflug: zum Ziel). Ohne Flieger: gestrichelt nur die Richtung ab INN.
- const dash=(x1,y1,x2,y2,c)=>`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${c}" stroke-width="1.8" stroke-dasharray="6 5" opacity=".8"/>`;
- if(!p.ground||p.d>15&&k==='arr')h+=k==='arr'?dash(X(pp[0]),Y(pp[1]),X(0),Y(0),col):pl?dash(X(pp[0]),Y(pp[1]),X(pl[0]),Y(pl[1]),col):'';
- if(pl){
-  const ox=X(pl[0]),oy=Y(pl[1]);
-  if(ox>8&&ox<W-8&&oy>8&&oy<H-8){h+=`<circle cx="${ox.toFixed(1)}" cy="${oy.toFixed(1)}" r="5" fill="${COL[k]}" stroke="var(--panel)" stroke-width="2"/>`;}
- }
- // INN
- h+=`<circle cx="${X(0).toFixed(1)}" cy="${Y(0).toFixed(1)}" r="13" fill="var(--ink)"/><text x="${X(0).toFixed(1)}" y="${(Y(0)+4).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="800" fill="var(--panel)" class="mapt">INN</text>`;
- if(spur.length>1)h+=`<path d="${spur.map((t,i)=>{const [a,b]=km(t[0],t[1]);return (i?'L':'M')+X(a).toFixed(1)+' '+Y(b).toFixed(1)}).join('')}L${X(pp[0]).toFixed(1)} ${Y(pp[1]).toFixed(1)}" fill="none" stroke="${col}" stroke-width="2.4" opacity=".45" stroke-linecap="round" stroke-linejoin="round"/>`;
- const x=X(pp[0]),y=Y(pp[1]);
- h+=`<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${p.trk||0}) scale(2.3)"${p.ghost?' opacity=".5"':''}><path d="${PLANE}" fill="${col}" stroke="var(--panel)" stroke-width=".7"/></g>`;
- const t1=nName(p)+zusatz(p);
- const t2=p.ghost?`Signal weg seit ${hm(p.lastSeen)}`:[p.ground?(p.d>15?groundTxt(p):'am Boden'):p.alt!=null?nf(p.alt*0.3048)+' m':'',nf(p.d)+' km'].filter(Boolean).join(' · ');
- // Beschriftung rechts, links, darüber oder darunter – dort, wo sie INN, das Signal-Schild und den Rand nicht berührt
- const lw=Math.max(t1.length*8.4,t2.length*6.9),ix=X(0),iy=Y(0);
- const cand=[['start',x+20,y-4],['end',x-20,y-4],['middle',x,y-30],['middle',x,y+30]];
- const box=([a,tx,ty])=>{const l=a==='start'?tx:a==='end'?tx-lw:tx-lw/2;return [l,ty-14,l+lw,ty+20]};
- const bad=b=>b[0]<4||b[2]>W-4||b[1]<36||b[3]>H-4||!(b[2]<ix-16||b[0]>ix+16||b[3]<iy-16||b[1]>iy+16);
- const [anc,tx,ty]=cand.find(c=>!bad(box(c)))||cand[x<W-150?0:1];
- const lab=(t,yy,fs,fw,c)=>`<text x="${tx.toFixed(1)}" y="${yy.toFixed(1)}" text-anchor="${anc}" font-size="${fs}" font-weight="${fw}" fill="${c}" stroke="var(--panel)" stroke-width="3.5" paint-order="stroke" class="mapt">${esc(t)}</text>`;
- h+=lab(t1,ty,14,800,'var(--mapink)')+lab(t2,ty+16,12,600,'var(--mapink2)');
- // Rechts oben steht nur etwas, wenn das Signal alt ist
- const age=p.ghost?Date.now()/1000-(p.lastSeen||0):Math.max(0,Date.now()/1000-data.generated)+(p.seen||0),sig=p.ghost||age>120?`Kein Signal seit ${Math.max(1,Math.round(age/60))} min`:age>45?`Stand vor ${Math.round(age)} s`:'';
- if(sig)h+=`<text x="${W-12}" y="24" text-anchor="end" font-size="13" font-weight="600" fill="var(--mapink2)" stroke="var(--panel)" stroke-width="4" paint-order="stroke" class="mapt">${esc(sig)}</text>`;
- const alt=el.querySelector('svg');if(alt){alt.setAttribute('viewBox',`0 0 ${W} ${H}`);alt.innerHTML=h}else el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="Karte ${esc(f.flights[0])}">${h}</svg>`;
-}
-const zeichneMinis=()=>document.querySelectorAll('.mm[data-mmf]').forEach(el=>{const f=findFlight(el.dataset.mmf);if(f)zeichneMini(el,f)});

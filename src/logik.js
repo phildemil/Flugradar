@@ -1,5 +1,5 @@
 // ================= Logik: was beide Ansichten gemeinsam haben =================
-// Gebraucht von src/ansicht.js (Original) und src/gelb/gelb.js (gelbe Variante). N ist der Zustand der jeweiligen Ansicht.
+// N ist der Zustand der Ansicht (src/ansicht.js).
 
 // ---------- Kürzel und kurze Texte ----------
 const NCODE={amsterdam:'AMS',wien:'VIE','london lgw':'LGW','london gatwick':'LGW','london ltn':'LTN','london luton':'LTN','london stn':'STN','london stansted':'STN','london lcy':'LCY','london city':'LCY','london lhr':'LHR','london heathrow':'LHR',eindhoven:'EIN',rotterdam:'RTM',manchester:'MAN',bristol:'BRS',birmingham:'BHX',edinburgh:'EDI',newcastle:'NCL',leeds:'LBA',liverpool:'LPL',glasgow:'GLA',belfast:'BFS',hamburg:'HAM','düsseldorf':'DUS',frankfurt:'FRA',berlin:'BER','münchen':'MUC','köln':'CGN',hannover:'HAJ','brüssel':'BRU',antwerpen:'ANR',dublin:'DUB',kopenhagen:'CPH',billund:'BLL',helsinki:'HEL',stockholm:'ARN','göteborg':'GOT',oslo:'OSL',warschau:'WAW','tel aviv':'TLV','zürich':'ZRH',genf:'GVA',palma:'PMI',mallorca:'PMI',paris:'CDG'};
@@ -111,12 +111,11 @@ function nPhase(f){
 const nSicht=f=>{const p=nP(f);return !!p&&!p.ghost&&p.lat!=null};   // gerade am Radar zu sehen
 // Der Flieger zu einem Abflug, nur wenn es sicher derselbe ist. Ist der Abflug schon weg, kann es nicht der sein, der erst später landet.
 const nPaar=f=>{const a=f&&f.an;return a&&!(nFrei(f)&&!/gelandet/i.test(a.info||'')&&fTime(a)>fTime(f))?a:null};
-const nAbT=f=>(nFrei(f)?'weg ':'Abflug ')+hmMs(fTime(f));
 const nNeu=f=>Math.abs(fTime(f)-tOf(f.time))>=60000&&TIME_RE.test(f.info||'')&&!/gestar ?tet|abgeflogen|gelandet/i.test(f.info);   // andere Zeit als geplant
 const nSpaet=f=>!!f&&(/verspätet|delayed/i.test(f.info||'')||f.kind==='dep'&&nNeu(f)&&fTime(f)-tOf(f.time)>=5*60000);   // steht so auf der Flugtafel, oder die neue Abflugzeit ist später
 const nMeld=f=>(f.info||'').replace(/gestar tet/i,'gestartet').replace(/zur passkontrolle/i,'zur Passkontrolle').replace(nNeu(f)?TIME_RE:'','').trim();   // Meldung des Flughafens; eine neue Zeit steht vorne, nicht hier
 const nZeitT=f=>nNeu(f)&&!nAus(f)?`${hmMs(fTime(f))}<s>${esc(f.time)}</s>`:hmMs(tOf(f.time));   // Zeit einer Zeile auf der Flugtafel: die neue groß, die alte klein durchgestrichen
-const nAltNeu=(alt,neu)=>`${alt!==neu?`<s>${esc(alt)}</s> `:''}${neu}`,nAbf=f=>'Abflug '+nAltNeu(nNeu(f)?f.time:hmMs(fTime(f)),hmMs(fTime(f)));   // alte Zeit durchgestrichen, daneben die neue; „verspätet“ steht immer für sich
+const nAltNeu=(alt,neu)=>`${alt!==neu?`<s>${esc(alt)}</s> `:''}${neu}`   // alte Zeit durchgestrichen, daneben die neue; „verspätet“ steht immer für sich
 const nOhne=w=>!w.da&&!w.aus&&!w.p&&w.m!=null&&w.m<120;                // landet bald, aber noch kein Flieger zugeordnet
 const nEng=(f,w)=>w&&!w.da&&!w.aus&&fTime(f)-w.zeit<25*60000;           // Flieger landet so spät, dass sich der Abflug kaum ausgeht
 
@@ -141,13 +140,8 @@ function nStufen(L){
  for(let i=1;i<K.length;i++){const m=(K[i-1]+K[i])/2,n=L.filter(x=>x.c.open<=m&&x.c.close>m).length,v=S[S.length-1];if(v&&v.n===n)v.b=K[i];else S.push({a:K[i-1],b:K[i],n})}
  return S;
 }
-function nUhr(){const B=data&&data.board;if(!data)return '';const alt=Date.now()/1000-(B&&B.fetched||data.generated);return alt>1500&&new Date().getHours()>=5?'Stand '+hm(B&&B.fetched||data.generated):hmMs(Date.now())}
 const nGestern=()=>{const d=data&&data.board&&data.board.day;return !!d&&d<viennaDay()};   // Flugtafel noch vom Vortag
 // Der passende Flieger in zwei, drei Wörtern, für enge Zeilen und die Tafel
-function nKommt(a,w){
- if(!w)return '';if(w.aus)return 'Flieger gestrichen';if(w.da)return 'Flieger da';if(w.spaet)return 'verspätet '+hmMs(w.zeit);const p=nPhase(a);
- return p&&p.t==='im Landeanflug'?p.t:/^landet \d/.test(w.t)?'landet '+hmMs(w.zeit):w.t;
-}
 
 // ---------- Radar: das Inntal von der Seite (links Westen, rechts Osten) ----------
 // ---------- Inntal von der Seite, lebendig ----------
@@ -193,9 +187,9 @@ function tWelle(k){                                                     // Aufse
 }
 function nTal(){
  const el=$('#nTal'),breit=N.form==='breit',W=Math.round(el.clientWidth-(N.form==='schmal'?0:breit?40:56));if(W<200)return;
- const eng=W<600,H=N.beide?Math.round(Math.max(130,Math.min(N.radH-190,N.talH?N.talH*innerHeight/N.z:Math.max(180,Math.min(300,N.radH*.42))))):N.form==='schmal'?(N.pfad&&tJetzt().length>1?360:264):Math.max(150,Math.min(460,N.radH-(breit?20:80)-(T.fern?T.fern.offsetHeight:0)));
+ const eng=W<600,H=N.form==='schmal'?(tJetzt().length>1?360:264):Math.max(150,Math.min(460,N.radH-(breit?20:80)-(T.fern?T.fern.offsetHeight:0)));
  if(!T.el||T.el.parentElement!==el||T.W!==W||T.H!==H){
-  T.W=W;T.H=H;T.fl=H-34;T.ob=breit&&!N.beide?70:30;T.eng=eng;T.half=W/2-(eng?10:24);T.ex=eng?.75:1;T.big=eng?1.05:Math.max(1.2,Math.min(1.7,H/165));
+  T.W=W;T.H=H;T.fl=H-34;T.ob=breit?70:30;T.eng=eng;T.half=W/2-(eng?10:24);T.ex=eng?.75:1;T.big=eng?1.05:Math.max(1.2,Math.min(1.7,H/165));
   T.el=tE('svg',{role:'img',viewBox:`0 0 ${W} ${H}`});
   T.el.innerHTML=`<defs>${['arr','dep'].map(k=>`<linearGradient id="tL${k}" x1="0" x2="1"><stop offset="0" stop-color="var(--li${k})" stop-opacity=".5"/><stop offset="1" stop-color="var(--li${k})" stop-opacity="0"/></linearGradient>`).join('')}<clipPath id="tOben"><rect width="${W}" height="${T.fl}"/></clipPath></defs>
 <g class="wel" clip-path="url(#tOben)">${[0,1,2].map(i=>`<circle cx="${W/2}" cy="${T.fl}" r="${Math.round(W/2)}" fill="none" stroke="var(--mute)" stroke-width="1.5" vector-effect="non-scaling-stroke" style="transform-origin:${W/2}px ${T.fl}px;animation-delay:${-i*2.6}s"/>`).join('')}</g>
@@ -249,7 +243,7 @@ function tSchrift(){                                                    // Schri
  const BX=[[T.W/2-26,T.fl-2,T.W/2+26,T.fl+26]];if(N.form==='breit')BX.push([0,0,130,44],[T.W-430,0,T.W,48]);
  const P=[...T.F.values()].filter(f=>!f.weg);for(const f of P)f.zx=tX(f.km),f.zy=Math.min(tY(f.m),T.fl-11*T.big);
  for(const f of P)BX.push([f.zx-26*T.big,f.zy-13*T.big,f.zx+26*T.big,f.zy+9*T.big]);
- const kasten=N.pfad==='gelb/',weit=(r,p)=>Math.hypot(Math.max(r[0]-p.zx,0,p.zx-r[2]),Math.max(r[1]-p.zy,0,p.zy-r[3])),LN=[];for(const f of P){                                         // Spur, Weg voraus und Lichtkegel möglichst nicht überschreiben
+ const weit=(r,p)=>Math.hypot(Math.max(r[0]-p.zx,0,p.zx-r[2]),Math.max(r[1]-p.zy,0,p.zy-r[3])),LN=[];for(const f of P){                                         // Spur, Weg voraus und Lichtkegel möglichst nicht überschreiben
   const s=f.ost?1:-1,S=f.land||f.boden?[]:[...(f.k==='dep'?[[T.W/2,T.fl]]:[]),...(f.tr||[]).filter(([a])=>(f.k==='arr')===(Math.abs(a)>Math.abs(f.km))).map(([a,b])=>[tX(a),tY(b)]),[f.zx,f.zy]];
   for(let i=1;i<S.length;i++){const [a,b]=S[i-1],[c,d]=S[i],n=Math.max(1,Math.min(40,Math.ceil(Math.hypot(c-a,d-b)/12)));for(let k=0;k<n;k++)LN.push([a+(c-a)*k/n,b+(d-b)*k/n])}   // die ganze Linie, nicht nur ihre Punkte: im Funkloch liegen die weit auseinander
   if(f.k==='arr'&&!f.land)for(let i=1;i<14;i++)LN.push([tX(f.km*(1-i/14)),tY(f.m+(581-f.m)*i/14)]);else if(f.k==='dep'&&!f.boden)for(let i=1;i<6;i++)LN.push([f.zx+s*(30+i*16),f.zy-6*i]);
@@ -259,7 +253,7 @@ function tSchrift(){                                                    // Schri
  for(const f of P){
   tText(f);const w=Math.max(f.$t1.getComputedTextLength(),f.$t2.getComputedTextLength(),f.$t3.getComputedTextLength())+2,o=26*T.big+8,vor=f.ost?1:-1;
   const h0=-14*T.big-44,C=(f.k==='arr'?[[0,h0,'m'],[-vor,32],[vor,h0],[-vor,h0],[vor,46],[0,9*T.big+32,'m'],[1.2*vor,30-f.zy],[2.6*vor,h0+14],[2.6*vor,46]]:[[0,h0,'m'],[vor,38],[-vor,h0],[vor,h0],[-vor,60],[0,9*T.big+32,'m'],[-2.2*vor,h0],[-2.2*vor,30]]).map(([s,y,m],i)=>({i,x:m?-w/2:s>0?o*Math.abs(s):-o*Math.abs(s)-w,y}));
-  const frei=c=>{const x=f.zx+c.x,y=f.zy+c.y,r=[x,y-24,x+w,y+(f.$t3.textContent?40:23)];return r[0]>(kasten?10:4)&&r[2]<T.W-(kasten?10:4)&&r[1]>2&&r[3]<T.fl-1&&!BX.some(b=>!(r[2]<b[0]||r[0]>b[2]||r[3]<b[1]||r[1]>b[3]))&&r};
+  const frei=c=>{const x=f.zx+c.x,y=f.zy+c.y,r=[x,y-24,x+w,y+(f.$t3.textContent?40:23)];return r[0]>10&&r[2]<T.W-10&&r[1]>2&&r[3]<T.fl-1&&!BX.some(b=>!(r[2]<b[0]||r[0]>b[2]||r[3]<b[1]||r[1]>b[3]))&&r};
   const F=C.map(c=>({c,r:frei(c)})).filter(q=>q.r);for(const q of F)q.n=LN.filter(([a,b])=>a>q.r[0]-4&&a<q.r[2]+4&&b>q.r[1]&&b<q.r[3]).length+Math.max(0,Math.abs(q.c.y)-85)/20+(P.some(p=>p!==f&&weit(q.r,p)<weit(q.r,f)+30)?60:0);   // nie näher an einem anderen Flieger als am eigenen
   F.sort((a,b)=>a.n-b.n||a.c.i-b.c.i);const alt=F.find(q=>q.c.i===f.ci),c=(alt&&alt.n<=F[0].n+1?alt:F[0]||{}).c;f.$tx.style.opacity=c?1:0;
   if(c){f.$lb.setAttribute('width',(w+16).toFixed(1));f.$lb.setAttribute('height',f.$t3.textContent?70:52);BX.push(frei(c));f.ci=c.i;f.zdx=c.x;f.zdy=c.y;if(f.dx==null){f.dx=c.x;f.dy=c.y}}
@@ -319,7 +313,6 @@ function tBild(t,starr){
 
 // ---------- Wetter ----------
 const NWMO={0:'klar',1:'klar',2:'leicht bewölkt',3:'bewölkt',45:'Nebel',48:'Nebel',51:'Nieseln',53:'Nieseln',55:'Nieseln',56:'Eisregen',57:'Eisregen',61:'Regen',63:'Regen',65:'starker Regen',66:'Eisregen',67:'Eisregen',71:'Schnee',73:'Schnee',75:'starker Schnee',77:'Schnee',80:'Regen',81:'Regen',82:'starker Regen',85:'Schnee',86:'starker Schnee',95:'Gewitter',96:'Gewitter',99:'Gewitter'};
-const NNASS=c=>c>=45?(NWMO[c]||'').replace('starker ',''):'';
 const NWIND=d=>['Nord','Nordost','Ost','Südost','Süd','Südwest','West','Nordwest'][Math.round(d/45)%8];
 const nGrad=t=>String(Math.round(t)).replace('-','−');
 async function nWetterHolen(){

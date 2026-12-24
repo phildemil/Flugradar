@@ -20,10 +20,10 @@ Alle Geräte bekommen dieselben fertigen Daten.
 
 - `src/kern.js` Daten holen, Zeiten, flache Karte, Einstellungen
 - `src/lage.js` die eine Liste, wer gerade da ist und was er macht. Alle Ansichten zeichnen nur diese Liste, keine entscheidet selbst
-- `src/logik.js` was alle Ansichten gemeinsam haben: Zustand der Flüge, Inntal, Wetter, Meldungen; `src/radar.js` 3D-Karte; `src/start.js` Start und Selbst-Aktualisierung
-- **Original** (`/`): `src/ansicht.js`, `src/grund.css`, `src/ansicht.css`, `src/ansicht.html`
-- **Gelbe Variante** (`/gelb/`): `src/gelb/`, zum Vergleichen, mit demselben Server und derselben Logik. `/gelb/?tafel` zeigt am großen Schirm gleich alle Check-ins des Tages, `/?tafel` dasselbe im Original
-- `src/seite.html`, `src/fenster.html` Gerüst und Fenster beider Ansichten
+- `src/logik.js` Zustand der Flüge, Inntal, Wetter, Meldungen; `src/radar.js` 3D-Karte; `src/start.js` Start und Selbst-Aktualisierung
+- `src/ansicht.js`, `src/ansicht.css`, `src/ansicht.html` wie alles aussieht: Kofferanhänger, Listen, Aufteilung für Handy und großen Schirm
+- `src/seite.html`, `src/fenster.html` Gerüst und Fenster
+- Die Seite liegt unter `/gelb/`, die Adresse `/` leitet dorthin weiter. `/gelb/?tafel` zeigt am großen Schirm alle Check-ins des Tages
 - `rules.json` Check-in-Zeiten je Airline (Minuten vor dem planmäßigen Abflug)
 
 ## Ändern und veröffentlichen
