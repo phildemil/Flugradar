@@ -1,6 +1,6 @@
 // ================= Kern: Daten holen, Zeiten rechnen, flache Karte =================
 // Der Server liefert alles fertig: Flugtafel, Flieger mit Spur und die Zuordnung Flugzeug ↔ Flug. Hier wird nur gerechnet, was angezeigt wird.
-const FASSUNG='4.3 · 24.12.2026';                                       // bei jeder Änderung erhöhen
+const FASSUNG='4.4 · 24.12.2026';                                       // bei jeder Änderung erhöhen
 const SERVER='https://flugradar.phildemil.workers.dev';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -98,7 +98,7 @@ function verfolgteMischen(j){
 }
 
 // ---------- Laden: alle 15 Sekunden der fertige Stand vom Server ----------
-const LIVE={at:0,ok:null,fehler:'',gen:0,ac:null,nets:null,stand:null,trk:null,weiter:0,laeuft:false};
+const NETZDA={},LIVE={at:0,ok:null,fehler:'',gen:0,ac:null,nets:null,stand:null,trk:null,weiter:0,laeuft:false};
 let ZU=null,ZUR=[],PT={};                                               // Zuordnung, verfolgte Flieger und Zeiten der Partnerflughäfen vom Server
 async function laden(){
  if(document.hidden||LIVE.laeuft||Date.now()<LIVE.weiter)return;LIVE.laeuft=true;let j=null;
@@ -110,6 +110,8 @@ async function laden(){
  if(!j)return notfall();
  sicher('Daten',()=>{
   if(j.zu)ZU={...j.zu,at:Date.now()};ZUR=j.trk||[];PT=j.pt||{};verfolgteMischen(j);nieZurueck(j);
+  // Der Server wartet auf das zweite Netz nicht. Fehlt es in einer Antwort, gilt der letzte bekannte Stand, er wird nur älter
+  for(const [n,x] of Object.entries(j.nets||{})){if(x.n!=null)NETZDA[n]={n:x.n,t:Date.now()-x.alter*1000};else if(NETZDA[n]){x.n=NETZDA[n].n;x.alter=Math.round((Date.now()-NETZDA[n].t)/1000)}}
   Object.assign(LIVE,{at:Date.now(),ok:true,fehler:'',ac:j.aircraft,gen:nn(j.generated)||Math.floor(Date.now()/1000),nets:j.nets,stand:j.stand,trk:j.trk?j.trk.length:null});loadErr='';
   data={generated:LIVE.gen,source:j.source,aircraft:LIVE.ac,board:tafelOk(j.board)||(data&&data.board)||null};vorbereiten();airlinesMerken();
  });

@@ -353,12 +353,12 @@ const nUeber=([datei,schrift])=>`<div class="cr"><p><b>Bandplan</b> ${FASSUNG}<b
 const NNETZ={auto:'Beide Radarnetze zusammen. Fällt eines aus, läuft das andere allein weiter.',fia:'Unser Hauptnetz allein, zum Testen.',lol:'Das Zusatznetz allein, zum Testen. Es sperrt uns manchmal für eine Minute.'};
 function nQuellen(){
  const bx=$('#nQu');if(bx.hidden)return;const S=LIVE.stand,da=LIVE.ok&&Date.now()-LIVE.at<60000,vor=s=>s<90?`vor ${Math.max(0,Math.round(s))} s`:`vor ${Math.round(s/60)} min`,nun=Date.now()/1000,B=data&&data.board;
- const netz=(n,aus)=>{const x=(LIVE.nets||{})[n];return aus?['aus','abgewählt']:!x||x.n==null?['naja','noch keine Daten']:x.pause?['naja',`kurz gesperrt, noch ${x.pause} s`]:[x.alter>90?'naja':'gut',`${x.n} Flieger, ${vor(x.alter)}`]};
+ const netz=(n,aus)=>{const x=(LIVE.nets||{})[n];return aus?['aus','abgewählt']:!x||x.n==null&&!x.pause?['naja','wird gerade geholt']:x.pause?['naja',`kurz gesperrt, noch ${x.pause} s`]:[x.alter>90?'naja':'gut',`${x.n} Flieger, ${vor(x.alter)}`]};
  const pf=S?S.partner.fehler.filter(e=>!/^adsb|^FlyItaly/.test(e)):[];
  const L=[['Server',...(da?['gut','antwortet']:['fehlt',LIVE.ok===false?LIVE.fehler:'wird geladen'])],
   ...(da?[['FlyItaly',...netz('FlyItalyADSB',NETZ.wahl==='lol')],['adsb.lol',...netz('adsb.lol',NETZ.wahl==='fia')],
   ['Verfolgung',...(!S||nun-S.verfolgt>400?['naja','steht gerade']:S.fehler?['naja',S.fehler]:['gut',LIVE.trk?`${LIVE.trk} ${LIVE.trk===1?'Flieger':'Flieger'} im Blick`:'bereit, gerade keiner unterwegs'])]]:[]),
-  ['planedata.io',...(!S||!S.planedata?['naja','noch keine Daten']:S.planedata.fehler?['naja',S.planedata.fehler]:['gut',S.planedata.n===1?'1 Flieger zu uns unterwegs':`${S.planedata.n} Flieger zu uns unterwegs`])],
+  ['planedata.io',...(!S||!S.planedata?['naja','noch keine Daten']:S.planedata.fehler?['naja',S.planedata.fehler]:nun-S.planedata.um>600?['gut','Pause, gerade kommt keiner']:['gut',S.planedata.n===1?'1 Flieger zu uns unterwegs':`${S.planedata.n} Flieger zu uns unterwegs`])],
   ['Flugtafel',...(!B?['fehlt','keine']:[nun-B.fetched>1200&&+hm(nun).slice(0,2)>=5?'naja':'gut',`Stand ${hm(B.fetched)}${B.via==='github'?', Ersatzweg über GitHub':''}`])],
   ['Partnerflughäfen',...(!S?['naja','unbekannt']:pf.length?['naja',pf.map(e=>e.split(':')[0]).join(', ')+' antwortet nicht']:['gut','alle erreichbar'])]];
  bx.querySelector('.in').innerHTML=`<section><h3>Radar</h3><div class="fe"><span><small>${NNETZ[NETZ.wahl]}</small></span>${nWahl('netz',NETZ.wahl,[['auto','Automatisch'],['fia','Nur FlyItaly'],['lol','Nur adsb.lol']])}</div></section><section><h3>Zustand gerade</h3>${L.map(([n,k,t])=>`<div class="zs"><span>${n}</span><em class="${k}">${esc(t)}</em></div>`).join('')}</section>`;

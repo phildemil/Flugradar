@@ -287,6 +287,9 @@ with sync_playwright() as p:
         klick(pg, '[data-radar="tal"]', 3000); r['tal'] = pg.get_attribute('#nTal', 'data-lage').split(','); blick(pg, n + ' tal')
         pruefe(n, len(r['tal']) >= 2 and r['2d'] == r['3d'] == r['tal'], f'nicht jeder Aktive ist überall im Bild: {r}')
         c.close()
+    # Zweites Radarnetz fehlt in einer Antwort (der Server wartet nicht darauf): der letzte Stand bleibt stehen, statt „noch keine Daten“
+    n = 'Zweites Netz fehlt kurz'; print(n); c, pg = oeffne(b, 'wt_1704', 'Handy'); pg.evaluate("(()=>{const f=window.fetch;window.fetch=async(u,o)=>{const r=await f(u,o);if(!String(u).includes('/state'))return r;const j=await r.json();j.nets['adsb.lol']={n:null,alter:null,pause:0};return new Response(JSON.stringify(j))}})()")
+    lauf(pg, 16000); klick(pg, '#unten [data-ein]'); klick(pg, '[data-e=quellen]'); lauf(pg, 2000); t = pg.inner_text('#nQu'); pruefe(n, '19 Flieger' in t and 'noch keine Daten' not in t.split('planedata')[0], t); c.close()
     # Auto: bei 40 km noch die Karte mit allen, unter 25 km das Inntal
     def anflugkm(lon, alt):
         def f(F): x = anflug(F); x.update(lat=47.40 if lon > 11.8 else 47.29, lon=lon, alt=alt, trk=250, gs=200, ground=False, at=F['t'], tr=[])
