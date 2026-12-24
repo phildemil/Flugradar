@@ -5,6 +5,7 @@ const TAFEL=/[?&](tag|tafel)\b/.test(location.search);
 const N={form:'schmal',z:1,html:{},pfad:'gelb/',tab:TAFEL?'ci':'alles',radar:store.get('gelbRadar','auto'),karte:store.get('gelbKarte','2d'),bild:'2d',sicht:'2d',tipp:0,mehr:null,fr:{ci:false,arr:false,dep:false},mapInit:false,wetter:null,anp:false,tafel:TAFEL,beide:false,radH:0,talH:0,talBis:0,thema:store.get('neuThema','auto'),wach:store.get('neuWach',false)};
 Object.assign(MASS,{lab:8.6,schrift:'B612,Verdana,sans-serif',schmal:'B612,Verdana,sans-serif'});
 const GLEICH=10;                                                        // so viele Minuten vorher gilt „schließt gleich“ und „öffnet gleich“
+const KNAPP=30;                                                         // ab so vielen Minuten vor Schluss steht die Restzeit dabei
 const GFL=`<svg viewBox="-7 -7 14 14" aria-hidden="true"><path d="${PLANE}" transform="rotate(180)" fill="currentColor"/></svg>`;
 const GAB=GFL.replace('rotate(180)','rotate(0)');                          // Nase nach oben: fliegt ab, nach unten: kommt
 const gNr=f=>String(f.flights[0]||'').replace(/\s0+(?=\d)/,' ');        // „OS 0677“ → „OS 677“, wie am Kofferanhänger
@@ -51,8 +52,8 @@ function gKomm({f,a}){
 // ---------- Jetzt am Band ----------
 // Handy und Computer sehen gleich aus. Hat der Computer Platz und die Liste ist lang, steht sie in zwei oder drei Spalten, von oben nach unten gelesen
 const gLi=(L,alt)=>{const c=N.form==='schmal'||N.tab==='alles'||N.tab==='radar'||L.length<11?1:L.length<27||innerWidth/N.z<1400?2:3;return `<ul class="li${alt?' alt':''}${c>1?'':' eins'}"${c>1?` style="grid-template-rows:repeat(${Math.ceil(L.length/c)},auto);grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);column-gap:16px"`:''}>${L.join('')}</ul>`};
-// Balken: wird voller, bis der Check-in schließt, daneben klein, wie lange es noch dauert. Beim weißen Anhänger steht dort, wann er öffnet
-const gBalken=c=>`<span class="bk"><i aria-hidden="true"><i style="width:${Math.round(parseFloat(nVollP(c)))}%"></i></i>${nMin(nBis(c.close))}</span>`,gOeff=c=>`<span class="bk">${nBis(c.open)>0?'in '+nMin(nBis(c.open)):'öffnet jetzt'}</span>`;
+// Balken: wird voller, bis der Check-in schließt, in der letzten halben Stunde steht daneben klein, wie viele Minuten es noch sind. Beim weißen Anhänger steht dort, wann er öffnet
+const gBalken=c=>`<span class="bk"><i aria-hidden="true"><i style="width:${Math.round(parseFloat(nVollP(c)))}%"></i></i>${nBis(c.close)<=KNAPP?nMin(nBis(c.close)):''}</span>`,gOeff=c=>`<span class="bk">${nBis(c.open)>0?'in '+nMin(nBis(c.open)):'öffnet jetzt'}</span>`;
 function gAnh(x,art,gr){
  const {f,c}=x,dicht=gr==='dicht',k=art==='eben'?{t:'seit '+hmMs(c.close),da:gKomm(x).da}:gKomm(x),u=art==='eben'?'fertig':art==='gleich'||art==='offen'?(dicht?'':'bis ')+hmMs(c.close):'ab '+hmMs(c.open);
  return `<li><button class="anh ${art}" data-mehr="${esc(fid(f))}"><i class="loch${k.da?' da':''}">${k.da?GFL:''}</i><b class="o">${esc(nKurz(f.place))}</b><span class="n">${esc(gNr(f))}</span><b class="u">${u}</b>${k.m&&gr==='gross'?`<span class="k rot">${k.m}</span>`:''}<span class="k${k.rot?' rot':''}">${dicht&&k.k||k.h||esc(k.t)}</span>${art==='offen'||art==='gleich'?gBalken(c):art==='bald'?gOeff(c):''}</button></li>`;

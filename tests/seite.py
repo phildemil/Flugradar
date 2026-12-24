@@ -304,6 +304,11 @@ with sync_playwright() as p:
         n = f'Auslastung {F} {g}'; print(n); c, pg = oeffne(b, F, g, seite='gelb/')
         r = pg.evaluate("(()=>{const e=document.querySelector('.welle'),b=document.querySelector('#band');if(!e)return null;const B=[...e.querySelectorAll('.std span')].map(s=>s.getBoundingClientRect());return{schluss:b.lastElementChild===e,raus:b.scrollWidth>b.clientWidth+1,eng:B.some((q,i)=>i&&q.left<B[i-1].right+2),punkt:+(e.querySelector('i')||{}).textContent===document.querySelectorAll('.anh.offen,.anh.gleich').length}})()")
         pruefe(n, r == {'schluss': True, 'raus': False, 'eng': False, 'punkt': True}, f'Welle stimmt nicht: {r}'); pg.evaluate("document.querySelector('.welle').scrollIntoView({block:'end'})"); gelb(pg, n); c.close()
+    # Restzeit am Anhänger: nur in der letzten halben Stunde, und immer steht auch die Uhrzeit dabei
+    for g in ('Handy', 'Handy klein', 'Laptop'):
+        n = f'Restzeit {g}'; print(n); c, pg = oeffne(b, 'sa_1220', g, seite='gelb/')
+        r = pg.evaluate("[...document.querySelectorAll('.anh.offen,.anh.gleich')].map(e=>[e.querySelector('.u').textContent.match(/\\d+:\\d+/)?.[0],e.querySelector('.bk').textContent])")
+        soll = lambda u: (int(u[:2]) * 60 + int(u[3:])) - 740; pruefe(n, r and all(u and t == (f'{soll(u)} min' if soll(u) <= 30 else '') for u, t in r), f'Restzeit falsch: {r}'); c.close()
     # Markiert, Tab eine Stunde im Hintergrund, inzwischen gelandet und ohne Signal: darf nicht an der alten Stelle stehen bleiben
     for s in ('', 'gelb/'):
         n = 'Markierter Flieger nach einer Stunde ' + ('Gelb' if s else 'Original'); print(n); H = {}; c, pg = oeffne(b, 'wt_1704', 'Laptop', seite=s, aendern=lambda F: H.update(F=F))
