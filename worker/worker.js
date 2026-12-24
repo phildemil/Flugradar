@@ -483,10 +483,10 @@ async function fidsHolen(env, lager, obs, ap) {
   return true;
 }
 // Steht der Start bevor und ist noch kein Flugzeug bekannt (neues Rufzeichen oder noch keins gesendet)? Die Startliste dort nennt oft schon das Kennzeichen: Dann ist der Flieger am Stand eindeutig, ohne zu raten
-function vorabFragen(b, z, obs, snap, now) {
+function vorabFragen(b, z, obs, snap, now, genug = true) {   // genug: Kontingent reicht auch, um einen nur am Rufzeichen erkannten Flieger zu bestätigen
   const M = 60000, m = (z && b && z.day === b.day && z.m) || {}, out = new Set();
   for (const f of (b && b.day && b.arrivals) || []) {
-    const ap = apVon(f), k = flugKey(f.flights[0]); if (!OBS_APT[ap] || !k || zuWeg(f) || /gelandet/i.test(f.info || '') || m[zuId('A', f)]) continue;
+    const ap = apVon(f), k = flugKey(f.flights[0]); if (!OBS_APT[ap] || !k || zuWeg(f) || /gelandet/i.test(f.info || '')) continue; const o = m[zuId('A', f)]; if (o && !(genug && o.how === 'kn' && !o.fest)) continue;
     const S = ((snap && snap.flights) || []).find(x => x.key === k && x.sched && Math.abs(Date.parse(x.sched) - viennaMs(b.day, f.time)) < 6 * 3600e3), ab = S ? Date.parse(S.sched) : abGeschaetzt(b, f), F = (obs.fids || {})[ap];
     if (S && (S.reg || S.dep) || now < ab - 25 * M || now > ab + 20 * M || F && now - F.v < 25 * M) continue; out.add(ap);
   }
@@ -504,7 +504,7 @@ async function startsErkennen(env, lager, obs, b, z, trk, snap) {
   const now = Date.now(), log = [], weg = (await lager.get('verz')).weg; let w = startWahl(b, z, trk, obs, now, weg);
   for (const ap of w.fragen) { const ok = await fidsHolen(env, lager, obs, ap).catch(e => { log.push(kurzFehler(e)); return false; }); if (ok) { log.push(ap + ': Startliste geholt, ' + obs.fids[ap].L.length + ' Flüge'); w = startWahl(b, z, trk, obs, now, weg); } }
   for (const x of w.binden) { obs.bound = obs.bound || {}; obs.bound[x.key] = { hex: x.hex, cs: x.cs, reg: x.reg, ap: x.ap, t: x.t, start: 1 }; log.push(x.key + ' → ' + (x.reg || x.cs) + ', ' + x.wie); }
-  for (const ap of vorabFragen(b, z, obs, snap, now)) { if (fidsFrei(await lager.get('adb'), now) < 2) break; if (await fidsHolen(env, lager, obs, ap).catch(e => { log.push(kurzFehler(e)); return false; })) { const L = obs.fids[ap].L, V = L.filter(q => !q.start); log.push(ap + ': Startliste vor dem Start geholt, ' + V.length + ' stehen noch dort, ' + V.filter(q => q.reg).length + ' mit Kennzeichen, unsere: ' + (V.filter(q => q.ziel === APT.iata).map(q => q.key + ' ' + (q.reg || '?')).join(', ') || 'keine')); } }
+  for (const ap of vorabFragen(b, z, obs, snap, now, fidsFrei(await lager.get('adb'), now) >= 3)) { if (fidsFrei(await lager.get('adb'), now) < 2) break; if (await fidsHolen(env, lager, obs, ap).catch(e => { log.push(kurzFehler(e)); return false; })) { const L = obs.fids[ap].L, V = L.filter(q => !q.start); log.push(ap + ': Startliste vor dem Start geholt, ' + V.length + ' stehen noch dort, ' + V.filter(q => q.reg).length + ' mit Kennzeichen, unsere: ' + (V.filter(q => q.ziel === APT.iata).map(q => q.key + ' ' + (q.reg || '?')).join(', ') || 'keine')); } }
   for (const [ap, F] of Object.entries(obs.fids || {})) if (now - F.v > 12 * 3600e3) delete obs.fids[ap];
   if (log.length) obs.log = (obs.log || []).concat(log.map(x => wien(now).slice(5, 16) + ' ' + x)).slice(-80);
 }
@@ -745,6 +745,8 @@ function zuordnen(z, q) {
     } if (!p || o.lq === 'Tafel') continue;
     if (o.lq === 'Signal' && !p.ground && p.age < 40 && p.at > o.land + 20 && p.at < o.land + 480) { delete o.land; delete o.lq; sag(zuId('A', f) + ' doch noch in der Luft'); }
     if (o.land) continue;
+    // Ein bekanntes Rufzeichen allein beweist nichts. Fest ist es erst mit einem zweiten Beleg: am Abflughafen gestartet, als die Tafel dort es sagte, und auf Kurs zu uns, oder schon im Sinkflug auf Innsbruck
+    if (o.how === 'kn' && !o.fest && !p.ground && p.age < 90 && p.zu != null && p.zu < 35) { const l = ll(f), weg = l ? distKm(l[0], l[1], p.lat, p.lon) : 0; if (abflug(f) && zumStart(p, f) && weg > 80 || p.d < 150 && p.vr < -300) { o.fest = 1; sag(zuId('A', f) + ' bestätigt: ' + (p.d < 150 ? 'im Sinkflug auf Innsbruck' : 'Startzeit und Kurs passen')); } }
     if (p.ground && p.d < 8) { o.land = Math.round(p.at); o.lq = 'Boden'; }
     else if (!p.ground && p.age > 45 && p.d < 8 && p.alt < 4500 && !(p.vr > 200)) { const l = p.at + p.d / (Math.max(p.gs || 0, 90) * 1.852 / 3600); if (l * 1000 <= now) { o.land = Math.round(l); o.lq = 'Signal'; } }
     if (o.land) sag(zuId('A', f) + ' gelandet (' + o.lq + ')');

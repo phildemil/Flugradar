@@ -19,7 +19,7 @@ function dDaten(){                                                      // Flieg
   const tr=(TRAIL.get(p.hex)||[]).map(t=>{const[a,b]=km(t[0],t[1]);return[a,-b,t[3]==null?(p.alt||0)*.3048:t[3]*.3048,t[2]]});
   if(k==='dep'){const c=tr[0];if(!c||Math.hypot(c[0],c[1])>2&&Math.hypot(c[0],c[1])<45)tr.unshift([0,0,581,c?c[3]-Math.min(8,Math.hypot(c[0],c[1])/6)*60000:now-60000])}
   if(!f)DR.F.set(p.hex,f={hex:p.hex});
-  const ru=rund(tr,1);Object.assign(f,{p,k,m:m==null?null:m,tr:ru,tr0:ru,name:nKurz(p.fl.place)+' '+p.fl.flights[0],kz:nKurz(p.fl.place),nr:p.fl.flights[0],ort:nOrt(p.fl.place),land:e&&e.da?e.at:0,ph:k==='dep'?nPhase(p.fl):null,zeit:k==='arr'?(w?w.zeit:fTime(p.fl)):fTime(p.fl),am:p.ground});
+  const ru=rund(tr,1);Object.assign(f,{p,k,m:m==null?null:m,tr:ru,tr0:ru,name:nKurz(p.fl.place)+' '+p.fl.flights[0]+frag(p),kz:nKurz(p.fl.place),nr:p.fl.flights[0]+frag(p),ort:nOrt(p.fl.place),land:e&&e.da?e.at:0,ph:k==='dep'?nPhase(p.fl):null,zeit:k==='arr'?(w?w.zeit:fTime(p.fl)):fTime(p.fl),am:p.ground});
  }
  for(const a of data&&data.board&&data.board.arrivals||[]){              // Signal schon weg, aber eben gelandet
   const w=nAnk(a),h=a.zu&&a.zu.hex;if(!w.da||!h||now-w.zeit>180000||now<w.zeit||da.has(h))continue;da.add(h);const alt=DR.F.get(h)||{hex:h},b=PISTE[0],c=PISTE[1],p=alt.p&&alt.p.fl===a?alt.p:{hex:h,fl:a,trk:260,gs:0,vr:0,alt:1907};
@@ -178,7 +178,7 @@ function dRand(g,K,L){
  const s=DR.s,{W,H}=DR,m=20*s,P=[],F=[...DR.F.values()].filter(f=>{const q=L.find(q=>q.f===f);return !q||q.x<8||q.x>W-8||q.y<8||q.y>H-8});
  for(const f of F){
   const c=K.cam(f.x,f.y,Math.max(0,f.h-581)),z=K.pr(f.x,f.y,Math.max(0,f.h-581)),vorn=c[2]>K.nah,dx=vorn?z[0]-W/2:c[0]||.1,dy=vorn?z[1]-H/2:Math.abs(c[2])+K.nah,k=Math.min((W/2-m)/Math.abs(dx||1e-6),(H/2-m)/Math.abs(dy||1e-6));let x=W/2+dx*k,y=H/2+dy*k;
-  const name=nName(f.p),re=x>W*.6;g.font=`600 ${15*s}px ${MASS.schrift}`;const lw=g.measureText(name).width+24*s,xa=re?x-lw:x-10*s,xb=re?x+10*s:x+lw;   // Pfeil samt Name weicht den Knöpfen aus
+  const name=nName(f.p)+frag(f.p),re=x>W*.6;g.font=`600 ${15*s}px ${MASS.schrift}`;const lw=g.measureText(name).width+24*s,xa=re?x-lw:x-10*s,xb=re?x+10*s:x+lw;   // Pfeil samt Name weicht den Knöpfen aus
   for(const q of [DR.sperr,DR.sperr2])if(q&&xb>q[0]&&xa<q[2]&&y>q[1]-14*s&&y<q[3]+14*s)y=q[3]+16*s;
   for(let i=0;i<8;i++){const o=P.find(o=>Math.abs(o.x-x)<90*s&&Math.abs(o.y-y)<24*s);if(!o)break;y=o.y+(o.y<H-60*s?25:-25)*s}
   P.push({x,y});g.save();g.translate(x,y);g.rotate(Math.atan2(dx,-dy));g.scale(s,s);g.beginPath();g.moveTo(0,-9);g.lineTo(7.5,6);g.lineTo(-7.5,6);g.closePath();g.fillStyle=DR.C[f.k];g.fill();g.lineWidth=1.4;g.lineJoin='round';g.strokeStyle=DR.C.ink;g.stroke();g.restore();

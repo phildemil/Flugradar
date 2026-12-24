@@ -1,6 +1,6 @@
 // ================= Kern: Daten holen, Zeiten rechnen, flache Karte =================
 // Der Server liefert alles fertig: Flugtafel, Flieger mit Spur und die Zuordnung Flugzeug ↔ Flug. Hier wird nur gerechnet, was angezeigt wird.
-const FASSUNG='3.29 · 24.12.2026';                                       // bei jeder Änderung erhöhen
+const FASSUNG='3.30 · 24.12.2026';                                       // bei jeder Änderung erhöhen
 const SERVER='https://flugradar.phildemil.workers.dev';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -196,11 +196,13 @@ function placeLL(pl){
  for(const k in PLACES)if((!b||k.length>b.length)&&new RegExp('(^|[^a-zäöüß])'+k+'($|[^a-zäöüß])').test(t))b=k;
  ORT.set(t,b?PLACES[b]:null);return ORT.get(t);
 }
+// Nur am Rufzeichen erkannt, der zweite Beleg fehlt noch: überall mit Fragezeichen
+const offenZu=f=>{const z=f&&f.zu;return !!z&&(z.how==='est'||z.how==='kn'&&!z.fest&&!z.land&&!z.weg)},frag=p=>offenZu(p.fl)?' ?':'';
 const pName=p=>p.cs||p.reg||p.hex;                                      // Flieger ohne Flugnummer: Rufzeichen, sonst Kennzeichen
 const groundTxt=p=>{const l=p.fl&&placeLL(p.fl.place),o=l&&dist(l[0],l[1],p.lat,p.lon)<30?p.fl.place:'';return(p.gs>45?'startet':p.gs>3?'rollt':'steht')+(o?' in '+o:' am Boden, '+nf(p.d)+' km entfernt')};
 // Wie sicher ist die Zuordnung? Der Server sagt dazu, woran er den Flieger erkannt hat (est = nur geschätzt)
 const sure=p=>!!(p&&p.fl&&p.fl.zu&&p.fl.zu.how!=='est');
-const HOW_TXT={cs:'✓ Flugnummer im Rufzeichen',uml:'✓ dasselbe Flugzeug ist vorher hier gelandet',pre:'✓ Kennzeichen vom Abflughafen',obs:'✓ beim Start am Abflughafen gesehen',kn:'✓ Rufzeichen fliegt sonst diese Strecke, Zeit passt; bestätigt wird beim Start',sel:'✓ Start dort am Radar gesehen, jetzt im Sinkflug auf Innsbruck',est:'geschätzt aus Airline, Richtung und Zeit'};
+const HOW_TXT={cs:'✓ Flugnummer im Rufzeichen',uml:'✓ dasselbe Flugzeug ist vorher hier gelandet',pre:'✓ Kennzeichen vom Abflughafen',obs:'✓ beim Start am Abflughafen gesehen',kn:'✓ Rufzeichen, Startzeit und Kurs passen',sel:'✓ Start dort am Radar gesehen, jetzt im Sinkflug auf Innsbruck',est:'geschätzt aus Airline, Richtung und Zeit'};
 
 // ---------- Check-in: Regeln (rules.json) und eigene Zeiten ----------
 const RULES=/*REGELN*/{};
@@ -538,7 +540,7 @@ function renderScope(){
          :`<path class="fp" d="${PLANE}" fill="${c}" stroke="var(--bg)" stroke-width="1" stroke-linejoin="round" paint-order="stroke" transform="rotate(${rot.toFixed(0)}) scale(${k==='oth'?1.2:1.9})"/>`;
    h+=`</g>`;
    if(k!=='oth'||sel){
-    const l1=nName(p);
+    const l1=nName(p)+frag(p);
     const anc=x>VW*.6?'end':'start';
     labels.push({sel,p,s:()=>`<g class="pt ${k}" data-hex="${esc(p.hex)}" style="cursor:pointer"${p.ghost?' opacity=".55"':''}>${label(x,y,anc,l1,sel)}</g>`});
    }
@@ -611,7 +613,7 @@ function waehle(hex){                                                   // Flieg
 let justSel=false,MINI=null;                                            // MINI: am Handy beim Ansehen der Strecke nur Titel und Knöpfe
 function renderInfo(){
  const box=$('#rinfo'),p=st.sel&&planes.find(x=>x.hex===st.sel);if(!p){if(box.className){box.className='';box.innerHTML=''}return}
- const f=p.fl,k=kindOf(p),mini=VW<520&&MINI===p.hex&&TRK.has(p.hex),how=f&&f.zu&&HOW_TXT[f.zu.how],e=k==='arr'&&etaTxt(p);if(MINI!==p.hex)MINI=null;
+ const f=p.fl,k=kindOf(p),mini=VW<520&&MINI===p.hex&&TRK.has(p.hex),how=f&&f.zu&&(f.zu.how==='kn'&&offenZu(f)?'noch nicht bestätigt. Rufzeichen, Flughafen und Uhrzeit passen, Kennzeichen oder Start fehlen noch':HOW_TXT[f.zu.how]),e=k==='arr'&&etaTxt(p);if(MINI!==p.hex)MINI=null;
  const weg=f?(f.kind==='arr'?`${esc(f.place)} → INN`:`INN → ${esc(f.place)}`):p.rt?`Meist ${esc(p.rt[3]||p.rt[0])} → ${esc(p.rt[4]||p.rt[1])}`:'Strecke unbekannt';
  box.className='on'+(mini?' mini':'');
  box.innerHTML=`<h3><span>${esc(f?f.flights[0]:pName(p))}</span><button id="rclose" aria-label="Schließen">${NKREUZ}</button></h3><div class="weg">${weg}</div>${p.ghost?`<p>Seit ${hm(p.lastSeen||p.lostAt)} kein Signal, ${p.alt>2500||p.d>60?'er ist weiter unterwegs':p.alt!=null&&p.alt<1500&&p.d<40?'vermutlich gelandet oder im Tal nicht zu empfangen':'Ursache unklar'}. Zu sehen ist die letzte bekannte Stelle.</p>`:''}<dl>
@@ -674,7 +676,7 @@ function zeichneMini(el,f){
  if(spur.length>1)h+=`<path d="${spur.map((t,i)=>{const [a,b]=km(t[0],t[1]);return (i?'L':'M')+X(a).toFixed(1)+' '+Y(b).toFixed(1)}).join('')}L${X(pp[0]).toFixed(1)} ${Y(pp[1]).toFixed(1)}" fill="none" stroke="${col}" stroke-width="2.4" opacity=".45" stroke-linecap="round" stroke-linejoin="round"/>`;
  const x=X(pp[0]),y=Y(pp[1]);
  h+=`<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${p.trk||0}) scale(2.3)"${p.ghost?' opacity=".5"':''}><path d="${PLANE}" fill="${col}" stroke="var(--panel)" stroke-width=".7"/></g>`;
- const t1=nName(p);
+ const t1=nName(p)+frag(p);
  const t2=p.ghost?`Signal weg seit ${hm(p.lastSeen)}`:[p.ground?(p.d>15?groundTxt(p):'am Boden'):p.alt!=null?nf(p.alt*0.3048)+' m':'',nf(p.d)+' km'].filter(Boolean).join(' · ');
  // Beschriftung rechts, links, darüber oder darunter – dort, wo sie INN, das Signal-Schild und den Rand nicht berührt
  const lw=Math.max(t1.length*8.4,t2.length*6.9),ix=X(0),iy=Y(0);

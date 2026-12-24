@@ -203,6 +203,16 @@ test('Neues Rufzeichen: das Kennzeichen aus der Startliste erkennt den Flieger s
   const w = tkWanted(b, new Map(), {}, snap, {}, um('08:00'), new Map(), null, {}); assert.equal(w.regs.get('GUZHX')[2], 'BHX', 'wird gesucht');
   const a = (reg, hex) => [hex, { kn: null, a: { cs: 'EZY77QQ', reg, type: 'A320', lat: 52.4539, lon: -1.748, alt: 0, ground: true, gs: 0, vr: 0, trk: null, at: um('08:05') / 1000 } }], z = zuordnen(null, { board: b, bound: {}, adb: {}, now: um('08:05'), snap, trk: Object.fromEntries([a('G-UZAA', '400001'), a('G-UZHX', '400002')]) }); assert.equal(z.m[id].hex, '400002'); assert.equal(z.m[id].how, 'pre');
 });
+test('Rufzeichen allein beweist nichts: bestätigt erst durch Kennzeichen, Startzeit samt Kurs oder Sinkflug', async () => {
+  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bp-')), 'w.mjs'); fs.writeFileSync(f, fs.readFileSync(new URL('../worker/worker.js', import.meta.url), 'utf8').replace('export class Tracker', 'class Tracker').replace('export default {', 'const HAUPT = {') + '\nexport { zuordnen, vorabFragen };');
+  const { zuordnen, vorabFragen } = await import(f), um = h => Date.parse(`2026-12-24T${h}:00+01:00`), id = 'arr:U2 8695@11:45', b = { day: '2026-12-24', arrivals: [{ time: '11:45', flights: ['U2 8695'], place: 'London LGW', type: 'A320', info: '' }], departures: [] };
+  const lauf = (z, h, a, snap = { flights: [] }) => zuordnen(z, { board: b, bound: {}, adb: {}, now: um(h), snap, trk: { '407f63': { kn: ['A', 'EGKK', 'LGW', 5, 'U28695'], a: { cs: 'EZY68KZ', reg: 'G-EJCK', type: 'A320', gs: 0, vr: 0, trk: null, alt: 0, ground: true, lat: 51.1481, lon: -0.1903, at: um(h) / 1000, ...a } } } });
+  let z = lauf(null, '09:50', {}); assert.equal(z.m[id].how, 'kn'); assert.ok(!z.m[id].fest, 'steht nur da');
+  assert.deepEqual(vorabFragen(b, z, {}, { flights: [] }, um('09:50')), ['LGW'], 'Kennzeichen wird nachgefragt'); assert.deepEqual(vorabFragen(b, z, {}, { flights: [] }, um('09:50'), false), [], 'nur wenn das Kontingent reicht');
+  const mit = lauf(structuredClone(z), '09:52', {}, { flights: [{ ap: 'LGW', key: 'U28695', sched: '2026-12-24T08:55:00Z', dep: null, reg: 'G-EJCK' }] }); assert.equal(mit.m[id].how, 'pre', 'Kennzeichen stimmt');
+  const S = { flights: [{ ap: 'LGW', key: 'U28695', sched: '2026-12-24T08:55:00Z', dep: '2026-12-24T09:00:00Z', depKind: 'Start', reg: null }] }, flug = { ground: false, alt: 30000, gs: 440, lat: 49.8, lon: 3.6 };
+  z = lauf(z, '10:32', { ...flug, trk: 20 }, S); assert.ok(!(z.m[id] || {}).fest, 'falscher Kurs'); z = lauf(z, '10:33', { ...flug, trk: 118 }, S); assert.equal(z.m[id].fest, 1, 'Startzeit und Kurs passen');
+});
 test('Startwache: gesucht wird vor dem Abheben und nach der Startmeldung, bis der Flieger mit Rufzeichen am Radar ist', async () => {
   const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bp-')), 'w.mjs'); fs.writeFileSync(f, fs.readFileSync(new URL('../worker/worker.js', import.meta.url), 'utf8').replace('export default {', 'const HAUPT = {'));
   const { Tracker } = await import(f), um = h => Date.parse(`2026-12-23T${h}+01:00`), id = 'dep:OS 0106@15:15', echt = globalThis.fetch, W = Object.create(Tracker.prototype); let ac = [], n = 0; W.c = {}; W.L = { get: async () => ({}), put: async () => {} };
