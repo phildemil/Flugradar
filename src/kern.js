@@ -1,6 +1,6 @@
 // ================= Kern: Daten holen, Zeiten rechnen, flache Karte =================
 // Der Server liefert alles fertig: Flugtafel, Flieger mit Spur und die Zuordnung Flugzeug ↔ Flug. Hier wird nur gerechnet, was angezeigt wird.
-const FASSUNG='3.31 · 24.12.2026';                                       // bei jeder Änderung erhöhen
+const FASSUNG='3.32 · 24.12.2026';                                       // bei jeder Änderung erhöhen
 const SERVER='https://flugradar.phildemil.workers.dev';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -386,12 +386,20 @@ function clampView(){
 }
 const nMitte=weg=>$('#nMap').classList.toggle('weg',weg);
 const verschoben=()=>!SZ.an;
-// Die Karte rückt von selbst das ins Bild, was zählt: Innsbruck und die Flieger in der Nähe, sonst den nächsten unserer Flüge, sonst den eingestellten Umkreis.
+// Die Karte rückt von selbst das ins Bild, was zählt: Innsbruck und die Flieger in der Nähe, sonst alle, die gerade fliegen, sonst den eingestellten Umkreis.
 // Beim Öffnen immer, danach nur, solange niemand selbst schiebt, vergrößert oder einen Flieger wählt. Der Knopf zum Zentrieren schaltet es wieder ein
 const SZ={an:true,vor:0,raf:0};
+// Eine Regel für alle Ansichten (2D, 3D, Inntal):
+// 1. Wer in Innsbruck steht, ist kein Flieger auf der Karte, sondern steht als Schild unter INN. Das gilt auch, wenn er am Boden nichts sendet.
+// 2. Ein Flieger am Boden erscheint nur, solange er wirklich rollt oder gerade erst gelandet ist.
+// 3. Im Bild ist, wer näher als 90 km fliegt. Ist keiner so nah, sind es alle, die gerade fliegen
+const parkt=p=>p.ground&&p.d<15&&!(p.gs>3&&posAge(p)<60)&&!(p.fl&&p.fl.kind==='arr'&&Date.now()-nAnk(p.fl).zeit<NACH);
+const hierSteht=()=>((data&&data.board&&data.board.departures)||[]).filter(f=>{if(nFrei(f)||nAus(f))return false;const z=f.zu,a=nPaar(f),p=z&&planes.find(p=>p.hex===z.hex);return !!(z&&z.hex&&z.how!=='est'&&!z.weg||a&&nAnk(a).da)&&!(p&&!p.ghost&&(!p.ground||!parkt(p)))}).sort((a,b)=>fTime(a)-fTime(b));
+const hierText=()=>{const L=hierSteht();return [...L.slice(0,3).map(f=>nKurz(f.place)+' '+f.flights[0]+' steht'),...(L.length>3?[`und ${L.length-3} weitere`]:[])]};
+const imBild=()=>{const L=planes.filter(p=>kindOf(p)!=='oth'&&!p.ghost&&!p.ground),nah=L.filter(p=>p.d<90);return nah.length?nah:L};
 function szene(){
  const neu=Date.now()-SZ.vor>5000;SZ.vor=Date.now();if(neu&&!st.sel)SZ.an=true;if(!SZ.an||st.sel||!KARTE.clientWidth)return;
- VW=KARTE.clientWidth;VH=KARTE.clientHeight||400;const L=planes.filter(p=>kindOf(p)!=='oth'&&!p.ghost&&(!p.ground||p.d<15)),nah=L.filter(p=>p.d<90),F=nah.length?nah:L.filter(p=>!p.ground).sort((a,b)=>a.d-b.d).slice(0,1),halb=Math.min(VW,VH)/2-14;
+ VW=KARTE.clientWidth;VH=KARTE.clientHeight||400;const F=imBild(),halb=Math.min(VW,VH)/2-14;
  let z;if(!F.length)z={cx:0,cy:0,u:(store.get('range',100)||100)/halb};
  else{const P=[[0,0],...F.map(p=>km(...livePos(p)))],X=P.map(q=>q[0]),Y=P.map(q=>q[1]),x0=Math.min(...X),x1=Math.max(...X),y0=Math.min(...Y),y1=Math.max(...Y),rx=VW<520?150:300,ry=170;
   z={cx:(x0+x1)/2,cy:(y0+y1)/2,u:Math.max((x1-x0)/Math.max(80,VW-rx),(y1-y0)/Math.max(80,VH-ry),32/halb)}}
@@ -511,7 +519,7 @@ function renderScope(){
    const k=kindOf(p);
    const [la,lo]=livePos(p),[kx,ky]=km(la,lo);let x=px(kx),y=py(ky);
    const out=x<m||y<m||x>VW-m||y>VH-m;
-   if(k==='oth'&&(!st.others||out))continue;
+   if(k==='oth'?!st.others||out:parkt(p)&&st.sel!==p.hex)continue;
    if(out){ // an den Rand setzen, Richtung vom Kartenmittelpunkt
     const cx=VW/2,cy=VH/2,dx=x-cx,dy=y-cy,t=Math.min((VW/2-m)/Math.abs(dx||1e-9),(VH/2-m)/Math.abs(dy||1e-9));x=cx+dx*t;y=cy+dy*t;for(const[i,q]of KN.entries())if(x>q[0]-14&&x<q[2]+14&&y>q[1]-14&&y<q[3]+14){if(!i&&q[2]-x<x-q[0]+60)x=q[2]+22;else y=q[3]+20}
    }
@@ -529,7 +537,8 @@ function renderScope(){
    h+=`<defs><radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${Math.round(Math.max(VW,VH)*.6)}"><stop offset="0" stop-color="${COL[k]}" stop-opacity=".95"/><stop offset="1" stop-color="${COL[k]}" stop-opacity="${k==='oth'?.15:.35}"/></radialGradient></defs><g class="spur" fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="${d}" stroke="var(--land)" stroke-width="${br+3}" opacity=".7"/><path class="sl" d="${d}" stroke="url(#${id})" stroke-width="${br}"/></g>`;
   }
   h+=INNZ;
-  const labels=[];BUBS=[[ax-19,ay-19,ax+19,ay+19],...RINGS]; // Flughafen-Symbol, Ringbeschriftung, Knöpfe freihalten
+  const hier=hierText(),hb=Math.max(0,...hier.map(t=>t.length))*6.9;if(ax>0&&ay>0&&ax<VW&&ay<VH)hier.forEach((t,i)=>{h+=`<text x="${ax.toFixed(1)}" y="${(ay+33+i*16).toFixed(1)}" text-anchor="middle" font-size="12.5" class="mapt hier" fill="var(--mapink)" stroke="var(--land)" stroke-width="4" paint-order="stroke">${esc(t)}</text>`});
+  const labels=[];BUBS=[[ax-19,ay-19,ax+19,ay+19],...(hier.length?[[ax-hb/2,ay+19,ax+hb/2,ay+24+hier.length*16]]:[]),...RINGS]; // Flughafen-Symbol, Ringbeschriftung, Knöpfe freihalten
   for(const {x,y} of items)BUBS.push([x-11,y-11,x+11,y+11]);           // Flieger selbst nicht überdecken
   for(const {p,k,x,y,out,dx,dy} of items){
    const sel=st.sel===p.hex,c=COL[k],rot=out?Math.atan2(dx,-dy)/R:(p.trk||0);

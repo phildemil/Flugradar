@@ -324,6 +324,14 @@ with sync_playwright() as p:
     for g in ('Handy', 'Laptop'):
         n = f'Countdown {g}'; print(n); c, pg = oeffne(b, 'wt_1704', g, seite='gelb/', aendern=anflug); g == 'Handy' and klick(pg, '#unten [data-tab=radar]', 900); lauf(pg, 4000)
         z = lambda: re.fullmatch(r'(\d):(\d\d)\s*min', pg.inner_text('#talkopf h2').strip()); a = z(); lauf(pg, 5000); e = z(); s = lambda m: int(m[1]) * 60 + int(m[2]); pruefe(n, a and e and 3 <= s(a) - s(e) <= 8, f"zählt nicht herunter: {a and a[0]} dann {pg.inner_text('#talkopf')!r}"); gelb(pg, n); c.close()
+    # Wer in Innsbruck steht, steht in allen Ansichten unter INN und liegt nirgends als Flieger darauf. Der Rest des Bildes richtet sich nur nach denen, die fliegen
+    def steht(F):
+        abgehoben(F); x = F['trk'][0]; x.update(lat=47.2581, lon=11.3498, alt=0, gs=0, vr=0, ground=True, at=F['t'] - 350, tr=[]); F['zu']['f'][F['zu']['p'][x['hex']]].pop('weg', None); F['aircraft'] = []
+    for g in ('Handy', 'Handy klein', 'Laptop'):
+        n = f'Steht in Innsbruck {g}'; print(n); c, pg = oeffne(b, 'wt_1704', g, seite='gelb/', aendern=steht); g != 'Laptop' and klick(pg, '#unten [data-tab=radar]', 900)
+        klick(pg, '[data-radar="2d"]', 2500); t = pg.evaluate("[...document.querySelectorAll('#scope .hier')].map(e=>e.textContent).join()"); pruefe(n, 'EW 9715 steht' in t and not pg.evaluate("document.querySelectorAll('#scope .pt.dep .fp').length"), f'2D: {t!r}'); gelb(pg, n + ' 2d')
+        klick(pg, '[data-radar="3d"]', 9000); gelb(pg, n + ' 3d'); klick(pg, '[data-radar="tal"]', 2500); t = pg.evaluate("document.querySelector('#nTal .f3').textContent"); pruefe(n, 'EW 9715' in t, f'Inntal: {t!r}')
+        r = pg.evaluate("(()=>{const s=document.querySelector('#nTal svg').getBoundingClientRect();return ['f1','f2','f3'].map(k=>document.querySelector('#nTal .'+k).getBoundingClientRect()).every(q=>q.left>=s.left-1&&q.right<=s.right+1)})()"); pruefe(n, r, 'Inntal: Text ist abgeschnitten'); gelb(pg, n + ' tal'); c.close()
     # Markiert, Tab eine Stunde im Hintergrund, inzwischen gelandet und ohne Signal: darf nicht an der alten Stelle stehen bleiben
     for s in ('', 'gelb/'):
         n = 'Markierter Flieger nach einer Stunde ' + ('Gelb' if s else 'Original'); print(n); H = {}; c, pg = oeffne(b, 'wt_1704', 'Laptop', seite=s, aendern=lambda F: H.update(F=F))
