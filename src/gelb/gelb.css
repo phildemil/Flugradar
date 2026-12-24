@@ -2,8 +2,8 @@
 @font-face{font-family:B612;font-weight:400;font-display:swap;src:url(fonts/b612-latin-400-normal.woff2) format("woff2")}
 @font-face{font-family:B612;font-weight:700;font-display:swap;src:url(fonts/b612-latin-700-normal.woff2) format("woff2")}
 /* g Hintergrund, w Zeile, i Schrift, y Gelb, yi Schrift auf Gelb, s/si „schließt gleich“, rot Störung (je Untergrund eigenes Rot, damit es lesbar bleibt), la/lt Schild am Radar */
-:root{color-scheme:light dark;--g:#dde1e2;--w:#fff;--i:#111315;--m:#50565b;--l:#bfc6c9;--y:#ffc800;--yi:#111315;--s:#111315;--si:#ffc800;--rot:#b3001b;--rots:#ff8f9a;--nav:#111315;--navi:#fff;--karte:#eef1f2;--see:#cddadf;--netz:#a4adb1;--schr:#5c6569;--ank:#111315;--abf:#5f6f7b;--la:#111315;--lt:#ffc800;--ld:#fff;--ldt:#111315}
-@media (prefers-color-scheme:dark){:root{--g:#17191b;--w:#2a2e31;--i:#f3f4f4;--m:#a9b0b4;--l:#454b4f;--s:#fff;--si:#111315;--rot:#ff8f9a;--rots:#b3001b;--nav:#000;--karte:#22272a;--see:#151a1d;--netz:#4d565b;--schr:#99a3a8;--ank:#ffc800;--abf:#b4c0c7;--la:#ffc800;--lt:#111315;--ld:#3a4145;--ldt:#f3f4f4}}
+:root{color-scheme:light dark;--g:#dde1e2;--w:#fff;--i:#111315;--m:#50565b;--l:#bfc6c9;--y:#ffc800;--yi:#111315;--s:#111315;--si:#ffc800;--rot:#b3001b;--rots:#ff8f9a;--nav:#111315;--navi:#fff;--karte:#eef1f2;--see:#cddadf;--netz:#a4adb1;--schr:#5c6569;--ank:#111315;--abf:#5f6f7b;--la:#111315;--lt:#ffc800;--ld:#fff;--ldt:#111315;--welle:#fff}
+@media (prefers-color-scheme:dark){:root{--g:#17191b;--w:#2a2e31;--i:#f3f4f4;--m:#a9b0b4;--l:#454b4f;--s:#fff;--si:#111315;--rot:#ff8f9a;--rots:#b3001b;--nav:#000;--karte:#22272a;--see:#151a1d;--netz:#4d565b;--schr:#99a3a8;--ank:#ffc800;--abf:#b4c0c7;--la:#ffc800;--lt:#111315;--ld:#3a4145;--ldt:#f3f4f4;--welle:#a9b0b4}}
 /* Namen, die Kern und Karte erwarten */
 :root,.scope,#radar{--bg:var(--g);--panel:var(--w);--ink:var(--i);--mute:var(--m);--line:var(--l);--soft:var(--w);--open:var(--i);--arr:var(--ank);--dep:var(--abf);--land:var(--karte);--sea:var(--see);--river:var(--netz);--ctry:var(--netz);--geo:var(--netz);--geotxt:var(--schr);--mapink:var(--i);--mapink2:var(--m);--oth:var(--schr)}
 *{box-sizing:border-box;min-width:0;scrollbar-width:thin;scrollbar-color:var(--l) transparent}
@@ -74,11 +74,9 @@ h2{font-size:15px;line-height:1.2;padding:16px 14px 7px}.weit h2{padding-left:16
 .ende,.stand,.leer{padding:16px 14px 4px}.weit .ende,.weit .stand,.weit .leer{padding-left:16px}.ende{font-size:17px;line-height:1.45}.stand{font-size:13.5px;color:var(--m)}.leer p{font-size:20px;line-height:1.35;font-weight:700}.leer .kl{font-size:17px;font-weight:400;margin:4px 0 12px}
 .schmal .tkopf .fertig{padding-top:4px;padding-bottom:12px}.weit .tkopf{display:flex;align-items:baseline;justify-content:space-between}.weit .tkopf .fertig{width:auto;padding:0 16px 0 0;white-space:nowrap}
 
-/* ---------- So viel ist los ---------- */
-.los2{margin:0 14px}.weit .los2{margin:0 16px}.los2 .st{position:relative;height:84px;margin-top:17px;border-bottom:2px solid var(--i)}.los2 .st i{position:absolute;bottom:0;background:var(--w)}.los2 .st .jetzt{background:var(--y)}.los2 .st .alt{background:var(--l)}
-.los2 b{position:absolute;bottom:100%;left:0;right:0;text-align:center;font-size:14px;line-height:17px;font-style:normal}.los2 .alt b{color:var(--m);font-weight:400}.los2 u{position:absolute;bottom:0;top:-4px;width:2px;margin-left:-1px;background:var(--i)}
-.los2 .std{position:relative;height:20px;font-size:13px;color:var(--m)}.los2 .std span{position:absolute;top:4px;transform:translateX(-50%);font-variant-numeric:tabular-nums}
-.ruhe{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 16px;padding:9px 14px 2px;font-size:15px;line-height:1.35}.weit .ruhe{padding:9px 16px 2px}.ruhe dt{font-weight:700}.ruhe dd{display:flex;flex-wrap:wrap;gap:0 18px;font-variant-numeric:tabular-nums}.ruhe span{white-space:nowrap}
+/* ---------- So viel ist los: Welle ---------- */
+.welle{margin:0 14px 8px}.weit .welle{margin:0 16px 8px}.welle .st{position:relative;height:84px;border-bottom:2px solid var(--i)}.welle svg{display:block;width:100%;height:100%}.welle path{fill:var(--welle)}.welle .alt{fill:var(--l);}
+.welle i{position:absolute;width:16px;height:16px;margin:-8px;border-radius:50%;background:var(--y);box-shadow:0 0 0 3px var(--yi)}.welle .std{position:relative;height:20px;font-size:13px;color:var(--m)}.welle .std span{position:absolute;top:4px;transform:translateX(-50%);font-variant-numeric:tabular-nums}
 
 /* ---------- Ganzer Tag in Spalten ---------- */
 .leg{zoom:var(--z);flex:none;display:flex;align-items:center;gap:26px;height:52px;padding:0 28px;font-size:16px}.weit .leg h2{font-size:26px;padding:0;margin-right:auto}.leg span{display:flex;align-items:center;gap:9px}.leg i{width:20px;height:20px}.leg .offen{background:var(--y)}.leg .gleich{background:var(--s)}.leg .bald{background:var(--w)}

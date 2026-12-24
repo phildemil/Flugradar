@@ -299,11 +299,11 @@ with sync_playwright() as p:
             pg.evaluate(tipp, True); lauf(pg, 1500); pruefe(n, pg.evaluate(auf), 'das Fenster geht nicht auf')
             pg.evaluate("[...document.querySelectorAll('button')].find(e=>/Einstellungen/.test(e.getAttribute('aria-label')||e.title||'')&&e.getClientRects().length).click()"); lauf(pg, 500); pg.evaluate(aus + '.click()'); lauf(pg, 1500)
             pruefe(n, not pg.evaluate(auf) and not pg.evaluate("document.querySelectorAll('#scope .pt.oth').length"), 'die Informationen stehen noch da'); c.close()
-    # So viel ist los: jetzt so viele offen wie gelbe und schwarze Anhänger, keine Zahl liegt auf einer anderen, nichts ragt hinaus, und die Pause steht darunter
+    # So viel ist los: die Welle steht ganz am Schluss, nichts ragt hinaus, die Stunden liegen nicht aufeinander
     for F, g in (('wt_1704', 'Handy'), ('sa_1220', 'Handy'), ('sa_1220', 'Handy klein'), ('sa_1220', 'Laptop')):
         n = f'Auslastung {F} {g}'; print(n); c, pg = oeffne(b, F, g, seite='gelb/')
-        r = pg.evaluate("(()=>{const e=document.querySelector('.los2');if(!e)return null;const M=document.querySelectorAll('.anh.offen,.anh.gleich').length,Z=[+e.getAttribute('aria-label').match(/Jetzt (\\d+)/)[1]],Y=[...e.querySelectorAll('.st b')].map(b=>{const r=document.createRange();r.selectNodeContents(b);return r.getBoundingClientRect()}).sort((p,q)=>p.left-q.left),w=e.getBoundingClientRect(),B=[...e.querySelectorAll('.std span')].map(s=>s.getBoundingClientRect());return{M,z:Math.max(...Z),raus:e.closest('#band').scrollWidth>e.closest('#band').clientWidth+1,eng:[B,Y].some(B=>B.some((q,i)=>i&&q.left<B[i-1].right+2)),n:document.querySelectorAll('.ruhe dt').length}})()")
-        pruefe(n, r and r['M'] == r['z'] and not r['raus'] and not r['eng'] and r['n'], f'Auslastung stimmt nicht: {r}'); pg.evaluate("document.querySelector('.los2').scrollIntoView({block:'center'})"); gelb(pg, n); c.close()
+        r = pg.evaluate("(()=>{const e=document.querySelector('.welle'),b=document.querySelector('#band');if(!e)return null;const B=[...e.querySelectorAll('.std span')].map(s=>s.getBoundingClientRect());return{schluss:b.lastElementChild===e,raus:b.scrollWidth>b.clientWidth+1,eng:B.some((q,i)=>i&&q.left<B[i-1].right+2),punkt:!!e.querySelector('i')}})()")
+        pruefe(n, r == {'schluss': True, 'raus': False, 'eng': False, 'punkt': True}, f'Welle stimmt nicht: {r}'); pg.evaluate("document.querySelector('.welle').scrollIntoView({block:'end'})"); gelb(pg, n); c.close()
     # Markiert, Tab eine Stunde im Hintergrund, inzwischen gelandet und ohne Signal: darf nicht an der alten Stelle stehen bleiben
     for s in ('', 'gelb/'):
         n = 'Markierter Flieger nach einer Stunde ' + ('Gelb' if s else 'Original'); print(n); H = {}; c, pg = oeffne(b, 'wt_1704', 'Laptop', seite=s, aendern=lambda F: H.update(F=F))

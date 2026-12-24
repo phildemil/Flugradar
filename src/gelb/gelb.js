@@ -57,16 +57,14 @@ function gAnh(x,art,gr){
  return `<li><button class="anh ${art}" data-mehr="${esc(fid(f))}"><i class="loch${k.da?' da':''}">${k.da?GFL:''}</i><b class="o">${esc(nKurz(f.place))}</b><span class="n">${esc(gNr(f))}</span><b class="u">${u}</b>${k.m&&gr==='gross'?`<span class="k rot">${k.m}</span>`:''}<span class="k${k.rot?' rot':''}">${dicht&&k.k||k.h||esc(k.t)}</span>${art==='offen'||art==='gleich'?gBalken(c):''}</button></li>`;
 }
 const gZeile=(z,f,o={})=>`<li><button class="zl${o.kl?' '+o.kl:''}" data-mehr="${esc(fid(f))}"><b${o.durch?' class="durch"':o.neu?' class="rot"':''}>${z}</b><b class="o${nAus(f)?' durch':''}">${esc(nKurz(f.place))}</b><span class="n">${esc(gNr(f))}</span><span class="s">${o.t?`<span${o.rot?' class="rot"':''}>${o.h||esc(o.t)}</span>`:''}${o.u?`<small${o.urot?' class="rot"':''}>${esc(o.u)}</small>`:''}</span></button></li>`;
-// Wie viel wann los ist: je höher, desto mehr Check-ins sind gleichzeitig offen. Gelb = jetzt, Weiß = kommt noch, Grau = vorbei. Darunter die ruhigen Zeiten zum Ablesen
-function gLos(L,W){
- const S=nStufen(L),now=Date.now(),R=S.filter(s=>s.b>now);if(S.length<3||!R.length)return '';
- const t0=S[0].a,t1=S[S.length-1].b,h=3600e3,max=Math.max(4,...S.map(s=>s.n)),pc=t=>((t-t0)/(t1-t0)*100).toFixed(2)+'%',px=(W-28)/(t1-t0),je=px*h<24?2:1,um=s=>`${hmMs(Math.max(s.a,now))} bis ${hmMs(s.b)}`;
- const lang=R.filter(s=>s.b-Math.max(s.a,now)>=20*60000),spitze=Math.max(...R.map(s=>s.n)),tief=Math.min(...lang.filter(s=>s.n).map(s=>s.n)),leer=lang.filter(s=>!s.n),ruhig=tief<=spitze/2?lang.filter(s=>s.n===tief):[],voll=R.find(s=>s.n===spitze);
- const Z=[leer.length&&['Nichts offen',leer.map(um)],ruhig.length&&[`Nur ${tief} offen`,ruhig.slice(0,4).map(um)],spitze>1&&spitze>tief&&['Am meisten',[`${um(voll)}, ${spitze} offen`]]].filter(Boolean),mi=s=>(s.a+s.b)/2*px,jetzt=S.find(s=>s.a<=now&&s.b>now);let std='';
- // Zahlen nur, wo Platz ist: zuerst die Spitze, dann die breitesten Stufen
- const Q=[];for(const s of [voll,...S.filter(s=>s.n&&(s.b-s.a)*px>(s.n>9?20:13)).sort((p,q)=>q.b-q.a-p.b+p.a)])if(!Q.some(q=>Math.abs(mi(q)-mi(s))<18))Q.push(s);
- for(let t=Math.ceil(t0/h)*h;t<=t1;t+=je*h)std+=`<span style="left:${pc(t)}">${+hmMs(t).slice(0,2)}</span>`;
- return `<h2>So viel ist los</h2><div class="los2" role="img" aria-label="Jetzt ${jetzt?jetzt.n:0} Check-ins offen, am meisten ${spitze} von ${um(voll)}"><div class="st">${S.filter(s=>s.n).map(s=>`<i class="${s.b<=now?'alt':s.a<=now?'jetzt':''}" style="left:${pc(s.a)};width:calc(${((s.b-s.a)/(t1-t0)*100).toFixed(2)}% + .4px);height:${(s.n/max*100).toFixed(1)}%">${Q.includes(s)?`<b>${s.n}</b>`:''}</i>`).join('')}${now>t0?`<u style="left:${pc(now)}"></u>`:''}</div><div class="std">${std}</div></div><dl class="ruhe">${Z.map(([a,b])=>`<dt>${a}</dt><dd>${b.map(x=>`<span>${x}</span>`).join('')}</dd>`).join('')}</dl>`;
+// Wie viel wann los ist, als Welle ohne Zahlen: je höher, desto mehr Check-ins sind gleichzeitig offen. Grau = vorbei, Weiß = kommt noch, der gelbe Punkt ist jetzt
+function gWelle(L,W){
+ const S=nStufen(L),now=Date.now(),M=60000;if(S.length<3||S[S.length-1].b<=now)return '';
+ const t0=S[0].a-20*M,t1=S[S.length-1].b+20*M,h=3600e3,x=t=>(t-t0)/(t1-t0)*100,je=(W-28)*h/(t1-t0)<24?2:1,G=[];for(let d=-30;d<=30;d+=3)G.push([d*M,Math.exp(-d*d/288)]);
+ const sum=G.reduce((a,g)=>a+g[1],0),hoch=t=>G.reduce((a,[d,g])=>{const s=S.find(s=>s.a<=t+d&&s.b>t+d);return a+(s?s.n*g:0)},0)/sum,P=[];for(let t=t0;t<=t1;t+=3*M)P.push([x(t),hoch(t)]);   // über rund eine Viertelstunde geglättet
+ const max=Math.max(3,...P.map(p=>p[1])),y=v=>100-v/max*94,d='M0 100L'+P.map(p=>p[0].toFixed(2)+' '+y(p[1]).toFixed(1)).join('L')+'L100 100Z',j=Math.max(0,Math.min(100,x(now)));let std='';
+ for(let t=Math.ceil(t0/h)*h;t<=t1;t+=je*h)if(x(t)>2&&x(t)<98)std+=`<span style="left:${x(t).toFixed(2)}%">${+hmMs(t).slice(0,2)}</span>`;
+ return `<h2>So viel ist los</h2><div class="welle" role="img" aria-label="Welle: So viele Check-ins sind im Lauf des Tages gleichzeitig offen"><div class="st"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><clipPath id="vorbei"><rect width="${j.toFixed(2)}" height="100"/></clipPath><path d="${d}"/><path class="alt" d="${d}" clip-path="url(#vorbei)"/></svg>${now>t0?`<i style="left:${j.toFixed(2)}%;top:${y(hoch(now)).toFixed(1)}%"></i>`:''}</div><div class="std">${std}</div></div>`;
 }
 function gBand(){
  const B=data&&data.board;if(!B)return `<div class="leer"><p>${loadErr?'Die Flugtafel ist gerade nicht erreichbar.':'Lade Flüge …'}</p></div>`;
@@ -78,13 +76,12 @@ function gBand(){
  if(!off.length)h+=`<div class="leer"><p>${erst?'Gerade ist nichts offen.':L.length?'Für heute ist alles fertig.':'Heute ist kein Check-in.'}</p>${erst?`<p class="kl">Um <b>${hmMs(erst.c.open)}</b> geht es weiter, in ${nMin((erst.c.open-now)/60000)}.</p>`:L.length?`<p class="kl">Letztes Gepäck war um <b>${hmMs(Math.max(...L.filter(x=>!nAus(x.f)).map(x=>x.c.close)))}</b>.</p>`:''}</div>`;
  if(Z.length)h+=`<ul class="gitter ${art}" style="grid-template-columns:repeat(${sp},minmax(0,1fr))">${Z.map(([x,a])=>gAnh(x,a,art)).join('')}</ul>`;
  const danach=L.filter(x=>!weiss.includes(x)&&(bald.includes(x)||nAus(x.f)&&x.c.close>now)).sort((a,b)=>a.c.open-b.c.open||a.c.close-b.c.close);
- h+=gLos(L,W);
  const pause=nLuecken(L).filter(g=>g[0]>now);                             // dazwischen, wann nichts offen ist
  if(danach.length)h+=`<h2>Öffnet danach</h2>`+gLi(danach.flatMap(x=>{const k=gKomm(x),i=pause.findIndex(g=>g[1]===x.c.open&&!nAus(x.f)),g=i<0?null:pause.splice(i,1)[0];return [...(g?[`<li class="pause"><span>${hmMs(g[0])} bis ${hmMs(g[1])} nichts offen</span><b>${nMin((g[1]-g[0])/60000)}</b></li>`]:[]),gZeile(hmMs(x.c.open),x.f,k.rot&&!nEng(x.f,nAnk(x.a))||k.da?k:{})]}));
  else if(off.length&&!bald.length)h+=`<p class="ende">Danach kommt heute nichts mehr.<br>Letztes Gepäck um <b>${hmMs(Math.max(...off.map(x=>x.c.close)))}</b>.</p>`;
  const fertig=L.filter(x=>nZu(x)&&!nAus(x.f)&&!eben.includes(x)).sort((a,b)=>b.c.close-a.c.close),n=schmal?(W<340?4:5):8;
  if(fertig.length)h+=`<button class="fertig" data-fr="ci" aria-expanded="${N.fr.ci}"><b>Fertig</b> <span>${N.fr.ci?'ausblenden':fertig.slice(0,n).map(x=>esc(nKurz(x.f.place))).join(', ')+(fertig.length>n?` und ${fertig.length-n} weitere`:'')}</span></button>`+(N.fr.ci?gLi(fertig.map(x=>gZeile(hmMs(x.c.close),x.f,{t:(nFrei(x.f)?'weg ':'fliegt ')+hmMs(fTime(x.f)),kl:'alt'})),true):'');
- return h;
+ return h+gWelle(L,W);
 }
 
 // ---------- Spalten für den großen Schirm: so viele, dass die Schrift am größten wird. 1 em = 10 px bei normaler Größe ----------
