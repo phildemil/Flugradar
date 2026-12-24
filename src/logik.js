@@ -135,6 +135,12 @@ function nLuecken(L){
  for(const [a,b] of I){if(e!=null&&a-e>=20*60000)G.push([e,a]);e=Math.max(e??0,b)}
  return G;
 }
+// Wie viele Check-ins sind wann gleichzeitig offen? Stufen {a: von, b: bis, n: Anzahl}, auch die leeren dazwischen
+function nStufen(L){
+ L=L.filter(x=>!nAus(x.f));const K=[...new Set(L.flatMap(x=>[x.c.open,x.c.close]))].sort((p,q)=>p-q),S=[];
+ for(let i=1;i<K.length;i++){const m=(K[i-1]+K[i])/2,n=L.filter(x=>x.c.open<=m&&x.c.close>m).length,v=S[S.length-1];if(v&&v.n===n)v.b=K[i];else S.push({a:K[i-1],b:K[i],n})}
+ return S;
+}
 function nUhr(){const B=data&&data.board;if(!data)return '';const alt=Date.now()/1000-(B&&B.fetched||data.generated);return alt>1500&&new Date().getHours()>=5?'Stand '+hm(B&&B.fetched||data.generated):hmMs(Date.now())}
 const nGestern=()=>{const d=data&&data.board&&data.board.day;return !!d&&d<viennaDay()};   // Flugtafel noch vom Vortag
 // Der passende Flieger in zwei, drei Wörtern, für enge Zeilen und die Tafel

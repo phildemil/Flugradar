@@ -74,6 +74,12 @@ h2{font-size:15px;line-height:1.2;padding:16px 14px 7px}.weit h2{padding-left:16
 .ende,.stand,.leer{padding:16px 14px 4px}.weit .ende,.weit .stand,.weit .leer{padding-left:16px}.ende{font-size:17px;line-height:1.45}.stand{font-size:13.5px;color:var(--m)}.leer p{font-size:20px;line-height:1.35;font-weight:700}.leer .kl{font-size:17px;font-weight:400;margin:4px 0 12px}
 .schmal .tkopf .fertig{padding-top:4px;padding-bottom:12px}.weit .tkopf{display:flex;align-items:baseline;justify-content:space-between}.weit .tkopf .fertig{width:auto;padding:0 16px 0 0;white-space:nowrap}
 
+/* ---------- So viel ist los ---------- */
+.los2{margin:0 14px}.weit .los2{margin:0 16px}.los2 .st{position:relative;height:84px;margin-top:17px;border-bottom:2px solid var(--i)}.los2 .st i{position:absolute;bottom:0;background:var(--w)}.los2 .st .jetzt{background:var(--y)}.los2 .st .alt{background:var(--l)}
+.los2 b{position:absolute;bottom:100%;left:0;right:0;text-align:center;font-size:14px;line-height:17px;font-style:normal}.los2 .alt b{color:var(--m);font-weight:400}.los2 u{position:absolute;bottom:0;top:-4px;width:2px;margin-left:-1px;background:var(--i)}
+.los2 .std{position:relative;height:20px;font-size:13px;color:var(--m)}.los2 .std span{position:absolute;top:4px;transform:translateX(-50%);font-variant-numeric:tabular-nums}
+.ruhe{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 16px;padding:9px 14px 2px;font-size:15px;line-height:1.35}.weit .ruhe{padding:9px 16px 2px}.ruhe dt{font-weight:700}.ruhe dd{display:flex;flex-wrap:wrap;gap:0 18px;font-variant-numeric:tabular-nums}.ruhe span{white-space:nowrap}
+
 /* ---------- Ganzer Tag in Spalten ---------- */
 .leg{zoom:var(--z);flex:none;display:flex;align-items:center;gap:26px;height:52px;padding:0 28px;font-size:16px}.weit .leg h2{font-size:26px;padding:0;margin-right:auto}.leg span{display:flex;align-items:center;gap:9px}.leg i{width:20px;height:20px}.leg .offen{background:var(--y)}.leg .gleich{background:var(--s)}.leg .bald{background:var(--w)}
 .sp{display:grid;gap:24px;padding:0 28px}.sp .zl{min-height:0;height:var(--ho);margin-bottom:.3em}.sp ul{display:block}

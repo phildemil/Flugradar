@@ -169,8 +169,7 @@ function nTag(){
  pack(false);const voll=N.dyn&&Z.length*22+hd>HZ*.34;if(voll)pack(true);N.tagMin=Math.round(voll?Math.min(HZ*.42,Z.length*19+hd):Math.min(HZ*.34,Z.length*20+hd-12));   // so hoch, dass unten keine Zeile abgeschnitten ist
  N.tagZ=Z.length;const zh=Math.max(voll?17:20,Math.min(34,Math.floor(($('#nTa').clientHeight-hd)/Math.max(1,Z.length))));   // Zeilen passen sich der Höhe des Fensters an
  // Wie viele Check-ins sind gleichzeitig offen?
- const K=[...new Set(L.filter(x=>!nAus(x.f)).flatMap(x=>[x.c.open,x.c.close]))].sort((p,q)=>p-q),S=[];
- for(let i=1;i<K.length;i++){const m=(K[i-1]+K[i])/2,n=L.filter(x=>!nAus(x.f)&&x.c.open<=m&&x.c.close>m).length,v=S[S.length-1];if(v&&v.n===n)v.b=K[i];else S.push({a:K[i-1],b:K[i],n})}
+ const S=nStufen(L);
  const max=Math.max(0,...S.map(s=>s.n)),sp=S.find(s=>s.n===max&&s.b>now),jetzt=S.find(s=>s.a<=now&&s.b>now),jn=jetzt?jetzt.n:0,lu=nLuecken(L).find(g=>g[1]>now);
  const info=[jn?`Jetzt ${jn} offen`:'Jetzt nichts offen',sp&&sp.a>now?`am meisten ${max} um ${hmMs(sp.a)}`:sp&&max>1?'gerade am meisten':'',lu?(lu[0]>now?`Lücke ${hmMs(lu[0])} bis ${hmMs(lu[1])}`:''):''].filter(Boolean).join(', ');
  let std='',wet='';const HW=N.form==='breit'&&N.wetter&&N.wetter.h;
