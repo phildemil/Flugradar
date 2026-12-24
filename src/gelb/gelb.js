@@ -125,7 +125,7 @@ function gTafel(kind){
 
 // ---------- Radar: Inntal, flache Karte, 3D ----------
 function gSicht(){
- if(st.sel&&planes.some(p=>p.hex===st.sel))return '2d';if(T.demo)return 'tal';if(N.radar!=='auto')return N.radar;
+ if(st.sel&&planes.some(p=>p.hex===st.sel))return '2d';if(N.radar!=='auto')return N.radar;
  if(planes.some(gKreist))return N.karte;                                // wer kreist, ist im Inntal nicht zu sehen
  if(Date.now()-N.tipp<60000)return N.sicht;return nTalAktiv()?'tal':N.karte;
 }
@@ -158,7 +158,6 @@ function gRadar(){
 function nKarte(p){                                                     // diesen Flieger auf der Karte zeigen, mit seiner ganzen Strecke
  if(N.form==='schmal'||N.tab!=='alles')N.tab='radar';N.mehr=null;$('#mehr').hidden=true;st.sel=p.hex;st.selF=p.fl?fid(p.fl):null;MINI=N.form==='schmal'?p.hex:null;render();requestAnimationFrame(()=>fitTrack(p));
 }
-function gVor(){T.demo=performance.now();for(const f of T.F.values())f.g.remove();T.F.clear();st.sel=st.selF=null;N.tab=N.form==='schmal'?'radar':'alles';render()}
 
 // ---------- Mehr zu einem Flug: öffnet sich beim Antippen ----------
 function gMehr(){
@@ -184,7 +183,7 @@ function gEinst(){
  const bx=$('#nEin');if(bx.hidden)return;const bl=bx.querySelector('.blatt'),y=bl.scrollTop;
  bl.innerHTML=`<div class="ko"><h2>Einstellungen</h2><button class="zu" data-e="zu" aria-label="Schließen">${NKREUZ}</button></div><p class="sofort">Was du umstellst, gilt sofort auf diesem Gerät.</p>`+nMelHtml()+
  nAb('Check-in',nWe('zeiten','Zeiten pro Airline','Wann öffnet und schließt es, welche Airlines zählen'))+
- nAb('Radar',nFe('Karte zeigt rundherum','',nWahl('umkreis',store.get('range',100),[[50,'50 km'],[100,'100 km'],[200,'200 km'],[1000,'Europa']]))+nFe('Flieger auf der Karte','',nWahl('andere',st.others?1:0,[[0,'Nur Innsbruck'],[1,'Alle']]))+nWe('vor','Inntal-Vorführung','Eine Landung und ein Start im Zeitraffer'))+
+ nAb('Radar',nFe('Karte zeigt rundherum','',nWahl('umkreis',store.get('range',100),[[50,'50 km'],[100,'100 km'],[200,'200 km'],[1000,'Europa']]))+nFe('Flieger auf der Karte','',nWahl('andere',st.others?1:0,[[0,'Nur Innsbruck'],[1,'Alle']])))+
  nAb('Anzeige',nFe('Farben','',nWahl('thema',N.thema,[['auto','Wie Gerät'],['hell','Hell'],['dunkel','Dunkel']]))+('wakeLock' in navigator?nFe('Bildschirm','Bleibt an, solange Bandplan offen ist',nWahl('wach',N.wach?1:0,[[0,'Normal'],[1,'Immer an']])):'')+(N.form!=='schmal'&&document.fullscreenEnabled?nFe('Fenster','',nWahl('voll',document.fullscreenElement?1:0,[[0,'Normal'],[1,'Vollbild']])):''))+
  nAb('Daten',nWe('quellen','Datenquellen','Woher Flieger und Flugtafel kommen, Zustand gerade')+`<a class="we" href="./"><span>Original öffnen<small>Die bisherige Ansicht mit denselben Daten</small></span><i aria-hidden="true"></i></a>`)+nUeber(['fonts/OFL-B612.txt','B612']);
  bl.scrollTop=y;
@@ -230,7 +229,7 @@ $('#mehr').addEventListener('click',e=>{const x=e.target.closest('[data-zeig]');
 async function gWaehle(k,v){if(await nWaehleGem(k,v)===true)return;gEinst();render()}
 $('#nEin').addEventListener('click',e=>{
  if(e.target.id==='nEin')return gZu('#nEin');const w=e.target.closest('[data-w]');if(w)return gWaehle(w.dataset.w,w.dataset.v);
- const b=e.target.closest('[data-e]');if(!b)return;const k=b.dataset.e;gZu('#nEin');if(k==='zeiten')openSettings();else if(k==='quellen')gAuf('#nQu');else if(k==='vor')gVor();
+ const b=e.target.closest('[data-e]');if(!b)return;const k=b.dataset.e;gZu('#nEin');if(k==='zeiten')openSettings();else if(k==='quellen')gAuf('#nQu');
 });
 $('#nQu').addEventListener('click',e=>{const w=e.target.closest('[data-w]');if(w)return gWaehle(w.dataset.w,w.dataset.v);if(e.target.id==='nQu'||e.target.closest('.zu'))gZu('#nQu')});
 for(const id of['#nEin','#nQu','#settings'])$(id).addEventListener('click',()=>gReiter());
@@ -238,5 +237,4 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){for(const k of['#me
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){nWach();nWetterHolen()}});document.addEventListener('fullscreenchange',gEinst);
 nThema();nWach();gForm();
 setInterval(()=>{if(!document.hidden)nZeichne()},2000);setInterval(()=>{if(!document.hidden&&N.sicht==='tal'&&$('#talkopf h2.zahl'))sicher('Inntal Kopf',()=>nSet('talkopf',gTalKopf()))},500);setInterval(()=>{nWetterHolen();nLandCheck()},30000);setTimeout(nWetterHolen,1500);
-if(/[?&]demo\b/.test(location.search))setTimeout(gVor,2500);
 

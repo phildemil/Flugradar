@@ -135,7 +135,6 @@ function nFluege(kind){
  return `<div class="fk"><h2 class="z">${kind==='arr'?'Ankünfte':'Abflüge'}</h2>${ne?`<span class="nst"><i>Tafel des Flughafens, </i>${S}</span>`:''}${alt.length?`<button class="nmehr" data-fr="${kind}">${N.fr[kind]?'Frühere ausblenden':alt.length===1?'1 früheren anzeigen':alt.length+' frühere anzeigen'}</button>`:''}</div>${ne?'':`<p class="nst">Tafel des Flughafens, ${S}</p>`}${N.fr[kind]?alt.map(z).join(''):''}${neu.map(z).join('')||(weg.length?'':'<p class="nkeine">Heute keine mehr.</p>')}${weg.length?`<h3 class="ngr">Schon unterwegs</h3>${weg.map(z).join('')}`:''}`;
 }
 
-function tVor(){T.demo=performance.now();for(const f of T.F.values())f.g.remove();T.F.clear();N.tab='ra';if(N.form==='schmal'){st.sel=st.selF=null;N.radar='auto'}else if(N.sicht==='karte'&&N.radar!=='auto')N.radar=N.hoch?'beide':'tal';render()}
 function nRadarListe(){
  const b=data&&data.board;if(!b)return '';
  const now=Date.now(),A=(b.arrivals||[]).map(a=>({f:a,w:nAnk(a)})).filter(x=>!x.w.aus&&(!x.w.da||now-x.w.zeit<10*60000)&&x.w.zeit>now-90*60000).sort((x,y)=>(y.w.da?1:0)-(x.w.da?1:0)||x.w.zeit-y.w.zeit);
@@ -216,7 +215,7 @@ function nEinst(){
  bx.querySelector('.blatt').innerHTML=`<div class="ko"><h2 class="z">Einstellungen</h2><button class="zu" data-e="zu" aria-label="Schließen">${NKREUZ}</button></div><p class="sofort">Was du umstellst, gilt sofort auf diesem Gerät.</p>`+
  nAb('Check-in',nWe('zeiten','Zeiten pro Airline','Wann öffnet und schließt es, welche Airlines zählen')+nFe('Groß anzeigen, wenn er bald schließt','',nWahl('gross',N.gross,[[15,'15 min'],[30,'30 min'],[45,'45 min'],[60,'60 min']]))+nFe('Liste zeigt','',nWahl('liste',N.liste,[['ci','Check-ins'],['reihe','Alles der Reihe nach']])))+
  nMelHtml()+
- nAb('Radar',nFe('Karte zeigt rundherum','',nWahl('umkreis',st.range,[[50,'50 km'],[100,'100 km'],[200,'200 km'],[1000,'Europa']]))+nFe('Flieger auf der Karte','',nWahl('andere',st.others?1:0,[[0,'Nur Innsbruck'],[1,'Alle']]))+nWe('vor','Inntal-Vorführung','Eine Landung und ein Start im Zeitraffer'))+
+ nAb('Radar',nFe('Karte zeigt rundherum','',nWahl('umkreis',st.range,[[50,'50 km'],[100,'100 km'],[200,'200 km'],[1000,'Europa']]))+nFe('Flieger auf der Karte','',nWahl('andere',st.others?1:0,[[0,'Nur Innsbruck'],[1,'Alle']])))+
  nAb('Anzeige',nFe('Farben','',nWahl('thema',N.thema,[['auto','Wie Gerät'],['hell','Hell'],['dunkel','Dunkel']]))+('wakeLock' in navigator?nFe('Bildschirm','Bleibt an, solange Bandplan offen ist',nWahl('wach',N.wach?1:0,[[0,'Normal'],[1,'Immer an']])):'')+(N.form!=='schmal'&&document.fullscreenEnabled?nFe('Fenster','',nWahl('voll',document.fullscreenElement?1:0,[[0,'Normal'],[1,'Vollbild']])):''))+
  (N.form!=='schmal'?nAb('Ansicht am Computer',nFe('Check-in-Tafel','Alle Check-ins des Tages auf einem Bild, ohne Bewegung. Für ein Display: Adresse mit ?tafel am Ende öffnen',nWahl('tafel',N.tafel?1:0,[[1,'An'],[0,'Aus']])))+nAb('Fenster am Computer',`<small>Verschieben, Größe ändern und ausblenden: mit dem Stift rechts oben.</small>`+nFe('Laufschrift „Als Nächstes“','',nWahl('ticker',N.ticker?1:0,[[1,'An'],[0,'Aus']]))+nFe('Größe der Fenster','',nWahl('dyn',N.dyn?1:0,[[1,'Passt sich an'],[0,'Bleibt fest']]))+nFe('Anordnung','',nWahl('anord',nOb()&&N.art!=='eigen'?'oben':N.art,[['standard','Standard'],['unter','Tag ganz unten'],...(N.form==='breit'?[['oben','Check-ins groß oben']]:[]),...(N.art==='eigen'?[['eigen','Eigene']]:[])]))+`<div class="fe"><span>Sichtbar</span><div class="nwa viel" role="group">${fAlle().map(p=>`<button data-w="fenster" data-v="${p}" aria-pressed="${!N.zu[p]}">${FEN[p][1]}</button>`).join('')}</div></div>`):'')+
  nAb('Daten',nWe('quellen','Datenquellen','Woher Flieger und Flugtafel kommen, Zustand gerade'))+nUeber(['fonts/OFL-Barlow.txt','Barlow']);
@@ -462,7 +461,7 @@ function nForm(){
  }else N.hoch=false;
  if(f==='schmal'){                                                        // Auto: Inntal, solange dort ein Flieger ist, sonst die Karte. Ein angetippter Flieger bleibt auf der Karte, und beim Schieben springt nichts weg
   const vor=N.sicht,a=N.radar==='auto'||N.radar==='beide';
-  N.sicht=!a?N.radar:st.sel&&planes.some(p=>p.hex===st.sel)?'karte':nTalAktiv()&&!(vor==='karte'&&N.tab==='ra'&&!T.demo&&Date.now()-(N.tipp||0)<20000)?'tal':'karte';
+  N.sicht=!a?N.radar:st.sel&&planes.some(p=>p.hex===st.sel)?'karte':nTalAktiv()&&!(vor==='karte'&&N.tab==='ra'&&Date.now()-(N.tipp||0)<20000)?'tal':'karte';
   if(a&&vor!==N.sicht&&N.tab==='ra'&&N.erst==='schmal'){$('#nRa').scrollTop=0;if(!RUHIG.matches)$(N.sicht==='tal'?'#nTal':'#nMap').animate([{opacity:0},{opacity:1}],{duration:450,easing:'ease-out'})}
   N.erst='schmal';
  }
@@ -532,7 +531,6 @@ $('#nEin').addEventListener('click',e=>{
  if(e.target.id==='nEin')return nEinAuf(false);
  const w=e.target.closest('[data-w]');if(w)return nWaehle(w.dataset.w,w.dataset.v);
  const b=e.target.closest('[data-e]');if(!b)return;const k=b.dataset.e;
- if(k==='vor'){nEinAuf(false);tVor();return}
  if(k==='zu')nEinAuf(false);
  else if(k==='zeiten'){nEinAuf(false);openSettings()}
  else if(k==='quellen'){$('#nEin').hidden=true;$('#nQu').hidden=false;nQuellen();$('#nQu .zu').focus({preventScroll:true})}
@@ -544,4 +542,3 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){setTimeout(nReiter)
 nThema();nWach();nForm();
 setInterval(()=>{if(!document.hidden)nZeichne()},2000);setInterval(()=>{if(!document.hidden&&N.mini)sicher('Mini',zeichneMinis)},1000);
 setInterval(()=>{nWetterHolen();nLandCheck()},30000);setTimeout(nWetterHolen,1500);
-if(/[?&]demo\b/.test(location.search))setTimeout(tVor,2500);           // …/?demo spielt die Vorführung ab
