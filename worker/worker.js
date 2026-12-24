@@ -396,7 +396,16 @@ const andersWo = rt => !!rt && rt[2] >= 3 && rt[0] !== APT.icao && rt[1] !== APT
 // weg: Rufzeichen, die von dort in den letzten Wochen immer woandershin flogen. Geprüft an 13 Tagen im Dezember: Von 30 Rufzeichen, die zum ersten Mal nach Innsbruck flogen, stand keines in dieser Liste.
 // Umgekehrt genügt „der Einzige am Stand ohne bekanntes Ziel“ nicht: Das war in 9 von 30 Fällen ein anderer. Deshalb schließt das Verzeichnis nur aus
 const wegVon = (weg, ap, cs) => !!cs && (' ' + ((weg || {})[ap] || '') + ' ').includes(' ' + cs + ' ');
-async function startsBeobachten(obs, snap, weg) {
+// Ein Rufzeichen aus Kürzel und Zahl nennt fast immer die Flugnummer: BAW936 ist BA 936 und sicher nicht BA 2622
+const andereNummer = (key, cs) => { const x = /^[A-Z]{3}0*(\d+)$/.exec(cs || ''); return !!x && x[1] !== key.split('@')[0].slice(2); };
+// British Airways fliegt ab Gatwick mit einem eigenen Kürzel. BAW und SHT gehören dort zu Fliegern aus Heathrow, die nur vorbeikommen
+const KUERZEL = { 'LGW BA': ['EFW'] };
+// Der beste Beleg: ein Flieger mit Rufzeichen für diese Strecke, der dort eben noch am Boden stand und jetzt in der Luft ist
+function dortGestartet(ap, ic, trk, dep, now) {
+  return Object.entries(trk || {}).filter(([, x]) => x.a && !x.a.ground && x.kn && x.kn[0] === 'A' && x.kn[2] === ap && x.kn[3] > 0 && ic.includes(String(x.a.cs).slice(0, 3)) && now / 1000 - x.a.at < 600
+    && x.p.some(q => q[3] === 0 && q[2] * 1000 > dep - 45 * 60000 && distKm(q[0], q[1], ...OBS_APT[ap]) < 6) && x.p.some(q => q[3] > 0 && Math.abs(q[2] * 1000 - dep) < 15 * 60000)).map(([hex, x]) => ({ hex, cs: x.a.cs, reg: x.a.reg }));
+}
+async function startsBeobachten(obs, snap, weg, trk) {
   const now = Date.now(), log = [], cache = {}; obs.bound = obs.bound || {}; obs.deps = obs.deps || {};
   for (const f of snap.flights) if (f.dep && f.sched && !(f.src && (obs.deps[f.key + '@' + f.sched.slice(0, 10)] || {}).kind === 'Start')) obs.deps[f.key + '@' + f.sched.slice(0, 10)] = { ap: f.ap, dep: f.dep, sched: f.sched, kind: f.depKind };
   for (const [k, v] of Object.entries(obs.deps)) if (now - Date.parse(v.dep) > (v.ap === 'AMS' ? 20 : 36) * 3600e3) delete obs.deps[k];   // Schiphol erlaubt höchstens 24 h
@@ -404,11 +413,13 @@ async function startsBeobachten(obs, snap, weg) {
   const taken = new Set(Object.values(obs.bound).filter(v => now - v.t < 3 * 3600e3).map(v => v.hex));   // nur eben erst Gestartete: morgen fliegt oft dasselbe Flugzeug dieselbe Strecke
   for (const [k, v] of Object.entries(obs.deps)) {
     const el = (now - Date.parse(v.dep)) / 60000; if (!OBS_APT[v.ap] || v.kind !== 'Start' || obs.bound[k] || el > 30 || el < -1) continue;
-    const ic = CS_ICAO[k.slice(0, 2)], [la, lo] = OBS_APT[v.ap]; if (!ic) { log.push(k + ': Airline unbekannt'); continue; }
+    const ic = KUERZEL[v.ap + ' ' + k.slice(0, 2)] || CS_ICAO[k.slice(0, 2)], [la, lo] = OBS_APT[v.ap]; if (!ic) { log.push(k + ': Airline unbekannt'); continue; }
+    const dort = dortGestartet(v.ap, ic, trk, Date.parse(v.dep), now).filter(x => !taken.has(x.hex)); if (dort.length > 1) { log.push(k + ': ' + dort.length + ' von dort gestartet'); continue; }
+    if (dort.length) { obs.bound[k] = { ...dort[0], ap: v.ap, t: now }; taken.add(dort[0].hex); log.push(k + ' → ' + dort[0].cs + ', dort gestanden und gestartet'); continue; }
     if (!cache[v.ap]) cache[v.ap] = await areaList([[la, lo]], null, 120, log).catch(e => { log.push(v.ap + ': ' + kurzFehler(e)); return []; });
     const hin = brg(la, lo, APT.lat, APT.lon);
     let c = cache[v.ap].filter(a => {
-      if (!a.cs || !ic.includes(a.cs.slice(0, 3)) || taken.has(a.hex) || a.ground || a.alt == null || a.alt <= 500 || andersWo(a.rt) || wegVon(weg, v.ap, a.cs)) return false;
+      if (!a.cs || !ic.includes(a.cs.slice(0, 3)) || taken.has(a.hex) || andereNummer(k, a.cs) || a.ground || a.alt == null || a.alt <= 500 || andersWo(a.rt) || wegVon(weg, v.ap, a.cs)) return false;
       const d = distKm(la, lo, a.lat, a.lon); return adiffW(brg(la, lo, a.lat, a.lon), hin) <= 50 && (a.trk == null || adiffW(a.trk, hin) <= 70) && d <= el * 14 + 25 && d >= Math.max(0, el * 3 - 10);
     });
     if (c.length > 1) { const z = c.filter(a => a.rt && a.rt[1] === APT.icao); if (z.length === 1) c = z; }   // mehrere Kandidaten: nur einer fliegt diese Strecke regelmäßig
@@ -693,7 +704,8 @@ function zuordnen(z, q) {
   for (const f of A) {
     const id = zuId('A', f), k = flugKey(f.flights[0]), inf = f.info || ''; if (zuWeg(f)) { delete m[id]; continue; }
     const g = /gelandet\s*(\d{1,2}:\d{2})?/i.exec(inf), nah = x => Math.abs(Date.parse(x) - pT(f)) < 6 * 3600e3; let o = m[id];
-    const B = Bo.find(([x, v]) => x.split('@')[0] === k && now - v.t < 12 * 3600e3 && Math.abs(v.t - T(f)) < 8 * 3600e3);
+    if (o && o.how === 'obs' && andereNummer(k, o.cs)) { raus(id, o.hex, 'ist ein anderer Flug:', 1); o = null; }
+    const B = Bo.find(([x, v]) => x.split('@')[0] === k && !andereNummer(k, v.cs) && now - v.t < 12 * 3600e3 && Math.abs(v.t - T(f)) < 8 * 3600e3);
     if (g && !o && B) merk(id, { hex: B[1].hex, cs: B[1].cs, reg: B[1].reg }, 'obs');      // schon gelandet, beim Start aber gesehen: für den Rückflug trotzdem merken
     if (!g && !(o && o.land)) {
       const S = ((snap && snap.flights) || []).find(x => x.key === k && x.reg && nah(x.sched)), X = Object.values(adb || {}).find(x => x.key === k && x.dir === 'A' && x.hex && nah(x.sa) && x.dep && Date.parse(x.dep) <= now); let p;
@@ -713,7 +725,7 @@ function zuordnen(z, q) {
         else if (p.age < 90 && !p.ground && (p.d > Math.max(85, o.dm + 30) && p.zu > 100 || p.d > 60 && p.alt < 8000 && p.vr <= 0 && distKm((ll(f) || [0, 0])[0], (ll(f) || [0, 0])[1], p.lat, p.lon) > 150)) raus(id, p.hex, 'vorbeigeflogen', 1);
         else if (p.age < 90 && (o.how === 'kn' || o.how === 'est' || o.how === 'sel') && !zumStart(p, f)) raus(id, p.hex, 'passt nicht zur Abflugzeit:');
         // Anflüge aus London holen oft weit nach Osten aus (U2 8695 am 23.12.: bis nördlich von uns). Wer nach Rufzeichen und Herkunft unserer ist und laufend näher kommt, bleibt
-        else if (!p.ground && p.kn && p.kn[0] === 'A' && p.kn[2] && p.kn[2] === ort(f) && p.d <= o.dm + 5 && (o.how === 'obs' || p.kn[4] === k)) continue;
+        else if (!p.ground && p.kn && p.kn[0] === 'A' && p.kn[2] && p.kn[2] === ort(f) && (!p.kn[5] || p.kn[3] > 0) && p.d <= o.dm + 5 && (o.how === 'obs' || p.kn[4] === k)) continue;
         else if (p.age < 90 && (!okA(p, f, false) || o.how === 'kn' && !p.ground && !(p.kn && p.kn[4]) && (ank(p) - T(f)) / ZU_M < -45)) raus(id, p.hex, 'verworfen', o.how === 'obs' && (p.ground || p.d > 250));   // beim Start gesehen und dann woanders gelandet oder weit weg: der war es sicher nicht
       }
     }
@@ -824,7 +836,7 @@ function tkWanted(board, csi, adb, snap, near, now, keys, zu, eigen) {   // Eint
   return { cs, regs };
 }
 // Passt ein gesehener Flieger zu dem, was gesucht wird? Rufzeichen mit Flugnummer geht vor, sonst das Kennzeichen
-function knVon(w, a) { const k1 = w.cs.get(a.cs) || null, k2 = w.regs.get((a.reg || '').replace(/-/g, '')) || null; return k2 && !(k1 && k1[4]) && (k2[5] || !(a.ground === false && !k1)) ? k2 : k1; }
+function knVon(w, a) { const k1 = w.cs.get(a.cs) || null, k2 = w.regs.get((a.reg || '').replace(/-/g, '')) || null; return k2 && !(k1 && k1[4]) && (k2[5] || !(a.ground === false && !k1)) ? (k2[5] && k1 && k1[3] ? [...k2.slice(0, 3), k1[3], ...k2.slice(4)] : k2) : k1; }
 function tkPoint(tr, a, t) {   // Punkt anhängen, Geraden ausdünnen
   const p = [a.lat, a.lon, t, a.ground ? 0 : a.alt], P = tr.p, l = P[P.length - 1], v = P[P.length - 2];
   if (l && (t <= l[2] || distKm(l[0], l[1], p[0], p[1]) < (a.ground ? 0.05 : 0.3))) return;
@@ -1019,7 +1031,7 @@ export class Tracker {
   async runde() {
     const hr = wienStd(Date.now()), b = this.T.b; if (hr >= 1 && hr < 5) return;
     const obs = await this.L.get('obs'), snap = await partnerHolen(this.env, this.L, b); fidsDazu(snap, obs, b); await this.L.put('snap', snap);
-    await startsBeobachten(obs, snap, (await this.L.get('verz')).weg); await eigeneStarts(obs, b, this.T.z).then(() => startsErkennen(this.env, this.L, obs, b, this.T.z, this.T.t, snap)).then(() => { fidsDazu(snap, obs, b); return this.L.put('snap', snap); }).catch(e => { obs.err = kurzFehler(e); }); await rufzeichenMerken(this.L, obs, b).catch(e => { obs.err = kurzFehler(e); }); await this.L.put('obs', obs);
+    await startsBeobachten(obs, snap, (await this.L.get('verz')).weg, this.T.t); await eigeneStarts(obs, b, this.T.z).then(() => startsErkennen(this.env, this.L, obs, b, this.T.z, this.T.t, snap)).then(() => { fidsDazu(snap, obs, b); return this.L.put('snap', snap); }).catch(e => { obs.err = kurzFehler(e); }); await rufzeichenMerken(this.L, obs, b).catch(e => { obs.err = kurzFehler(e); }); await this.L.put('obs', obs);
     await adbTick(this.env, this.L); if (await csiUpdate(this.L) | await verzHolen(this.L)) this.c.csiAt = 0;
     await this.s.storage.setAlarm(Date.now() + 500);   // Neues gleich verwenden
   }
