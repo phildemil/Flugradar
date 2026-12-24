@@ -1,6 +1,6 @@
 // ================= Kern: Daten holen, Zeiten rechnen, flache Karte =================
 // Der Server liefert alles fertig: Flugtafel, Flieger mit Spur und die Zuordnung Flugzeug ↔ Flug. Hier wird nur gerechnet, was angezeigt wird.
-const FASSUNG='4.5 · 24.12.2026';                                       // bei jeder Änderung erhöhen
+const FASSUNG='4.6 · 24.12.2026';                                       // bei jeder Änderung erhöhen
 const SERVER='https://flugradar.phildemil.workers.dev';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -53,7 +53,6 @@ function andereZeigen(v){
  st.others=v;store.set('others2',v);if(v||!st.sel)return;const p=planes.find(x=>x.hex===st.sel);if(p&&kindOf(p)!=='oth')return;
  st.sel=st.selF=lastSel=MINI=null;SZ.an=true;SZ.vor=0;
 }
-const NETZ={wahl:['fia','lol'].includes(store.get('srcpos'))?store.get('srcpos'):'auto'};
 const fid=f=>f?`${f.kind}:${f.flights[0]}@${f.time}`:null;
 function findFlight(id){const b=data&&data.board;return b&&id?[...b.arrivals,...b.departures].find(f=>fid(f)===id)||null:null}
 
@@ -98,20 +97,18 @@ function verfolgteMischen(j){
 }
 
 // ---------- Laden: alle 15 Sekunden der fertige Stand vom Server ----------
-const NETZDA={},LIVE={at:0,ok:null,fehler:'',gen:0,ac:null,nets:null,stand:null,trk:null,weiter:0,laeuft:false};
+const LIVE={at:0,ok:null,fehler:'',gen:0,ac:null,nets:null,stand:null,trk:null,weiter:0,laeuft:false};
 let ZU=null,ZUR=[],PT={};                                               // Zuordnung, verfolgte Flieger und Zeiten der Partnerflughäfen vom Server
 async function laden(){
  if(document.hidden||LIVE.laeuft||Date.now()<LIVE.weiter)return;LIVE.laeuft=true;let j=null;
  try{
-  const spur=Date.now()-spurAt>55000;j=await holeJson(SERVER+'/state?t='+Date.now()+(NETZ.wahl==='auto'?'':'&net='+NETZ.wahl)+(spur?'&tr=1':''),20000);
+  const spur=Date.now()-spurAt>55000;j=await holeJson(SERVER+'/state?t='+Date.now()+(spur?'&tr=1':''),20000);
   if(!Array.isArray(j.aircraft)||!j.board&&!j.aircraft.length)throw new Error('leere Antwort');if(spur&&j.trk)spurAt=Date.now();
  }catch(e){j=null;LIVE.ok=false;LIVE.fehler=netzFehler(e);LIVE.weiter=Date.now()+30000}
  LIVE.laeuft=false;
  if(!j)return notfall();
  sicher('Daten',()=>{
   if(j.zu)ZU={...j.zu,at:Date.now()};ZUR=j.trk||[];PT=j.pt||{};verfolgteMischen(j);nieZurueck(j);
-  // Der Server wartet auf das zweite Netz nicht. Fehlt es in einer Antwort, gilt der letzte bekannte Stand, er wird nur älter
-  for(const [n,x] of Object.entries(j.nets||{})){if(x.n!=null)NETZDA[n]={n:x.n,t:Date.now()-x.alter*1000};else if(NETZDA[n]){x.n=NETZDA[n].n;x.alter=Math.round((Date.now()-NETZDA[n].t)/1000)}}
   Object.assign(LIVE,{at:Date.now(),ok:true,fehler:'',ac:j.aircraft,gen:nn(j.generated)||Math.floor(Date.now()/1000),nets:j.nets,stand:j.stand,trk:j.trk?j.trk.length:null});loadErr='';
   data={generated:LIVE.gen,source:j.source,aircraft:LIVE.ac,board:tafelOk(j.board)||(data&&data.board)||null};vorbereiten();airlinesMerken();
  });

@@ -66,8 +66,8 @@ async function getJSON(url) {
   return p;
 }
 
-// Zwei freie Netze: FlyItalyADSB (Schlüssel, 30 Abfragen/min, liefert auch die beobachtete Strecke je Rufzeichen) und adsb.lol (ohne Schlüssel, nur ~500 am Tag je IP).
-// adsb.lol wird deshalb nur alle 30 s dazugeholt, solange FlyItalyADSB läuft – fällt eines aus, macht das andere allein weiter.
+// FlyItalyADSB (Schlüssel, 30 Abfragen/min, liefert auch die beobachtete Strecke je Rufzeichen) trägt die Karte allein. adsb.lol erlaubt nur wenige Abfragen je Internetadresse, und die teilt sich
+// dieser Server mit vielen fremden Projekten: Es springt hier nur ein, wenn FlyItalyADSB nicht antwortet. Im Alltag fragt es die Station zu Hause mit eigener Adresse (scripts/opensky_messung.py)
 const FIA = { key: '' };
 const fiaUrl = (la, lo, km) => 'https://api.flyitalyadsb.com/v2/lat/' + la + '/lon/' + lo + '/dist/' + Math.min(500, Math.ceil(km)) + '?fields=light&with=route';
 const srcHost = u => u.includes('api.adsb.lol') ? 'adsb.lol' : u.includes('api.flyitalyadsb.com') ? 'FlyItalyADSB' : '';
@@ -78,22 +78,16 @@ const SOURCES = [
 const PS = { nein: 0, good: null, goodAt: 0, last: {}, wait: Object.fromEntries(SOURCES.map(x => [x[0], 0])) };
 const tSec = n => n > 1e11 ? Math.floor(n / 1000) : Math.floor(n);
 async function positions(errors) {
-  const t0 = Date.now(), F = PS.last.FlyItalyADSB, fiaOk = !!FIA.key && !!F && t0 - F.t < 40000 && t0 >= PS.wait.FlyItalyADSB;
-  const res = await Promise.all(SOURCES.map(async ([name, url]) => {
-    if (name === 'FlyItalyADSB' && !FIA.key) return null;
-    const L = PS.last[name], keep = L && t0 - L.t < 60000 ? L.v : null, second = name === 'adsb.lol' && fiaOk;
-    if (second && L && t0 - L.t < 30000) return L.v;
-    if (t0 < PS.wait[name]) { errors.push(second ? 'adsb.lol macht Pause, FlyItalyADSB läuft weiter' : name + ': Pause nach Sperre (noch ' + Math.ceil((PS.wait[name] - t0) / 1000) + ' s)'); return keep; }
-    const ask = (async () => {
-      try {
-        const j = await getJSON(url), ac = (j.ac || j.aircraft || []).map(slim).filter(Boolean);
-        if (ac.length) { const v = { name, aircraft: ac, at: tSec(num(j.now) || Date.now()) }; PS.last[name] = { t: Date.now(), v }; return v; }
-        errors.push(name + ': leere Antwort');
-      } catch (e) { errors.push(second && (e.status === 429 || e.status === 403) ? 'adsb.lol macht Pause, FlyItalyADSB läuft weiter' : name + ': ' + e.message + (e.status === 429 || e.status === 403 ? ' (Pause 60 s)' : '')); }
-      return keep;
-    })();
-    return second ? Promise.race([ask, new Promise(r => setTimeout(() => r(keep), 1200))]) : ask;   // auf das zweite Netz nicht lange warten
-  }));
+  const t0 = Date.now(), res = [];
+  for (const [name, url] of SOURCES) {
+    if (name === 'FlyItalyADSB' && !FIA.key) continue;
+    const L = PS.last[name], keep = L && t0 - L.t < 60000 ? L.v : null;
+    if (t0 < PS.wait[name]) { errors.push(name + ': Pause nach Sperre (noch ' + Math.ceil((PS.wait[name] - t0) / 1000) + ' s)'); res.push(keep); continue; }
+    try {
+      const j = await getJSON(url), ac = (j.ac || j.aircraft || []).map(slim).filter(Boolean); if (!ac.length) throw new Error('leere Antwort');
+      const v = { name, aircraft: ac, at: tSec(num(j.now) || Date.now()) }; PS.last[name] = { t: Date.now(), v }; res.push(v); break;   // das erste Netz, das antwortet, genügt
+    } catch (e) { errors.push(name + ': ' + e.message); res.push(keep); }
+  }
   const ok = res.filter(Boolean);
   if (ok.length) {
     const G = Math.max(...ok.map(l => l.at)), m = new Map();
@@ -892,7 +886,7 @@ export class Tracker {
     const full = u.searchParams.get('tr') === '1', zug = new Set(Object.values((T.z && T.z.m) || {}).map(o => o.hex)), trk = Object.values(T.t).filter(x => s - x.a.at < 1500 && (!x.a.ground || zug.has(x.a.hex) || distKm(x.a.lat, x.a.lon, APT.lat, APT.lon) < 15)).map(x => ({ ...x.a, kn: x.kn, ...(full ? { tr: x.p } : {}) }));
     return json({ at: T.at, trk, zu: zuAus(T.z, now, T.b), pt: partnerZeiten(T.b, snap, now, (await this.L.get('obs')).bound), b: T.b || null, stand: this.stand(snap) });
   }
-  stand(snap) { const T = this.T; return { verfolgt: T.at, gesucht: T.w || 0, fehler: T.err || null, verbraucht: T.used || null, planedata: T.pd ? { um: Math.round(T.pd.t / 1000), n: T.pd.A.length, fehler: T.pd.err || null } : null, tafel: { um: Math.round((T.bAt || 0) / 1000), heute: T.bN || null, fehler: T.bErr || null, weg: (T.b && T.b.via) || null, github: T.gh || null }, partner: { um: snap.generated || 0, fehler: snap.errors || [] } }; }
+  stand(snap) { const T = this.T; return { daheim: T.daheim || null, verfolgt: T.at, gesucht: T.w || 0, fehler: T.err || null, verbraucht: T.used || null, planedata: T.pd ? { um: Math.round(T.pd.t / 1000), n: T.pd.A.length, fehler: T.pd.err || null } : null, tafel: { um: Math.round((T.bAt || 0) / 1000), heute: T.bN || null, fehler: T.bErr || null, weg: (T.b && T.b.via) || null, github: T.gh || null }, partner: { um: snap.generated || 0, fehler: snap.errors || [] } }; }
 
   // ---- Einstellungen: lesen darf jeder, ändern nur, wer den Code kennt. Gespeichert ist nur ein Prüfwert des Codes, nie der Code selbst ----
   async pruefwert(salz, code) {
@@ -943,13 +937,13 @@ export class Tracker {
       const D = deps[flugKey(f.flights[0]) + '@' + b.day], start = D && D.kind === 'Start' ? Date.parse(D.dep) : null, plan = abGeschaetzt(b, f), spaet = Math.max(0, zeit(f) - viennaMs(b.day, f.time));
       if (start ? now > start + 20 * M : now < plan - 50 * M || now > plan + spaet + 60 * M) continue; const q = Math.abs(now - (start || plan + spaet)); if (!(fern.get(ap) < q)) fern.set(ap, q);
     }
-    const F = [...fern].sort((x, y) => x[1] - y[1]).slice(0, 8).map(([ap]) => ({ ort: ap, lat: OBS_APT[ap][0], lon: OBS_APT[ap][1], dist: 8, takt: 30 })); 
+    const F = [...fern].sort((x, y) => x[1] - y[1]).slice(0, 8).map(([ap]) => ({ ort: ap, lat: OBS_APT[ap][0], lon: OBS_APT[ap][1], dist: 8, takt: 30, vergleich: 120 })); 
     // Immer nur ein Ort auf einmal: Zwei Abfragen kurz hintereinander lehnt adsb.fi ab, und dann ist zu Hause zehn Minuten Pause. Das Skript fragt alle 20 s neu nach, so lange bleibt es bei einem Ort.
     // Rund um Start und Landung ist Innsbruck dran, nur jedes vierte Mal ein Abflughafen
-    this.c.gefragt = now; const runde = Math.floor(now / 20000), fragen = (ab || an) && !(F.length && runde % 4 === 3) ? [{ ort: APT.iata, lat: APT.lat, lon: APT.lon, dist: 20, takt: 4 }] : F.length ? [F[(ab || an ? Math.floor(runde / 4) : runde) % F.length]] : [];
+    this.c.gefragt = now; const runde = Math.floor(now / 20000), fragen = (ab || an) && !(F.length && runde % 4 === 3) ? [{ ort: APT.iata, lat: APT.lat, lon: APT.lon, dist: 20, takt: 4, vergleich: 20 }] : F.length ? [F[(ab || an ? Math.floor(runde / 4) : runde) % F.length]] : [];
 
     const will = L => [...L].filter(([, k]) => k && k[0] === 'A' && fern.has(k[2])).map(([x]) => x);
-    return { fragen, hex: fragen.length ? [...new Set(Object.values(m).filter(o => !o.ziel).map(o => o.hex))] : [], cs: will(w.cs), reg: will(w.regs) };
+    return { fragen, netze: ['adsb.fi', 'adsb.lol'], hex: fragen.length ? [...new Set(Object.values(m).filter(o => !o.ziel).map(o => o.hex))] : [], cs: will(w.cs), reg: will(w.regs) };
   }
   // Nur mit Schlüssel, nur frische Meldungen. Rund um Innsbruck nur Flieger, die schon einem Flug zugeordnet sind, am Abflughafen auch die gesuchten Rufzeichen und Kennzeichen
   async funk(req) {
@@ -958,10 +952,11 @@ export class Tracker {
     for (const raw of j.ac.slice(0, 60)) {
       const a = raw && slim(raw), at = num(raw && raw.at); if (!a || !a.hex || at == null || at > s + 5 || s - at > 60) continue;
       const kn = this.c.w ? knVon(this.c.w, a) : null, O = kn && kn[0] === 'A' && OBS_APT[kn[2]]; if (!(H.has(a.hex) && distKm(a.lat, a.lon, APT.lat, APT.lon) <= 45) && !(O && distKm(a.lat, a.lon, ...O) <= 35)) continue;
-      this.woher(a.hex, 'zuhause', at, a.ground, a); const o = T.t[a.hex]; if (o && o.a && at < o.a.at + 1) continue; const alt = o && o.a, x = o || (T.t[a.hex] = { p: [], a: null, kn: null });
+      this.woher(a.hex, j.netz === 'adsb.lol' ? 'zuhause lol' : 'zuhause', at, a.ground, a); const o = T.t[a.hex]; if (o && o.a && at < o.a.at + 1) continue; const alt = o && o.a, x = o || (T.t[a.hex] = { p: [], a: null, kn: null });
       if (alt && (alt.ground && at - alt.at > 1200 || a.cs && alt.cs && a.cs !== alt.cs)) x.p = [];   // neuer Flug, neue Spur
       x.a = { ...a, cs: a.cs || (alt && alt.cs) || '', reg: a.reg || (alt && alt.reg) || '', at }; for (const w of ['seen', 'desc', 'rt']) delete x.a[w]; if (O) x.kn = kn; tkPoint(x, x.a, at); n++;
     }
+    if (j.netze && typeof j.netze === 'object') T.daheim = { t: Math.round(s), tag: wien(s * 1000).slice(0, 10), netze: Object.fromEntries(['adsb.fi', 'adsb.lol'].filter(k => j.netze[k]).map(k => { const q = j.netze[k], z = v => Math.max(0, Math.round(num(v) || 0)); return [k, { n: z(q.n), gut: z(q.gut), pause: z(q.pause), fehler: q.fehler ? String(q.fehler).slice(0, 40) : null, sperren: (Array.isArray(q.sperren) ? q.sperren : []).slice(-20).map(x => [z(x && x[0]), z(x && x[1]), z(x && x[2])]) }]; })) };   // wer hat wann gebremst?
     this.c.funk = { t: Math.round(s), n: ((this.c.funk || {}).n || 0) + n }; return [{ ok: true, n }];
   }
   // ---- Fehler, die auf einem Gerät passieren, kommen hier an (nur Text und Fassung, nichts über Gerät oder Person) ----
@@ -1091,7 +1086,7 @@ export class Tracker {
     }));
     // Im Inntal reißt das eine Netz oft ab: nahe Flieger ohne frisches Signal beim zweiten Netz nachfragen, höchstens alle 28 s
     const still = Object.values(T.t).filter(x => x.a && !x.a.ground && x.kn && s - x.a.at > 25 && s - x.a.at < 600 && distKm(x.a.lat, x.a.lon, APT.lat, APT.lon) < 75).slice(0, 4);
-    if (still.length && now - (c.lolAt || 0) > 28000) {
+    if (still.length && now - (c.lolAt || 0) > 28000 && !(c.funk && s - c.funk.t < 60)) {   // nur wenn die Station zu Hause gerade nichts liefert
       c.lolAt = now;
       for (const q of await hexList(still.map(x => x.a.hex))) { const x = T.t[q.hex], at = s - (q.seen || 0); if (!x || at < x.a.at + 3 || q.cs && x.a.cs && q.cs !== x.a.cs) continue; const a = { ...q }; delete a.seen; delete a.desc; delete a.rt; x.a = { ...x.a, ...a, at }; tkPoint(x, a, at); }
     }
@@ -1241,18 +1236,16 @@ export default {
     if (request.method !== 'GET') return json({ error: 'nicht erlaubt' }, 405);
     if (['/settings', '/push', '/plan', '/stand', '/suche'].includes(p)) return tracker(env, p);
     if (p !== '/state') return json({ ok: true, info: 'Bandplan, privates Projekt: ' + SEITE + '/Flugradar/' });
-    // net=fia oder net=lol: nur dieses eine Radarnetz zeigen (zum Vergleichen)
-    const full = url.searchParams.get('tr') === '1', net = { fia: 'FlyItalyADSB', lol: 'adsb.lol' }[url.searchParams.get('net')] || null, now = Date.now(), nets = {};
-    const [alle, tk] = await Promise.all([
+    const full = url.searchParams.get('tr') === '1', now = Date.now(), nets = {};
+    const [pos, tk] = await Promise.all([
       cached('pos', 12, () => { const e = []; return positions(e).then(v => ({ ...v, errs: e })); }, ctx),
       cached('trk' + full, full ? 12 : 8, () => tracker(env, '/get' + (full ? '?tr=1' : '')).then(r => r.json()), ctx).catch(() => null),
     ]);
     for (const [n] of SOURCES) { const L = PS.last[n]; nets[n] = { n: L ? L.v.aircraft.length : null, alter: L ? Math.round((now - L.t) / 1000) : null, pause: Math.max(0, Math.ceil((PS.wait[n] - now) / 1000)) }; }
-    const eins = net && PS.last[net], pos = !net ? alle : { source: net, at: eins ? eins.v.at : Math.floor(now / 1000), aircraft: eins && now - eins.t < 120000 ? eins.v.aircraft : [] };
     const { trk = null, zu = null, pt = {}, b = null, stand = null } = tk || {};
     return json({
       _lizenz: 'Positionen: FlyItalyADSB (flyitalyadsb.com, CC BY-SA 4.0), adsb.lol (ODbL 1.0), adsb.fi (nur privat). Flugtafel: Flughafen Innsbruck.',
-      v: 3, generated: pos.at, source: pos.source, airport: APT, aircraft: pos.aircraft, trk: net === 'adsb.lol' ? null : trk, zu, pt, board: b, nets, stand, errors: tk ? alle.errs : [...alle.errs, 'Tracker antwortet nicht'],
+      v: 3, generated: pos.at, source: pos.source, airport: APT, aircraft: pos.aircraft, trk, zu, pt, board: b, nets, stand, errors: tk ? pos.errs : [...pos.errs, 'Tracker antwortet nicht'],
     });
   },
 };

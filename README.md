@@ -12,7 +12,7 @@ Check-in, wo ist der Flieger dafür, wann landet er. Privates, nicht kommerziell
 | Website | `src/`, gebaut mit `scripts/bauen.py`, liegt auf GitHub Pages | zeigt an, rechnet nichts Wichtiges selbst |
 | Server | `worker/worker.js`, läuft bei Cloudflare | holt alle Daten, ordnet Flugzeug und Flug zu, merkt sich alles |
 | Ersatzweg | `scripts/tafel.py` in GitHub Actions | holt die Flugtafel, wenn der Server sie nicht bekommt |
-| Messung | `scripts/opensky_messung.py`, läuft zu Hause | schickt rund um Abflüge Positionen von [adsb.fi](https://adsb.fi) an den Server und vergleicht nebenbei OpenSky |
+| Messung | `scripts/opensky_messung.py`, läuft zu Hause | schickt Positionen von [adsb.fi](https://adsb.fi) und [adsb.lol](https://adsb.lol) an den Server, zählt Sperren und vergleicht nebenbei OpenSky |
 
 Der Server besteht aus zwei Teilen in einer Datei. Den **Tracker** (Durable Object) gibt es genau einmal: Er arbeitet alle 15 Sekunden,
 auch wenn niemand die App offen hat. Der **Worker** beantwortet nur die Anfragen der App (`/state` alle 15 Sekunden, `/settings`).

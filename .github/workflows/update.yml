@@ -40,6 +40,8 @@ jobs:
         run: npm run samstag -- 3
       - name: Website im Browser auf fünf Bildschirmgrößen
         run: npm run seite
+      - name: Skript für zu Hause, mit nachgestellten Netzen
+        run: python3 tests/daheim.py
       - uses: actions/upload-artifact@v5
         if: failure()
         with:

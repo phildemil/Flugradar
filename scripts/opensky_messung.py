@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Läuft zu Hause (Home Assistant) und macht zweierlei:
-1. Fragt adsb.fi nach den Fliegern, die der Bandplan-Server gerade sucht, und schickt ihm ihre Positionen: in Innsbruck rund um Start und Landung, sonst dort, wo unsere Ankünfte starten.
-   Wo und wie oft gefragt wird, sagt der Server (/suche). Deshalb muss diese Datei bei Änderungen nicht mehr getauscht werden.
-   adsb.fi ist für private, nicht kommerzielle Zwecke frei. Braucht den Bandplan-Code in der Datei bandplan_code.txt neben dem Skript.
+1. Fragt adsb.fi und adsb.lol nach den Fliegern, die der Bandplan-Server gerade sucht, und schickt ihm ihre Positionen: in Innsbruck rund um Start und Landung, sonst dort, wo unsere Ankünfte starten.
+   Bremst ein Netz (HTTP 403 oder 429), bleibt es in Ruhe und das andere übernimmt. Jede Sperre wird gezählt und dem Server gemeldet.
+   Wo, wie oft und welches Netz zuerst, sagt der Server (/suche). Deshalb muss diese Datei bei Änderungen nicht mehr getauscht werden.
+   adsb.fi ist für private, nicht kommerzielle Zwecke frei, adsb.lol steht unter der ODbL. Braucht den Bandplan-Code in der Datei bandplan_code.txt neben dem Skript.
 2. Misst, ob OpenSky Abflüge in Innsbruck früher sieht als der Bandplan-Server.
 
   python3 opensky_messung.py messen    jede Minute aufrufen, dauert höchstens 52 s; fragt nur rund um einen Abflug
@@ -53,8 +54,16 @@ def lade():
 
 
 def sichere(z):   # erst daneben schreiben, dann tauschen: die Datei ist nie halb geschrieben
+    for _ in range(5):   # der andere Faden schreibt vielleicht gerade hinein
+        try:
+            text = json.dumps(z, ensure_ascii=False)
+            break
+        except RuntimeError:
+            time.sleep(0.05)
+    else:
+        return
     with open(DATEI + ".neu", "w", encoding="utf-8") as f:
-        json.dump(z, f, ensure_ascii=False)
+        f.write(text)
     os.replace(DATEI + ".neu", DATEI)
 
 
@@ -133,7 +142,8 @@ def frage(z):
     z["stand"] = {k: v for k, v in S.items() if jetzt - v[0] < 7200}
 
 
-ADSBFI = os.environ.get("ADSBFI", "https://opendata.adsb.fi/api/v3")
+NETZE = {"adsb.fi": os.environ.get("ADSBFI", "https://opendata.adsb.fi/api/v3") + "/lat/{la:.4f}/lon/{lo:.4f}/dist/{r}",
+         "adsb.lol": os.environ.get("ADSBLOL", "https://api.adsb.lol/v2") + "/point/{la:.4f}/{lo:.4f}/{r}"}
 CODE = os.environ.get("BANDPLAN_CODE", os.path.join(os.path.dirname(os.path.abspath(__file__)), "bandplan_code.txt"))
 FELDER = ("hex", "flight", "r", "t", "lat", "lon", "alt_baro", "alt_geom", "gs", "track", "true_heading", "baro_rate", "geom_rate")
 
@@ -150,52 +160,96 @@ def schluessel(z):   # den Code nur einmal einlösen, danach gilt der Schlüssel
     return z["schluessel"]
 
 
-def umkreis(f):   # nur Zahlen kommen in die Adresse
-    return f"{ADSBFI}/lat/{float(f['lat']):.4f}/lon/{float(f['lon']):.4f}/dist/{min(25, max(1, int(f['dist'])))}"
+def umkreis(netz, f):   # nur Zahlen kommen in die Adresse
+    return NETZE[netz].format(la=float(f["lat"]), lo=float(f["lon"]), r=min(25, max(1, int(f["dist"]))))
+
+
+def netzstand(n, netz):   # Zähler je Netz, jeden Tag neu
+    q = n.setdefault("netze", {}).setdefault(netz, {})
+    if q.get("tag") != heute():
+        q.update(tag=heute(), n=0, gut=0, sperren=[], fehler=None)
+    return q
+
+
+def gebremst(q, e):   # nicht nachbohren: so lange Ruhe, wie das Netz verlangt, sonst 10 Minuten
+    try:
+        warte = int(e.headers.get("Retry-After") or 0)
+    except (TypeError, ValueError):
+        warte = 0
+    warte = min(6 * 3600, max(600, warte)); q["pause"] = time.time() + warte
+    q["sperren"] = (q["sperren"] + [[round(time.time()), e.code, warte]])[-50:]
+
+
+def melden(z, n, ac, netz=None):   # Positionen und Zustand der Netze an den Server
+    stand = {k: {"n": q["n"], "gut": q["gut"], "sperren": q["sperren"][-20:], "pause": round(q.get("pause", 0)), "fehler": q["fehler"]} for k, q in ((k, netzstand(n, k)) for k in NETZE)}
+    hole(SERVER + "/funk", 8, {"Content-Type": "application/json", "Authorization": "Bearer " + schluessel(z)}, json.dumps({"ac": ac, "netz": netz, "netze": stand}).encode())
+    n["gemeldet"] = time.time()
 
 
 def funken(z, ende):
-    """Führt aus, was der Server wissen will (/suche): welche Umkreise, wie oft, welche Flieger. Höchstens eine Abfrage je 1,2 s."""
-    alt, S, geholt, dran = {}, {}, 0, {}
+    """Führt aus, was der Server wissen will (/suche): welche Umkreise, wie oft, welche Flieger. Je Netz höchstens eine Abfrage alle 1,2 s."""
+    alt, S, geholt, dran, zuletzt = {}, {}, 0, {}, {}
     n = z.setdefault("funk", {})
-    if time.time() < n.get("pause", 0):
-        return
     while time.time() < ende:
-        t0 = time.time()
+        t0 = time.time(); netz = None; beim_netz = False
         try:
             if t0 - geholt > 20:
                 S, geholt = hole(SERVER + "/suche", 8)[0], t0
             F = S.get("fragen") or []
             if not F:
                 return
-            f = min(F, key=lambda f: dran.get(f["ort"], 0))
-            if dran.get(f["ort"], 0) > t0:
-                time.sleep(max(0.1, min(dran[f["ort"]] - t0, 5))); continue
-            dran[f["ort"]] = t0 + max(4, float(f["takt"]))
-            d, _ = hole(umkreis(f), 8); jetzt = d["now"] / 1000 if d["now"] > 1e11 else d["now"]; ac = []
+            # Was ist als Nächstes dran? Das erste freie Netz fragt im Takt, das andere seltener zum Vergleich
+            frei = [k for k in dict.fromkeys([*(S.get("netze") or []), *NETZE]) if k in NETZE and time.time() >= netzstand(n, k).get("pause", 0)]
+            if not frei:
+                if t0 - n.get("gemeldet", 0) > 60:
+                    melden(z, n, [])
+                return
+            plan = []
+            for f in F:
+                for i, k in enumerate(frei):
+                    takt = max(4 if k == "adsb.fi" else 10, float(f["takt"])) if i == 0 else float(f.get("vergleich") or 0)
+                    if takt and (i == 0 or netzstand(n, k)["n"] < 400):
+                        plan.append((max(dran.get((k, f["ort"]), 0), zuletzt.get(k, 0) + 1.2), k, f, takt))
+            wann, netz, f, takt = min(plan, key=lambda p: p[0])
+            if wann > t0:
+                time.sleep(max(0.1, min(wann - t0, 5))); continue
+            q = netzstand(n, netz); dran[(netz, f["ort"])] = t0 + takt; zuletzt[netz] = t0; q["n"] += 1
+            beim_netz = True; d, _ = hole(umkreis(netz, f), 8); beim_netz = False; q["gut"] += 1; q["fehler"] = None
+            jetzt = d["now"] / 1000 if d["now"] > 1e11 else d["now"]; ac = []
             for a in d.get("ac") or d.get("aircraft") or []:
                 at = jetzt - (a.get("seen_pos") or 0)
                 unser = a.get("hex") in S["hex"] or (a.get("flight") or "").strip() in S["cs"] or (a.get("r") or "").replace("-", "") in S["reg"]
-                if unser and a.get("lat") is not None and at > alt.get(a["hex"], 0) + 1 and jetzt - at < 45:
-                    alt[a["hex"]] = at; ac.append({**{k: a[k] for k in FELDER if k in a}, "at": round(at, 1)})
+                if unser and a.get("lat") is not None and at > alt.get((netz, a["hex"]), 0) + 1 and jetzt - at < 45:
+                    alt[(netz, a["hex"])] = at; ac.append({**{k: a[k] for k in FELDER if k in a}, "at": round(at, 1)})
+            if ac or t0 - n.get("gemeldet", 0) > 60:
+                melden(z, n, ac, netz)
             if ac:
-                hole(SERVER + "/funk", 8, {"Content-Type": "application/json", "Authorization": "Bearer " + schluessel(z)}, json.dumps({"ac": ac}).encode())
                 n.update(zuletzt=round(time.time()), gesendet=n.get("gesendet", 0) + len(ac), fehler=None)
                 O = n.setdefault("orte", {}); O[f["ort"]] = O.get(f["ort"], 0) + len(ac)
         except urllib.error.HTTPError as e:
-            n["fehler"] = f"HTTP {e.code} {e.url.split('?')[0]}"
-            if e.code == 401:
-                z.pop("schluessel", None)
-            if e.code in (403, 429):   # nicht nachbohren
-                if e.url.startswith(ADSBFI):
-                    n["pause"] = time.time() + 600
-                return
+            if beim_netz:
+                q = netzstand(n, netz); q["fehler"] = f"HTTP {e.code}"
+                if e.code in (403, 429):
+                    gebremst(q, e)
+                    try:
+                        melden(z, n, [])
+                    except Exception:
+                        pass
+            else:
+                n["fehler"] = f"HTTP {e.code} {e.url.split('?')[0]}"
+                if e.code == 401:
+                    z.pop("schluessel", None)
+                if e.code in (403, 429):
+                    return
         except (FileNotFoundError, PermissionError) as e:
             n["fehler"] = "bandplan_code.txt fehlt" if isinstance(e, FileNotFoundError) else "Der Code in bandplan_code.txt stimmt nicht"
             return
         except Exception as e:
-            n["fehler"] = type(e).__name__
-        time.sleep(max(0.1, 1.2 - (time.time() - t0)))
+            if beim_netz:
+                netzstand(n, netz)["fehler"] = type(e).__name__
+            else:
+                n["fehler"] = type(e).__name__
+                time.sleep(2)
 
 
 def messen():
@@ -244,7 +298,9 @@ def bericht():
     bo = sum(1 for f in A if f["os_boden"] and not f["wir_boden"])
     print(f"Bisher {len(A)} Abflüge an {len(z['tage'])} Tagen: OpenSky {fr}-mal früher, Bandplan {sp}-mal früher, {len(A) - fr - sp}-mal gleich. Nur OpenSky sah ihn schon am Boden: {bo}-mal.")
     if z.get("funk"):
-        print(f"adsb.fi: {z['funk'].get('gesendet', 0)} Positionen an den Bandplan geschickt" + (" (" + ", ".join(f"{o} {n}" for o, n in z["funk"]["orte"].items()) + ")" if z["funk"].get("orte") else "") + (f", letzter Fehler: {z['funk']['fehler']}" if z["funk"].get("fehler") else ""))
+        for k, q in (z["funk"].get("netze") or {}).items():
+            print(f"{k}: {q['n']} Abfragen heute, {len(q['sperren'])}-mal gebremst" + (" (" + ", ".join(uhr(x[0]) for x in q["sperren"][-5:]) + ")" if q["sperren"] else ""))
+        print(f"Von daheim: {z['funk'].get('gesendet', 0)} Positionen an den Bandplan geschickt" + (" (" + ", ".join(f"{o} {n}" for o, n in z["funk"]["orte"].items()) + ")" if z["funk"].get("orte") else "") + (f", letzter Fehler: {z['funk']['fehler']}" if z["funk"].get("fehler") else ""))
     print(f"OpenSky-Abfragen heute: {z.get('abfragen', {}).get('n', 0)}, erlaubt {GRENZE + GRENZE // 19}" + (f", letzter Fehler: {z['fehler']}" if z.get("fehler") else ""))
 
 

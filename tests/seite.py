@@ -36,7 +36,7 @@ def oeffne(b, fall, groesse, server='gut', ls=None, extra='', aendern=None, frag
         if 'api.adsb.lol' in u: return js(dict(now=T * 1000, ac=[dict(hex='abc123', flight='AUA1 ', lat=47.5, lon=11.9, alt_baro=9000, gs=250, track=230)]))
         if pg.zustand['server'] == 'weg': return route.abort()
         if '/state' in u: return js(dict(v=3, generated=F.get('um', T), source='FlyItalyADSB + adsb.lol', aircraft=[dict(hex='fremd1', cs='DLH9AB', reg='D-AIAB', type='A320', lat=47.6, lon=11.6, alt=34000, ground=False, gs=430, trk=170, vr=0, seen=3)], trk=[{k: v for k, v in x.items() if k != 'tr' or 'tr=1' in u} for x in F['trk']], zu=F['zu'], pt={}, board=F['board'], errors=[],
-                                         nets={'FlyItalyADSB': dict(n=23, alter=6, pause=0), 'adsb.lol': dict(n=19, alter=20, pause=0)}, stand=dict(verfolgt=T - 6, gesucht=9, fehler=None, tafel=dict(weg='direkt'), partner=dict(um=T - 60, fehler=[]))))
+                                         nets={'FlyItalyADSB': dict(n=23, alter=6, pause=0), 'adsb.lol': dict(n=19, alter=20, pause=0)}, stand=dict(daheim=F.get('daheim'), verfolgt=T - 6, gesucht=9, fehler=None, tafel=dict(weg='direkt'), partner=dict(um=T - 60, fehler=[]))))
         return js({})
     pg.route('**/*', netz); pg.goto('http://app/gelb/' + frage); pg.clock.pause_at(dt.datetime.fromtimestamp(T + 3, dt.timezone.utc)); pg.wait_for_timeout(150); lauf(pg, 3000); pg.add_style_tag(content=RUHE); lauf(pg, 2000)
     return c, pg
@@ -287,9 +287,10 @@ with sync_playwright() as p:
         klick(pg, '[data-radar="tal"]', 3000); r['tal'] = pg.get_attribute('#nTal', 'data-lage').split(','); blick(pg, n + ' tal')
         pruefe(n, len(r['tal']) >= 2 and r['2d'] == r['3d'] == r['tal'], f'nicht jeder Aktive ist überall im Bild: {r}')
         c.close()
-    # Zweites Radarnetz fehlt in einer Antwort (der Server wartet nicht darauf): der letzte Stand bleibt stehen, statt „noch keine Daten“
-    n = 'Zweites Netz fehlt kurz'; print(n); c, pg = oeffne(b, 'wt_1704', 'Handy'); pg.evaluate("(()=>{const f=window.fetch;window.fetch=async(u,o)=>{const r=await f(u,o);if(!String(u).includes('/state'))return r;const j=await r.json();j.nets['adsb.lol']={n:null,alter:null,pause:0};return new Response(JSON.stringify(j))}})()")
-    lauf(pg, 16000); klick(pg, '#unten [data-ein]'); klick(pg, '[data-e=quellen]'); lauf(pg, 2000); t = pg.inner_text('#nQu'); pruefe(n, '19 Flieger' in t and 'noch keine Daten' not in t.split('planedata')[0], t); c.close()
+    # Datenquellen: was die Station zu Hause fragt und wer wann gebremst hat
+    def daheim(F): t = F['t']; F['daheim'] = dict(t=t, tag='2026-12-21', netze={'adsb.fi': dict(n=210, gut=208, pause=t + 400, fehler='HTTP 429', sperren=[[t - 200, 429, 600]]), 'adsb.lol': dict(n=35, gut=35, pause=0, fehler=None, sperren=[])})
+    for g in ('Handy', 'Laptop'):
+        n = f'Datenquellen daheim {g}'; print(n); c, pg = oeffne(b, 'wt_1704', g, aendern=daheim); klick(pg, '#app [data-ein]'); klick(pg, '[data-e=quellen]'); t = pg.inner_text('#nQu'); pruefe(n, 'bremst, Pause bis 17:1' in t and '35 Abfragen heute, nie gebremst' in t, t); blick(pg, n); c.close()
     # Auto: bei 40 km noch die Karte mit allen, unter 25 km das Inntal
     def anflugkm(lon, alt):
         def f(F): x = anflug(F); x.update(lat=47.40 if lon > 11.8 else 47.29, lon=lon, alt=alt, trk=250, gs=200, ground=False, at=F['t'], tr=[])

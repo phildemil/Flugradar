@@ -333,8 +333,7 @@ function nMelHtml(){
  return nAb('Meldungen',`<small>${esc(nt)}</small>`+nFe('Meldungen schicken','',nWahl('mel_wie',mel?MEL.wie:'aus',[['aus','Aus'],['heute','Heute'],['immer','Immer']]))+(mel?nFe('Check-in öffnet','',nWahl('mel_auf',MEL.auf,[[1,'An'],[0,'Aus']]))+nFe('Bevor ein Check-in schließt','',nWahl('mel_zu',MEL.zu,[[0,'Aus'],[5,'5 min'],[10,'10 min'],[15,'15 min'],[20,'20 min']]))+nFe('Flieger landet','Wenn er am Boden ist oder so lange vorher',nWahl('mel_land',MEL.land,[[0,'Aus'],[1,'Gelandet'],[5,'5 min'],[10,'10 min'],[15,'15 min']])):''));
 }
 async function nWaehleGem(k,v){                                          // Einstellungen, die in jeder Ansicht gleich sind. true = schon fertig gezeichnet
- if(k==='netz'){NETZ.wahl=v;store.set('srcpos',v);LIVE.ac=null;LIVE.weiter=0;laden().then(nQuellen);nQuellen();return true}
- else if(k.startsWith('mel_'))await melStell(k.slice(4),v);
+ if(k.startsWith('mel_'))await melStell(k.slice(4),v);
  else if(k==='andere'){andereZeigen(v==='1');syncLeise()}
  else if(k==='thema'){N.thema=v;store.set('neuThema',v);nThema()}
  else if(k==='wach'){N.wach=v==='1';store.set('neuWach',N.wach);nWach()}
@@ -350,18 +349,19 @@ const nUeber=([datei,schrift])=>`<div class="cr"><p><b>Bandplan</b> ${FASSUNG}<b
 <p><b>Quellen:</b> Flugtafel ${nLink('https://www.innsbruck-airport.com/','Flughafen Innsbruck')}. Flugzeugpositionen ${nLink('https://adsb.fi/','adsb.fi')} (rund um den Flughafen), ${nLink('https://flyitalyadsb.com/','FlyItalyADSB')} (${nLink('https://creativecommons.org/licenses/by-sa/4.0/','CC BY-SA 4.0')}) und ${nLink('https://adsb.lol/','adsb.lol')} (${nLink('https://opendatacommons.org/licenses/odbl/1-0/','ODbL 1.0')}). Wer wo gestartet ist: Data: ${nLink('https://planedata.io/','planedata.io')}, ${nLink('https://opensky-network.org/','The OpenSky Network')}. Zeiten an anderen Flughäfen: deren öffentliche Flugtafeln (Wien, London Gatwick, Amsterdam Schiphol, Düsseldorf, Brüssel, Rotterdam, Hamburg, Helsinki, Stockholm, Göteborg), sonst ${nLink('https://aerodatabox.com/','AeroDataBox')}. Wetter ${nLink('https://open-meteo.com/','Open-Meteo')} (CC BY 4.0). Karte ${nLink('https://www.naturalearthdata.com/','Natural Earth')} (gemeinfrei). Schrift ${nLink(datei,schrift)} (SIL Open Font License).</p></div>`;
 
 // ---------- Datenquellen: welches Radarnetz, und wie es den Quellen gerade geht ----------
-const NNETZ={auto:'Beide Radarnetze zusammen. Macht eines Pause, läuft das andere allein weiter.',fia:'Unser Hauptnetz allein, zum Testen.',lol:'Das Zusatznetz allein, zum Testen. Es bremst uns manchmal für ein paar Minuten.'};
 function nQuellen(){
  const bx=$('#nQu');if(bx.hidden)return;const S=LIVE.stand,da=LIVE.ok&&Date.now()-LIVE.at<60000,vor=s=>s<90?`vor ${Math.max(0,Math.round(s))} s`:`vor ${Math.round(s/60)} min`,nun=Date.now()/1000,B=data&&data.board;
- const netz=(n,aus)=>{const x=(LIVE.nets||{})[n];return aus?['aus','abgewählt']:!x||x.n==null&&!x.pause?['naja','wird gerade geholt']:x.pause?['naja',`${n==='adsb.lol'?'bremst uns, Pause':'kurz gesperrt'}, noch ${x.pause<90?x.pause+' s':Math.round(x.pause/60)+' min'}`]:[x.alter>90?'naja':'gut',`${x.n} Flieger, ${vor(x.alter)}`]};
+ const x=(LIVE.nets||{}).FlyItalyADSB,fia=!x||x.n==null&&!x.pause?['naja','wird gerade geholt']:x.pause?['naja',`bremst, Pause noch ${x.pause} s`]:[x.alter>90?'naja':'gut',`${x.n} Flieger, ${vor(x.alter)}`];
+ // Was die Station zu Hause meldet: wie oft gefragt, wer wann gebremst hat
+ const daheim=n=>{const H=S&&S.daheim,q=H&&H.netze[n];if(!H)return['naja','meldet noch nichts'];if(!q||H.tag!==viennaDay())return['gut','bereit, heute noch nicht gebraucht'];const k=q.sperren.length,l=k?q.sperren[k-1][0]:0,wie=k?`${k}-mal gebremst, zuletzt ${hm(l)}`:'nie gebremst';return q.pause>nun?['naja',`bremst, Pause bis ${hm(q.pause)}`]:q.fehler?['naja',q.fehler]:['gut',`${q.n} Abfragen heute, ${wie}`]};
  const pf=S?S.partner.fehler.filter(e=>!/^adsb|^FlyItaly/.test(e)):[];
  const L=[['Server',...(da?['gut','antwortet']:['fehlt',LIVE.ok===false?LIVE.fehler:'wird geladen'])],
-  ...(da?[['FlyItaly',...netz('FlyItalyADSB',NETZ.wahl==='lol')],['adsb.lol',...netz('adsb.lol',NETZ.wahl==='fia')],
+  ...(da?[['FlyItaly',...fia],['adsb.fi',...daheim('adsb.fi')],['adsb.lol',...daheim('adsb.lol')],
   ['Verfolgung',...(!S||nun-S.verfolgt>400?['naja','steht gerade']:S.fehler?['naja',S.fehler]:['gut',LIVE.trk?`${LIVE.trk} ${LIVE.trk===1?'Flieger':'Flieger'} im Blick`:'bereit, gerade keiner unterwegs'])]]:[]),
   ['planedata.io',...(!S||!S.planedata?['naja','noch keine Daten']:S.planedata.fehler?['naja',S.planedata.fehler]:nun-S.planedata.um>600?['gut','Pause, gerade kommt keiner']:['gut',S.planedata.n===1?'1 Flieger zu uns unterwegs':`${S.planedata.n} Flieger zu uns unterwegs`])],
   ['Flugtafel',...(!B?['fehlt','keine']:[nun-B.fetched>1200&&+hm(nun).slice(0,2)>=5?'naja':'gut',`Stand ${hm(B.fetched)}${B.via==='github'?', Ersatzweg über GitHub':''}`])],
   ['Partnerflughäfen',...(!S?['naja','unbekannt']:pf.length?['naja',pf.map(e=>e.split(':')[0]).join(', ')+' antwortet nicht']:['gut','alle erreichbar'])]];
- bx.querySelector('.in').innerHTML=`<section><h3>Radar</h3><div class="fe"><span><small>${NNETZ[NETZ.wahl]}</small></span>${nWahl('netz',NETZ.wahl,[['auto','Automatisch'],['fia','Nur FlyItaly'],['lol','Nur adsb.lol']])}</div></section><section><h3>Zustand gerade</h3>${L.map(([n,k,t])=>`<div class="zs"><span>${n}</span><em class="${k}">${esc(t)}</em></div>`).join('')}</section>`;
+ bx.querySelector('.in').innerHTML=`<section><h3>Zustand gerade</h3><small style="margin-bottom:8px">adsb.fi und adsb.lol fragt Home Assistant daheim, alles andere der Server.</small>${L.map(([n,k,t])=>`<div class="zs"><span>${n}</span><em class="${k}">${esc(t)}</em></div>`).join('')}</section>`;
 }
 // Hell oder Dunkel fest einstellen: die Farbregeln der App hängen am Gerät, hier werden sie umgeschaltet
 const NMED=[];

@@ -9,7 +9,7 @@
     "test": "node --test tests/server.test.mjs",
     "samstag": "node tests/samstag.mjs",
     "seite": "python3 scripts/bauen.py site && python3 tests/seite.py site bilder",
-    "alles": "npm run stil && npm test && npm run samstag -- 3 && npm run seite"
+    "alles": "npm run stil && npm test && npm run samstag -- 3 && npm run seite && python3 tests/daheim.py"
   },
   "devDependencies": {
     "acorn": "^8.14.0",
