@@ -320,6 +320,10 @@ with sync_playwright() as p:
             lauf(pg, 5000)
             r = pg.evaluate("(()=>{const m=e=>{const r=e.getBoundingClientRect();return[r.left,r.top,r.right,r.bottom]},F=[...document.querySelectorAll('#nTal .tf')].map(e=>({k:e.classList.contains('arr')?'arr':'dep',o:+e.querySelector('.tx').style.opacity,t:e.querySelector('.t1').textContent+' '+e.querySelector('.t2').textContent,s:m(e.querySelector('.tx .t1')),p:(q=>[(q[0]+q[2])/2,(q[1]+q[3])/2])(m(e.querySelector('.fz circle:last-child')))})),d=(s,p)=>Math.hypot(Math.max(s[0]-p[0],0,p[0]-s[2]),Math.max(s[1]-p[1],0,p[1]-s[3]));return F.map(f=>({k:f.k,t:f.t,o:f.o,ok:F.every(x=>x===f||d(f.s,f.p)<d(f.s,x.p))}))})()")
             pruefe(n, len(r) == 2 and all(f['ok'] and f['o'] and ('steigt' in f['t'] if f['k'] == 'dep' else 'landet' in f['t']) for f in r), f'Schilder falsch: {r}'); (gelb if s else blick)(pg, n); c.close()
+    # Landet nur einer, zählt die große Zahl oben die letzten drei Minuten auf die Sekunde herunter, genau wie das Schild bei mehreren
+    for g in ('Handy', 'Laptop'):
+        n = f'Countdown {g}'; print(n); c, pg = oeffne(b, 'wt_1704', g, seite='gelb/', aendern=anflug); g == 'Handy' and klick(pg, '#unten [data-tab=radar]', 900); lauf(pg, 4000)
+        z = lambda: re.fullmatch(r'(\d):(\d\d)\s*min', pg.inner_text('#talkopf h2').strip()); a = z(); lauf(pg, 5000); e = z(); s = lambda m: int(m[1]) * 60 + int(m[2]); pruefe(n, a and e and 3 <= s(a) - s(e) <= 8, f"zählt nicht herunter: {a and a[0]} dann {pg.inner_text('#talkopf')!r}"); gelb(pg, n); c.close()
     # Markiert, Tab eine Stunde im Hintergrund, inzwischen gelandet und ohne Signal: darf nicht an der alten Stelle stehen bleiben
     for s in ('', 'gelb/'):
         n = 'Markierter Flieger nach einer Stunde ' + ('Gelb' if s else 'Original'); print(n); H = {}; c, pg = oeffne(b, 'wt_1704', 'Laptop', seite=s, aendern=lambda F: H.update(F=F))

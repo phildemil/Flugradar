@@ -281,11 +281,13 @@ function tSchrift(){                                                    // Schri
   if(c){f.$lb.setAttribute('width',(w+16).toFixed(1));f.$lb.setAttribute('height',f.$t3.textContent?70:52);BX.push(frei(c));f.ci=c.i;f.zdx=c.x;f.zdy=c.y;if(f.dx==null){f.dx=c.x;f.dy=c.y}}
  }
 }
+// Countdown bis zur Landung: die letzten drei Minuten auf die Sekunde, davor ganze Minuten. Überall derselbe Text
+const tRest=r=>r<1?'':r<180?`${Math.floor(r/60)}:${String(Math.floor(r%60)).padStart(2,'0')} min`:nMin(r/60);
 function tText(f){                                                     // oben Ort und was er macht, darunter die Flugnummer. So ist auch bei mehreren Fliegern klar, wer landet und wer steigt
  const q=f.q,now=Date.now(),[ort,...nr]=f.name.split(' ');let a='',b='',tut='';
  if(f.k==='arr'){
   if(f.land){a='gelandet';tut='um '+hmMs(f.zeit||f.landT)}
-  else{const s=q.eta==null?null:Math.max(0,q.eta*60);if(s!=null){const z=now+s*1000;f.lz=f.lz==null||Math.abs(f.lz-z)>9000?z:f.lz+(z-f.lz)*.05;if(T.demo)f.lz=z;const r=Math.max(0,(f.lz-now)/1000);tut=r<1?'landet jetzt':'landet';a=r<1?'':r<180?`${Math.floor(r/60)}:${String(Math.floor(r%60)).padStart(2,'0')} min`:nMin(r/60)}else{a='kommt';tut=q.p?nBei(...livePos(q.p)):''}}
+  else{const s=q.eta==null?null:Math.max(0,q.eta*60);if(s!=null){const z=now+s*1000;f.lz=f.lz==null||Math.abs(f.lz-z)>9000?z:f.lz+(z-f.lz)*.05;if(T.demo)f.lz=z;const r=Math.max(0,(f.lz-now)/1000);tut=r<1?'landet jetzt':'landet';a=tRest(r)}else{a='kommt';tut=q.p?nBei(...livePos(q.p)):''}}
  }else a=f.boden||q.boden?tRollt(q.gs).replace(/^./,x=>x.toLowerCase()):f.m<1500?'startet':'steigt';
  if(!f.boden&&!f.land)b=`${nZahl(Math.round(f.m/10)*10)} m, ${Math.round(f.gs*1.852/5)*5} km/h`;
  a=(ort+' '+a).trim();const c=nr.join(' ').replace(/\s0+(?=\d)/,' ')+(tut?', '+tut:'');if(f.$t2.textContent!==c)f.$t2.textContent=c;
