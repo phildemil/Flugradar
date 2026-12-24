@@ -136,9 +136,12 @@ function gTalKopf(){                                                    // groß
  const g=q.p&&gDurch(q.p)?'Startet durch':q.k==='dep'?(q.boden?tRollt(q.gs):'Gestartet'):q.boden?'Gelandet':m==null?'Kommt':m<1?'Landet':`${m}<small>min</small>`;
  return `<h2 class="${/^\d/.test(g)?'zahl':g.length>10?'lang':''}">${g}</h2><p><b>${esc(o)}</b><span>${esc(nr)}${wo&&wo!=='unterwegs'?', '+wo:''}</span></p>`;
 }
-function gDanach(){
- if(!data||!data.board)return '';const da=new Set(tJetzt().map(q=>q.p&&q.p.fl)),L=nStand().an.filter(x=>!da.has(x.a)).slice(0,12);if(!L.length)return '<p class="ende">Danach landet heute nichts mehr.</p>';
- return `<h2>Landet ${da.size?'danach':'als Nächstes'}</h2><ul class="li">${L.map(({a,w})=>{const d=Math.round((w.zeit-tOf(a.time))/60000),l=gLage(a);return gZeile(hmMs(w.zeit),a,l&&l.rot?l:{t:Math.abs(d)<5?(w.lauf||a.info?'pünktlich':''):`${nMin(Math.abs(d))} ${d>0?'später':'früher'}`})}).join('')}</ul>`;
+function gDanach(){                                                     // unter dem Inntal am Handy: links, wer als Nächstes startet, rechts, wer als Nächstes landet
+ if(!data||!data.board)return '';const da=new Set(tJetzt().map(q=>q.p&&q.p.fl)),n=8;
+ const A=nStand().an.filter(x=>!da.has(x.a)).slice(0,n).map(({a,w})=>{const d=Math.round((w.zeit-tOf(a.time))/60000),l=gLage(a);return gZeile(hmMs(w.zeit),a,l&&l.rot?l:{t:Math.abs(d)<5?'':`${nMin(Math.abs(d))} ${d>0?'später':'früher'}`})});
+ const D=(data.board.departures||[]).filter(f=>!nFrei(f)&&!nAus(f)&&!da.has(f)&&fTime(f)>Date.now()-3*3600e3).sort((x,y)=>fTime(x)-fTime(y)).slice(0,n).map(f=>gZeile(hmMs(fTime(f)),f,{t:nMeld(f),rot:nSpaet(f)}));
+ const teil=(t,L,leer)=>`<div><h2>${t}</h2>${L.length?`<ul class="li">${L.join('')}</ul>`:`<p class="ende">${leer}</p>`}</div>`;
+ return `<div class="paar">${teil('Startet',D,'Heute nichts mehr.')}${teil('Landet',A,'Heute nichts mehr.')}</div>`;
 }
 function gRadar(){
  const s=N.sicht=gSicht(),R=$('#radar');N.bild=s==='3d'?'3d':'2d';R.dataset.sicht=s;document.querySelectorAll('[data-radar]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.radar===N.radar)));
@@ -203,7 +206,7 @@ function nZeichne(){
  if(weit)fe('wann',()=>`<span>${new Date().toLocaleDateString('de-AT',{timeZone:TZ,weekday:'long',day:'numeric',month:'long'})}</span>${gWetter()}`);
  else fe('titel',()=>t==='ci'?(data&&data.board&&!nGestern()?(n=>n?'Jetzt am Band'+(n>8?`: ${n}`:''):'Check-in')(nStand().off.length):'Check-in'):t==='arr'?'Ankünfte':t==='dep'?'Abflüge':'Radar');
  const tag=TAFEL&&weit&&t==='ci';if(t==='alles'||t==='ci'&&!tag)fe('band',gBand);if(tag)fe('tag',gTag);
- for(const k of['arr','dep'])if(t===k||t==='alles'||weit&&t==='radar'&&k==='arr')fe(k,()=>gTafel(k));
+ for(const k of['arr','dep'])if(t===k||t==='alles'||weit&&t==='radar')fe(k,()=>gTafel(k));
  if(t==='radar'||t==='alles')sicher('Radar',gRadar);
  sicher('Mehr',gMehrZeichnen);
 }

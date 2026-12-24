@@ -216,7 +216,7 @@ with sync_playwright() as p:
             if t > 145: pruefe(n, not tal(), f'{t:.0f} s: noch immer das Inntal')
         c.close()
         n = 'Rückflug nach der Landung ' + ('Gelb' if s else 'Original'); print(n); H = {}; c, pg = oeffne(b, 'wt_1704', 'Handy', seite=s, aendern=lambda F: H.update(F=F, x=anflug(F))); F = H['F']; lauf(pg, 64000); gelandet(F, H['x'])
-        for sek in (70, 80): F['um'] = F['t'] + sek; lauf(pg, 16000); t = pg.inner_text('#band' if s else '#nListe').replace('\n', ' '); i = t.find('U2 8700'); pruefe(n, i >= 0 and re.search('Flieger (da|gelandet)', t[i:i + 60]), f'{sek} s: der Check-in fehlt oder kennt seinen Flieger nicht: {t[:160]}')
+        for sek in (70, 80): F['um'] = F['t'] + sek; lauf(pg, 16000); t = pg.inner_text('#band' if s else '#nListe').replace('\n', ' '); i = t.find('U2 8700'); pruefe(n, i >= 0 and re.search('(da seit|Flieger gelandet)', t[i:i + 60]), f'{sek} s: der Check-in fehlt oder kennt seinen Flieger nicht: {t[:160]}')
         c.close()
         n = 'Wieder geöffnet ' + ('Gelb' if s else 'Original'); print(n); c, pg = oeffne(b, 'wt_1704', 'Handy', seite=s); klick(pg, '[data-tab=radar]' if s else '.nnav [data-n=ra]', 1500); pruefe(n, tal(), 'im Anflug fehlt das Inntal')
         zu = "z=>{Object.defineProperty(document,'hidden',{value:z,configurable:true});document.dispatchEvent(new Event('visibilitychange'));return !!document.querySelector('#nTal').getClientRects().length}"; pg.evaluate(zu, True); pg.zustand['server'] = 'weg'; pg.clock.fast_forward(300000); pruefe(n, not pg.evaluate(zu, False), 'zeigt beim Öffnen noch den Anflug von vorhin')   # sofort, noch bevor neue Daten da sind; c.close()

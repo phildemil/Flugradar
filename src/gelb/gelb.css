@@ -39,8 +39,8 @@ h1,h2,h3,p,ul,dl,dd{margin:0;padding:0}ul{list-style:none}a{color:inherit}[hidde
 .weit.t-alles #band{display:block;grid-row:1/3;overflow-y:auto}.weit.t-alles #radar{display:block;grid-column:2;grid-row:1}
 .weit.t-alles #haupt{grid-template-columns:minmax(0,37fr) minmax(0,31.5fr) minmax(0,31.5fr)}.weit.t-alles #radar{grid-column:2/4}
 .weit.t-alles #arr{display:block;grid-column:2;grid-row:2;overflow-y:auto}.weit.t-alles #dep{display:block;grid-column:3;grid-row:2;overflow-y:auto}
-.weit #band,.weit.t-alles #arr,.weit.t-alles #dep,.weit.t-radar #arr{zoom:var(--z)}.weit #band{padding-bottom:16px}
-.weit.t-radar #haupt{display:grid;grid-template-columns:minmax(0,69fr) minmax(0,31fr)}.weit.t-radar #radar{display:block}.weit.t-radar #arr{display:block;overflow-y:auto}
+.weit #band,.weit.t-alles #arr,.weit.t-alles #dep,.weit.t-radar #arr,.weit.t-radar #dep{zoom:var(--z)}.weit #band{padding-bottom:16px}
+.weit.t-radar #haupt{display:grid;grid-template-columns:minmax(0,69fr) minmax(0,31fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr)}.weit.t-radar #radar{display:block;grid-row:1/3}.weit.t-radar #arr,.weit.t-radar #dep{display:block;overflow-y:auto;grid-column:2}
 .weit.tafel.t-ci #tag,.weit.tafel.t-arr #arr,.weit.tafel.t-dep #dep{display:flex;flex-direction:column;height:100%}
 .weit.t-ci:not(.tafel) #band,.weit.t-arr:not(.tafel) #arr,.weit.t-dep:not(.tafel) #dep{display:block;zoom:calc(var(--z)*1.25);padding-bottom:16px}.weit:not(.t-alles):not(.t-radar) .li.eins{max-width:760px}.weit.t-arr .tkopf,.weit.t-dep .tkopf{display:block}.weit.t-arr .tkopf .fertig,.weit.t-dep .tkopf .fertig{padding:0 16px 11px}.weit.t-ci:not(.tafel) #haupt,.weit.t-arr:not(.tafel) #haupt,.weit.t-dep:not(.tafel) #haupt{overflow-y:auto}
 
@@ -69,13 +69,15 @@ h2{font-size:15px;line-height:1.2;padding:16px 14px 7px}.weit h2{padding-left:16
 .zl>*{white-space:nowrap}.zl>b:first-child{font-variant-numeric:tabular-nums}.zl>*{font-size:1.5em}.zl>b{font-size:1.75em}.zl>.o{font-size:1.9em}.zl .s{display:grid;text-align:right;justify-items:end;font-size:1.45em}.zl small{font-size:.92em;color:var(--m)}.zl small.rot{color:var(--rot)}
 .zl.alt{color:var(--m)}.zl.alt .rot{color:var(--m)}.zl.jetzt{background:var(--y);color:var(--yi)}.zl.jetzt small{color:var(--yi);font-weight:700}
 @media(max-width:374px){.li .zl{grid-template-columns:5.1em 5.3em 6.7em minmax(0,1fr);padding:0 .7em;column-gap:.3em}.li .zl>.n,.li .zl .s{font-size:1.35em}}
+/* zwei schmale Listen nebeneinander: Zeit und Ort, darunter Flugnummer und Meldung */
+.paar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.paar .li{padding:0 5px 0 14px}.paar>:last-child .li{padding:0 14px 0 5px}.paar>:last-child h2{padding-left:5px}.paar>:last-child .ende{padding-left:5px}.paar .li .zl{grid-template-columns:auto minmax(0,1fr);min-height:7em;padding:.6em 1em;align-content:center;column-gap:1em;row-gap:.2em}.paar .li .zl>.n{grid-column:1/-1;font-size:1.35em}.paar .li .zl .s{grid-column:1/-1;justify-items:start;text-align:left;font-size:1.35em;min-height:0}.paar .li .zl .s:empty{display:none}
 .pause{display:flex;justify-content:space-between;align-items:center;min-height:4.2em;padding:0 1em;color:var(--m)}.pause>*{font-size:1.5em;white-space:nowrap}.pause b{color:var(--i)}
 .fertig{display:block;width:100%;padding:14px;color:var(--m);line-height:1.35}.fertig b{color:var(--i);margin-right:6px}.weit .fertig{padding:14px 16px}.fertig span{text-decoration:underline;text-decoration-color:var(--l);text-underline-offset:4px}
 .ende,.stand,.leer{padding:16px 14px 4px}.weit .ende,.weit .stand,.weit .leer{padding-left:16px}.ende{font-size:17px;line-height:1.45}.stand{font-size:13.5px;color:var(--m)}.leer p{font-size:20px;line-height:1.35;font-weight:700}.leer .kl{font-size:17px;font-weight:400;margin:4px 0 12px}
 .schmal .tkopf .fertig{padding-top:4px;padding-bottom:12px}.weit .tkopf{display:flex;align-items:baseline;justify-content:space-between}.weit .tkopf .fertig{width:auto;padding:0 16px 0 0;white-space:nowrap}
 
 /* ---------- So viel ist los: Welle ---------- */
-.welle{margin:4px 14px 8px 36px}.weit .welle{margin:4px 16px 8px 38px}h2 small{margin-left:6px;font-size:13px;font-weight:400;color:var(--m)}.welle .st{position:relative;height:104px;border-bottom:2px solid var(--i)}.welle b{position:absolute;left:0;right:0;height:1px;background:var(--l);font-size:13px;font-weight:400;line-height:0;color:var(--m);text-indent:-22px}.welle svg{position:relative;display:block;width:100%;height:100%}.welle path{fill:var(--welle)}.welle .alt{fill:var(--l);}
+.welle{margin:4px 14px 8px 36px}.weit .welle{margin:4px 16px 8px 38px}#band h2 small{margin-left:6px;font-size:13px;font-weight:400;color:var(--m)}.welle .st{position:relative;height:104px;border-bottom:2px solid var(--i)}.welle b{position:absolute;left:0;right:0;height:1px;background:var(--l);font-size:13px;font-weight:400;line-height:0;color:var(--m);text-indent:-22px}.welle svg{position:relative;display:block;width:100%;height:100%}.welle path{fill:var(--welle)}.welle .alt{fill:var(--l);}
 .welle i{position:absolute;width:24px;height:24px;margin:-12px;border-radius:50%;background:var(--y);color:var(--yi);box-shadow:0 0 0 2px var(--yi);font-size:14px;font-weight:700;font-style:normal;line-height:24px;text-align:center}.welle .std{position:relative;height:20px;font-size:13px;color:var(--m)}.welle .std span{position:absolute;top:4px;transform:translateX(-50%);font-variant-numeric:tabular-nums}
 
 /* ---------- Ganzer Tag in Spalten ---------- */
