@@ -55,9 +55,10 @@ async function getJSON(url) {
     const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json', ...(host === 'FlyItalyADSB' ? { 'X-Api-Key': FIA.key } : {}) }, signal: AbortSignal.timeout(6000), cf: { cacheTtl: 10, cacheEverything: true } });
     if (!r.ok) {
       const e = new Error('HTTP ' + r.status); e.status = r.status; e.retry = +r.headers.get('retry-after') || 0;
-      if (host && [401, 403, 429].includes(r.status)) PS.wait[host] = Date.now() + Math.max(60, e.retry) * 1000;
+      if (host && [401, 403, 429].includes(r.status)) PS.wait[host] = Date.now() + Math.max(host === 'adsb.lol' ? Math.min(900, 60 * 2 ** PS.nein++) : 60, e.retry) * 1000;   // adsb.lol bremst: jedes Mal doppelt so lange in Ruhe lassen, höchstens 15 min
       throw e;
     }
+    if (host === 'adsb.lol') PS.nein = 0;
     return r.json();
   })();
   GJ.set(url, { t: now, p }); p.catch(() => GJ.delete(url));
@@ -74,7 +75,7 @@ const SOURCES = [
   ['FlyItalyADSB', fiaUrl(APT.lat, APT.lon, RADIUS_NM * 1.852)],
   ['adsb.lol', 'https://api.adsb.lol/v2/point/' + APT.lat + '/' + APT.lon + '/' + RADIUS_NM],
 ];
-const PS = { good: null, goodAt: 0, last: {}, wait: Object.fromEntries(SOURCES.map(x => [x[0], 0])) };
+const PS = { nein: 0, good: null, goodAt: 0, last: {}, wait: Object.fromEntries(SOURCES.map(x => [x[0], 0])) };
 const tSec = n => n > 1e11 ? Math.floor(n / 1000) : Math.floor(n);
 async function positions(errors) {
   const t0 = Date.now(), F = PS.last.FlyItalyADSB, fiaOk = !!FIA.key && !!F && t0 - F.t < 40000 && t0 >= PS.wait.FlyItalyADSB;

@@ -340,3 +340,12 @@ test('planedata.io: Start dort gesehen und hierher unterwegs bestätigt ein Rufz
   assert.ok(!lauf(null, []).fest, 'ohne zweiten Beleg offen'); assert.equal(lauf(null, pd).fest, 1, 'bestätigt');
   const falsch = { day: b.day, m: { [id]: { hex: '400001', cs: 'EFW7XY', reg: 'G-XXXX', how: 'obs' } }, log: [] }; assert.equal(lauf(structuredClone(falsch), []).reg, 'G-XXXX'); assert.equal(lauf(structuredClone(falsch), pd).reg, 'G-EUUX', 'die falsche fliegt hinaus');
 });
+test('adsb.lol bremst: die Pause wird jedes Mal länger, nach einer guten Antwort beginnt sie wieder bei einer Minute', async () => {
+  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bp-')), 'w.mjs'); fs.writeFileSync(f, fs.readFileSync(process.env.WORKER || new URL('../worker/worker.js', import.meta.url), 'utf8').replace('export class Tracker', 'class Tracker').replace('export default {', 'const HAUPT = {') + '\nexport { getJSON, PS };');
+  const { getJSON, PS } = await import(f), altF = globalThis.fetch, altD = Date.now; let t = 1.8e12, status = 429; const u = 'https://api.adsb.lol/v2/point/1/2/3', pausen = [];
+  Date.now = () => t; globalThis.fetch = async () => new Response('{}', { status });
+  try {
+    for (let i = 0; i < 6; i++) { await getJSON(u).catch(() => {}); pausen.push((PS.wait['adsb.lol'] - t) / 1000); t = PS.wait['adsb.lol'] + 1; }
+    assert.deepEqual(pausen, [60, 120, 240, 480, 900, 900]); status = 200; await getJSON(u); t += 20000; status = 429; await getJSON(u).catch(() => {}); assert.equal((PS.wait['adsb.lol'] - t) / 1000, 60);
+  } finally { globalThis.fetch = altF; Date.now = altD; }
+});
