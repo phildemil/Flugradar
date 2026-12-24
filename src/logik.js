@@ -335,7 +335,6 @@ function nMelHtml(){
 async function nWaehleGem(k,v){                                          // Einstellungen, die in jeder Ansicht gleich sind. true = schon fertig gezeichnet
  if(k==='netz'){NETZ.wahl=v;store.set('srcpos',v);LIVE.ac=null;LIVE.weiter=0;laden().then(nQuellen);nQuellen();return true}
  else if(k.startsWith('mel_'))await melStell(k.slice(4),v);
- else if(k==='umkreis'){st.range=+v;store.set('range',st.range);SZ.an=true;if(KARTE.clientWidth)setRange(st.range);syncLeise()}
  else if(k==='andere'){andereZeigen(v==='1');syncLeise()}
  else if(k==='thema'){N.thema=v;store.set('neuThema',v);nThema()}
  else if(k==='wach'){N.wach=v==='1';store.set('neuWach',N.wach);nWach()}

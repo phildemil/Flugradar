@@ -1,6 +1,6 @@
 // ================= Kern: Daten holen, Zeiten rechnen, flache Karte =================
 // Der Server liefert alles fertig: Flugtafel, Flieger mit Spur und die Zuordnung Flugzeug ↔ Flug. Hier wird nur gerechnet, was angezeigt wird.
-const FASSUNG='4.2 · 24.12.2026';                                       // bei jeder Änderung erhöhen
+const FASSUNG='4.3 · 24.12.2026';                                       // bei jeder Änderung erhöhen
 const SERVER='https://flugradar.phildemil.workers.dev';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -46,7 +46,7 @@ const adiff=(a,b)=>{const d=Math.abs(a-b)%360;return d>180?360-d:d};
 // ---------- Zustand ----------
 const apt={icao:'LOWI',iata:'INN',name:'Innsbruck',lat:47.2602,lon:11.3439};
 let data=null,loadErr='',planes=[],GEO=null;                            // data = {generated, source, aircraft, board}
-const st={sel:null,selF:null,range:store.get('range',100),others:store.get('others2',false)};   // sel = gewähltes Flugzeug (hex), selF = gewählter Flug
+const st={sel:null,selF:null,others:store.get('others2',false)};   // sel = gewähltes Flugzeug (hex), selF = gewählter Flug
 let lastSel=null;
 // Fremde Flieger ein- oder ausblenden. War einer davon angetippt, verschwindet mit ihm auch sein Fenster, und die Karte richtet sich wieder selbst ein
 function andereZeigen(v){
@@ -214,11 +214,10 @@ function ciOf(f){                                                       // {std,
 // ---------- Einstellungen für alle Geräte: ansehen darf sie jeder, ändern nur, wer den Code kennt ----------
 const SYNC={t:+store.get('sync_t',0)||0};
 const schluessel=()=>store.get('schluessel','');
-const syncPaket=o=>({rules:{airlines:o.airlines,hidden:o.hidden,removed:o.removed},range:[50,100,200,1000].includes(st.range)?st.range:store.get('range',100),others:st.others,basis:SYNC.t});
+const syncPaket=o=>({rules:{airlines:o.airlines,hidden:o.hidden,removed:o.removed},others:st.others,basis:SYNC.t});
 function syncNehmen(j){
  if(!j||!j.t)return;SYNC.t=j.t;store.set('sync_t',j.t);
  if(j.rules){OVR={airlines:j.rules.airlines||{},hidden:j.rules.hidden||[],removed:j.rules.removed||{}};store.set('rules_override',OVR)}
- if([50,100,200,1000].includes(j.range)&&j.range!==store.get('range',100)){store.set('range',j.range);if(st.range){st.range=j.range;setRange(st.range)}}
  if(typeof j.others==='boolean')andereZeigen(j.others)
 }
 async function syncHolen(){if(document.hidden)return;try{const j=await holeJson(SERVER+'/settings');if(j.t>SYNC.t){syncNehmen(j);render()}}catch(e){}}
@@ -374,20 +373,21 @@ function clampView(){
 }
 const nMitte=weg=>$('#nMap').classList.toggle('weg',weg);
 const verschoben=()=>!SZ.an;
-// Die Karte rückt von selbst das ins Bild, was zählt: Innsbruck und alle, die gerade fliegen oder rollen, sonst den eingestellten Umkreis.
+// Die Karte rückt von selbst das ins Bild, was zählt: Innsbruck und alle, die gerade fliegen oder rollen, sonst 100 km rundherum. Einstellen lässt sich das nicht: Zwei Regeln für einen Ausschnitt kämen sich in die Quere.
 // Beim Öffnen immer, danach nur, solange niemand selbst schiebt, vergrößert oder einen Flieger wählt. Der Knopf zum Zentrieren schaltet es wieder ein
+const UMKREIS=100;
 const SZ={an:true,vor:0,raf:0};
 function szene(){
  const neu=Date.now()-SZ.vor>5000;SZ.vor=Date.now();if(neu&&!st.sel)SZ.an=true;if(!SZ.an||st.sel||!KARTE.clientWidth)return;
  VW=KARTE.clientWidth;VH=KARTE.clientHeight||400;const F=imBild(),halb=Math.min(VW,VH)/2-14;
- let z;if(!F.length)z={cx:0,cy:0,u:(store.get('range',100)||100)/halb};
+ let z;if(!F.length)z={cx:0,cy:0,u:UMKREIS/halb};
  else{const P=[[0,0],...F.map(p=>km(...livePos(p)))],X=P.map(q=>q[0]),Y=P.map(q=>q[1]),x0=Math.min(...X),x1=Math.max(...X),y0=Math.min(...Y),y1=Math.max(...Y),rx=VW<520?150:300,ry=170;
   z={cx:(x0+x1)/2,cy:(y0+y1)/2,u:Math.max((x1-x0)/Math.max(80,VW-rx),(y1-y0)/Math.max(80,VH-ry),32/halb)}}
  const raus=F.some(p=>{const [a,b]=km(...livePos(p)),x=px(a),y=py(b);return x<50||y<60||x>VW-90||y>VH-40}),da=Math.abs(z.u/view.u-1)<.45&&Math.hypot(z.cx-view.cx,z.cy-view.cy)<.22*Math.min(VW,VH)*view.u;
  if(neu||matchMedia('(prefers-reduced-motion:reduce)').matches){if(neu||raus||!da)Object.assign(view,z);return}
  if(!raus&&da||SZ.raf)return;const v={...view},t0=performance.now(),S=t=>{const k=Math.min(1,Math.max(0,(t-t0)/900)),e=k*k*(3-2*k);if(!SZ.an||document.hidden){SZ.raf=0;return}view.cx=v.cx+(z.cx-v.cx)*e;view.cy=v.cy+(z.cy-v.cy)*e;view.u=v.u*(z.u/v.u)**e;renderScope();SZ.raf=k<1?requestAnimationFrame(S):0};SZ.raf=requestAnimationFrame(S);
 }
-function setRange(r){const s=KARTE;VW=s.clientWidth||400;VH=s.clientHeight||400;view.cx=0;view.cy=0;view.u=r/(Math.min(VW,VH)/2-14)}
+function karteStart(){const s=KARTE;VW=s.clientWidth||400;VH=s.clientHeight||400;view.cx=0;view.cy=0;view.u=UMKREIS/(Math.min(VW,VH)/2-14)}
 let BUBS=[];
 // Schlichte Beschriftung: nur die Flugnummer neben dem Flieger. Überlappt sie überall, bleibt sie weg
 // (außer beim ausgewählten Flieger). Die Beschriftung ist genauso anklickbar wie der Flieger.
@@ -546,7 +546,7 @@ function zoomAt(f,sx,sy){
  const nu=Math.min(20,Math.max(.03,view.u*f));
  const kx=view.cx+(sx-VW/2)*view.u,ky=view.cy+(sy-VH/2)*view.u;
  view.u=nu;view.cx=kx-(sx-VW/2)*nu;view.cy=ky-(sy-VH/2)*nu;
- st.range=0;SZ.an=false;renderScopeSoon();
+ SZ.an=false;renderScopeSoon();
 }
 {
  const box=KARTE,pts=new Map();let moved=0,last=null;
@@ -556,7 +556,7 @@ function zoomAt(f,sx,sy){
  box.addEventListener('pointermove',e=>{
   if(!pts.has(e.pointerId))return;
   const prev=pts.get(e.pointerId),cur=pos(e);pts.set(e.pointerId,cur);
-  if(pts.size===1){view.cx-=(cur[0]-prev[0])*view.u;view.cy-=(cur[1]-prev[1])*view.u;moved+=Math.hypot(cur[0]-prev[0],cur[1]-prev[1]);if(moved>6)SZ.an=false;st.range=0;renderScopeSoon()}
+  if(pts.size===1){view.cx-=(cur[0]-prev[0])*view.u;view.cy-=(cur[1]-prev[1])*view.u;moved+=Math.hypot(cur[0]-prev[0],cur[1]-prev[1]);if(moved>6)SZ.an=false;renderScopeSoon()}
   else if(pts.size===2){
    const [a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]),mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;
    if(last){view.cx-=(mx-last.mx)*view.u;view.cy-=(my-last.my)*view.u;zoomAt(last.d/d,mx,my)}
@@ -572,7 +572,7 @@ function zoomAt(f,sx,sy){
  // Eine Leiste für beide Karten. Zentrieren ist nur da, solange die Karte verschoben oder vergrößert ist
  const drei=()=>N.bild==='3d',klick=(id,f)=>$(id).addEventListener('click',()=>{N.tipp=Date.now();f()});
  klick('#zin',()=>drei()?dNaeher(1.5):zoomAt(1/1.5,VW/2,VH/2));klick('#zout',()=>drei()?dNaeher(1/1.5):zoomAt(1.5,VW/2,VH/2));
- klick('#zhome',()=>{if(drei())return dZurueck();st.range=store.get('range',100)||100;st.sel=st.selF=null;SZ.an=true;SZ.vor=0;szene();render();renderScope()});
+ klick('#zhome',()=>{if(drei())return dZurueck();st.sel=st.selF=null;SZ.an=true;SZ.vor=0;szene();render();renderScope()});
  window.addEventListener('resize',renderScopeSoon);
 }
 setInterval(()=>{if(!document.hidden&&KARTE.clientWidth&&!KARTE.classList.contains('drag'))sicher('Karte',renderScope)},1000);
@@ -584,15 +584,15 @@ function fitTrack(p,dazu){
  // Platz, den das Infofenster verdeckt, freihalten (Handy: unten oder oben, breit: seitlich)
  const b=$('#rinfo'),on=b.classList.contains('on'),wide=VW>=520,side=on&&wide?b.offsetWidth+16:0,low=on&&!wide?b.offsetHeight+14:0,L=b.classList.contains('sl'),top=b.classList.contains('top');
  view.u=Math.min(20,Math.max(.03,(x1-x0)/Math.max(80,VW-(wide?90:70)-Math.max(side,wide?62:62)),(y1-y0)/Math.max(80,VH-90-low)));
- const q=nSperr(),ob=q?q[3]+22:0;if(q&&!low)view.u=Math.min(20,Math.max(.03,(x1-x0)/Math.max(80,VW-150-side),(y1-y0)/Math.max(80,VH-ob-44)));view.cx=(x0+x1)/2+(side?(L?-1:1)*side/2:0)*view.u;view.cy=(y0+y1)/2+(top?-1:1)*low/2*view.u-(q&&!low?(ob-44)/2*view.u:0);if(q&&!dazu){const D=planes.filter(o=>{if(o===p||kindOf(o)==='oth'||o.lat==null)return false;const [a,b]=km(...livePos(o)),x=px(a),y=py(b);return x>q[0]-16&&x<q[2]+16&&y>-60&&y<q[3]+16});if(D.length)return fitTrack(p,D)}st.range=0;SZ.an=false;renderScope();
+ const q=nSperr(),ob=q?q[3]+22:0;if(q&&!low)view.u=Math.min(20,Math.max(.03,(x1-x0)/Math.max(80,VW-150-side),(y1-y0)/Math.max(80,VH-ob-44)));view.cx=(x0+x1)/2+(side?(L?-1:1)*side/2:0)*view.u;view.cy=(y0+y1)/2+(top?-1:1)*low/2*view.u-(q&&!low?(ob-44)/2*view.u:0);if(q&&!dazu){const D=planes.filter(o=>{if(o===p||kindOf(o)==='oth'||o.lat==null)return false;const [a,b]=km(...livePos(o)),x=px(a),y=py(b);return x>q[0]-16&&x<q[2]+16&&y>-60&&y<q[3]+16});if(D.length)return fitTrack(p,D)}SZ.an=false;renderScope();
 }
 // Nah an den Flieger heran: am Boden so weit, dass man das Rollen sieht
 function zoomPlane(p){
- if(!p||!VW)return;const [kx,ky]=km(...livePos(p));view.cx=kx;view.cy=ky;view.u=(p.ground?2.5:25)/(Math.min(VW,VH)/2);st.range=0;SZ.an=false;justSel=true;placeInfo(p);renderScope();
+ if(!p||!VW)return;const [kx,ky]=km(...livePos(p));view.cx=kx;view.cy=ky;view.u=(p.ground?2.5:25)/(Math.min(VW,VH)/2);SZ.an=false;justSel=true;placeInfo(p);renderScope();
 }
 function insBild(p){
  if(!p||!VW)return;const [kx,ky]=km(p.lat,p.lon),x=px(kx),y=py(ky);
- if(x<40||y<40||x>VW-70||y>VH-40){view.cx=kx;view.cy=ky;st.range=0}
+ if(x<40||y<40||x>VW-70||y>VH-40){view.cx=kx;view.cy=ky}
 }
 function waehle(hex){                                                   // Flieger auf der Karte angetippt
  if(st.sel===hex)st.sel=st.selF=null;else{st.sel=hex;const p=planes.find(x=>x.hex===hex);st.selF=p&&p.fl?fid(p.fl):null;if(p){insBild(p);justSel=true}}
@@ -627,7 +627,7 @@ function placeInfo(p){
  if(x<L||x>Rr||y<T||y>B)return;                       // Flieger frei – Karte bleibt stehen
  if(VW>=520){const dx=box.classList.contains('sl')?Rr-x:L-x;view.cx-=dx*view.u}  // ein Stück zur Seite
  else{const dy=box.classList.contains('top')?B-y:T-y;view.cy-=dy*view.u}       // ein Stück nach oben/unten
- st.range=0;renderScopeSoon();
+ renderScopeSoon();
 }
 $('#rinfo').addEventListener('click',e=>{
  e.stopPropagation();if(e.target.closest('#rclose')){st.sel=st.selF=null;render();return}

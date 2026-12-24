@@ -150,7 +150,7 @@ function gRadar(){
   if(N.form!=='schmal')N.radH=$('#talbox').clientHeight-$('#talkopf').offsetHeight+(N.form==='breit'?20:80);if(data)sicher('Inntal',nTal);
  }else if(s==='3d')sicher('3D',dZeigen);
  else if(KARTE.clientWidth){
-  if(!N.mapInit){N.mapInit=true;setRange(st.range||100)}
+  if(!N.mapInit){N.mapInit=true;karteStart()}
   szene();renderScope();
  }
  if(N.form==='schmal')sicher('Danach',()=>nSet('danach',s==='tal'?gDanach():''));
@@ -183,7 +183,7 @@ function gEinst(){
  const bx=$('#nEin');if(bx.hidden)return;const bl=bx.querySelector('.blatt'),y=bl.scrollTop;
  bl.innerHTML=`<div class="ko"><h2>Einstellungen</h2><button class="zu" data-e="zu" aria-label="Schließen">${NKREUZ}</button></div><p class="sofort">Was du umstellst, gilt sofort auf diesem Gerät.</p>`+nMelHtml()+
  nAb('Check-in',nWe('zeiten','Zeiten pro Airline','Wann öffnet und schließt es, welche Airlines zählen'))+
- nAb('Radar',nFe('Karte zeigt rundherum','',nWahl('umkreis',store.get('range',100),[[50,'50 km'],[100,'100 km'],[200,'200 km'],[1000,'Europa']]))+nFe('Flieger auf der Karte','',nWahl('andere',st.others?1:0,[[0,'Nur Innsbruck'],[1,'Alle']])))+
+ nAb('Radar',nFe('Flieger auf der Karte','',nWahl('andere',st.others?1:0,[[0,'Nur Innsbruck'],[1,'Alle']])))+
  nAb('Anzeige',nFe('Farben','',nWahl('thema',N.thema,[['auto','Wie Gerät'],['hell','Hell'],['dunkel','Dunkel']]))+('wakeLock' in navigator?nFe('Bildschirm','Bleibt an, solange Bandplan offen ist',nWahl('wach',N.wach?1:0,[[0,'Normal'],[1,'Immer an']])):'')+(N.form!=='schmal'&&document.fullscreenEnabled?nFe('Fenster','',nWahl('voll',document.fullscreenElement?1:0,[[0,'Normal'],[1,'Vollbild']])):''))+
  nAb('Daten',nWe('quellen','Datenquellen','Woher Flieger und Flugtafel kommen, Zustand gerade'))+nUeber(['fonts/OFL-B612.txt','B612']);
  bl.scrollTop=y;
