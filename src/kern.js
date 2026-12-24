@@ -1,6 +1,6 @@
 // ================= Kern: Daten holen, Zeiten rechnen, flache Karte =================
 // Der Server liefert alles fertig: Flugtafel, Flieger mit Spur und die Zuordnung Flugzeug ↔ Flug. Hier wird nur gerechnet, was angezeigt wird.
-const FASSUNG='3.32 · 24.12.2026';                                       // bei jeder Änderung erhöhen
+const FASSUNG='3.33 · 24.12.2026';                                       // bei jeder Änderung erhöhen
 const SERVER='https://flugradar.phildemil.workers.dev';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -386,7 +386,7 @@ function clampView(){
 }
 const nMitte=weg=>$('#nMap').classList.toggle('weg',weg);
 const verschoben=()=>!SZ.an;
-// Die Karte rückt von selbst das ins Bild, was zählt: Innsbruck und die Flieger in der Nähe, sonst alle, die gerade fliegen, sonst den eingestellten Umkreis.
+// Die Karte rückt von selbst das ins Bild, was zählt: Innsbruck und alle, die gerade fliegen oder rollen, sonst den eingestellten Umkreis.
 // Beim Öffnen immer, danach nur, solange niemand selbst schiebt, vergrößert oder einen Flieger wählt. Der Knopf zum Zentrieren schaltet es wieder ein
 const SZ={an:true,vor:0,raf:0};
 function szene(){
@@ -551,6 +551,7 @@ function renderScope(){
   h+=labels.map(l=>l.s()).join('');
  }
  svg.innerHTML=h;svg.dataset.lage=[...svg.querySelectorAll('g.pt[transform]:not(.oth)')].map(e=>e.dataset.hex).sort().join();   // was wirklich gezeichnet ist, für den Abgleich der Ansichten im Test
+ if(data)svg.dataset.aktiv=imBild().filter(p=>{const [a,b]=km(...livePos(p)),x=px(a),y=py(b);return x>0&&y>0&&x<VW&&y<VH}).map(p=>p.hex).sort().join();
 }
 // Zoomen und Verschieben (Maus, Mausrad, Touch mit zwei Fingern)
 function zoomAt(f,sx,sy){

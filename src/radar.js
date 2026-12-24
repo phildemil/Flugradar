@@ -14,7 +14,7 @@ function dFarben(){const c=getComputedStyle($('#nDrei')),v=n=>c.getPropertyValue
 function dDaten(){                                                      // Flieger mit Spur in km (Ost, Nord), Höhe in Metern
  const now=Date.now(),da=new Set();
  for(const {p,k,z,zeit} of amBild()){
-  const w=k==='arr'?nAnk(p.fl):null,m=k==='arr'?(z==='dort'?w&&w.m:null):Math.max(0,(now-fTime(p.fl))/60000);let f=DR.F.get(p.hex);da.add(p.hex);
+  const w=k==='arr'?nAnk(p.fl):null,m=k==='arr'?(p.ground&&z!=='gelandet'?w&&w.m:null):Math.max(0,(now-fTime(p.fl))/60000);let f=DR.F.get(p.hex);da.add(p.hex);
   const tr=(TRAIL.get(p.hex)||[]).map(t=>{const[a,b]=km(t[0],t[1]);return[a,-b,t[3]==null?(p.alt||0)*.3048:t[3]*.3048,t[2]]});
   if(k==='dep'){const c=tr[0];if(!c||Math.hypot(c[0],c[1])>2&&Math.hypot(c[0],c[1])<45)tr.unshift([0,0,581,c?c[3]-Math.min(8,Math.hypot(c[0],c[1])/6)*60000:now-60000])}
   if(!f)DR.F.set(p.hex,f={hex:p.hex});
@@ -32,7 +32,7 @@ function dStand(f){                                                     // Ort j
 }
 const dHoehe=(f,m)=>{const T=Math.min(24,f.m||0);return m>=T?f.h:581+(f.h-581)*(m/Math.max(T,.1))**.95};   // erwartete Höhe m Minuten vor der Landung: gleich hoch bis etwa 24 Minuten davor, dann Sinkflug
 const dGross=s=>(s=s.replace(/^im /,''),s[0].toUpperCase()+s.slice(1));
-const dDa=f=>f.z==='rollt';                                                // rollt in Innsbruck zum Start
+const dDa=f=>f.z==='rollt'&&f.p.d<15;                                                // rollt in Innsbruck zum Start
 const dWort=f=>{const r=f.z==='fliegt'&&f.k==='arr'?restSek(f.p):null;return dDa(f)?tRollt(f.p.gs):f.land?'Gelandet '+hmMs(f.land):r!=null?tRest(r)||'Jetzt':f.k==='dep'?dGross(f.ph?f.ph.t:'unterwegs'):f.am?(f.p.gs>3?'rollt':'steht'):f.m==null?nBei(...livePos(f.p)):nMin(f.m)};
 const dUnter=f=>dDa(f)?'nach '+f.ort:f.land?'aus '+f.ort:f.am&&f.k==='dep'?'in '+f.ort:f.am?'noch in '+f.ort:(f.k==='dep'?'gestartet ':'landet ')+hmMs(f.zeit);
 // Zeichenhelfer
@@ -77,8 +77,8 @@ function dSchild(g,L,BX,drei){
 }
 function dInn(g,x,y){const s=DR.s;g.fillStyle=DR.C.ink;g.fillRect(x-17*s,y-9.5*s,34*s,19*s);dT(g,'INN',x,y+4.7*s,13,{w:700,c:DR.C.bg,an:'center',halo:0})}
 const dOrte=()=>{const m=new Map();for(const f of DR.F.values()){const l=placeLL(f.p.fl.place);if(l)m.set(f.ort,l)}for(const [n,a,b]of[['München',48.14,11.58],['Zürich',47.38,8.54],['Stuttgart',48.78,9.18],['Frankfurt',50.11,8.68],['Paris',48.86,2.35],['Prag',50.08,14.43],['Mailand',45.46,9.19]])if(!m.has(n))m.set(n,[a,b]);return[...m].map(([n,l])=>{const[x,y]=km(l[0],l[1]);return[n,x,-y]})};
-function dRichtung(){                                                   // wohin schauen: mittlere Richtung der Flieger, und wie einig sie sich sind
- let x=0,y=0,n=0,max=36;const A=dDrauf(),B=A.filter(f=>!f.am);for(const f of B.length?B:A){const d=Math.hypot(f.x,f.y);if(d<1)continue;x+=f.x/d;y+=f.y/d;n++;max=Math.max(max,d)}
+function dRichtung(){                                                   // wohin schauen: mittlere Richtung der Flieger (weit entfernte zählen mehr, die nahen sind ohnehin im Bild), und wie einig sie sich sind
+ let x=0,y=0,n=0,max=36;const A=dDrauf(),B=A.filter(f=>!f.am);for(const f of B.length?B:A){const d=Math.hypot(f.x,f.y);if(d<1)continue;x+=f.x;y+=f.y;n+=d;max=Math.max(max,d)}
  return n?{x:x/n,y:y/n,l:Math.hypot(x,y)/n,max}:{x:-.7,y:.7,l:1,max:700};
 }
 // ----- Blick von schräg oben -----
@@ -159,13 +159,13 @@ function d3D(g,t){
  for(let n=0;n<4;n++)for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const a=L[i],b=L[j],l=Math.abs(b.x-a.x),h=Math.abs(b.y-a.y)/(16*s),m=20*s*(1-h*h);if(h>=1||l>=m)continue;const k=a.f.hex+b.f.hex;if(!n&&(l>5*s||!SE.has(k)))SE.set(k,b.x>=a.x?1:-1);const v=SE.get(k),w=(m-(b.x-a.x)*v)/2;if(w>0){a.x-=v*w;b.x+=v*w}}
  for(const q of L){const v=q.x-q.x0;q.f.nx=q.f.nx==null?v:q.f.nx+(v-q.f.nx)*dSanft(.3);q.x=q.x0+q.f.nx}
  for(const q of L)dModell(g,q.x,q.y,q.dx,q.dy,q.f.am&&q.f.k==='arr'?dDeck(C.arr,.6):C[q.f.k],q.f.am?1.9:2.3);
- const BX=da?[[inn[0]-24*s,inn[1]+4*s,inn[0]+24*s,inn[1]+36*s],...(hier.length?[[inn[0]-62*s,inn[1]+33*s,inn[0]+62*s,inn[1]+(36+hier.length*16)*s]]:[])]:[];DR.hit=L;dSchild(g,L.filter(q=>q.x>0&&q.x<DR.W&&q.y>0&&q.y<DR.H),BX,f=>f.am||f.land?dUnter(f):dM(f.h));dNamen(g,DR.namen||[],BX);dRand(g,K,L,BX);const D=$('#nDrei').dataset,la=L.map(q=>q.f.hex).filter((h,i,A)=>A.indexOf(h)===i).sort().join(),hi=hier.join();if(D.lage!==la)D.lage=la;if(D.hier!==hi)D.hier=hi;
+ const BX=da?[[inn[0]-24*s,inn[1]+4*s,inn[0]+24*s,inn[1]+36*s],...(hier.length?[[inn[0]-62*s,inn[1]+33*s,inn[0]+62*s,inn[1]+(36+hier.length*16)*s]]:[])]:[];DR.hit=L;dSchild(g,L.filter(q=>q.x>0&&q.x<DR.W&&q.y>0&&q.y<DR.H),BX,f=>f.am||f.land?dUnter(f):dM(f.h));dNamen(g,DR.namen||[],BX);const D=$('#nDrei').dataset;{const H=new Set(aktive().map(q=>q.hex));D.aktiv=L.filter(q=>H.has(q.f.hex)&&q.x>8&&q.y>8&&q.x<DR.W-8&&q.y<DR.H-8).map(q=>q.f.hex).filter((h,i,A)=>A.indexOf(h)===i).sort().join();}dRand(g,K,L,BX);const la=L.map(q=>q.f.hex).filter((h,i,A)=>A.indexOf(h)===i).sort().join(),hi=hier.join();if(D.lage!==la)D.lage=la;if(D.hier!==hi)D.hier=hi;
 }
-const dDrauf=()=>{const H=new Set(imBild().map(p=>p.hex)),A=[...DR.F.values()],B=A.filter(f=>H.has(f.hex)||f.land);return B.length?B:A.filter(f=>!f.am)};   // dieselbe Auswahl wie auf der flachen Karte
+const dDrauf=()=>{const H=new Set(imBild().map(p=>p.hex)),A=[...DR.F.values()],B=A.filter(f=>H.has(f.hex));return B.length?B:A.filter(f=>!f.am)};   // dieselbe Auswahl wie auf der flachen Karte
 // Kamera so weit weg wie nötig: Innsbruck und alle, die ins Bild gehören, samt Höhe
 function dPassend(){
  const al=DR.dist,s=DR.s,li=70*s,re=DR.W-70*s,ob=26*s,un=DR.H-34*s,P=[[0,0,0]],drauf=dDrauf();for(const f of drauf)P.push([f.x,f.y,Math.max(0,f.h-581)],[f.x,f.y,0]);
- const drin=d=>{DR.dist=d;const K=dKamera();return P.every((p,i)=>{const q=K.pr(...p);return q[2]>K.nah&&(i%2||!i?q[0]>li&&q[0]<re&&q[1]>ob:true)&&q[1]<un})};
+ const drin=d=>{DR.dist=d;const K=dKamera();return P.every(p=>{const q=K.pr(...p);return q[2]>K.nah&&q[0]>li&&q[0]<re&&q[1]>ob&&q[1]<un})};
  let a=26,b=2600;if(drauf.length&&!drin(a))for(let i=0;i<12;i++){const m=Math.sqrt(a*b);drin(m)?b=m:a=m}else b=drauf.length?26:330;
  const q=DR.sperr,unter=d=>{DR.dist=d;const K=dKamera();return q&&drauf.some(f=>{const z=K.pr(f.x,f.y,Math.max(0,f.h-581));return z[0]>q[0]-14*s&&z[0]<q[2]+14*s&&z[1]<q[3]+12*s})};for(let i=0;i<14&&b<2600&&unter(b);i++)b*=1.07;   // keiner versteckt sich unter dem Umschalter
  DR.dist=al;return Math.max(26,b);
@@ -190,10 +190,10 @@ function dBild(t){
  const c=el.querySelector('canvas'),W=el.clientWidth,H=el.clientHeight,dpr=Math.min(2,devicePixelRatio||1);if(DR.W!==W||DR.H!==H||DR.dpr!==dpr){DR.W=W;DR.H=H;DR.dpr=dpr;c.width=W*dpr;c.height=H*dpr;DR.bk=''}
  DR.s=(N.form==='breit'?N.z:1)*(W<520?.86:1);if(t-DR.plan>1000||!DR.C){DR.plan=t;dFarben();dDaten()}for(const f of DR.F.values())dStand(f);
  {const q=$('.nart').getBoundingClientRect(),e=el.getBoundingClientRect();DR.sperr=[q.left-e.left-4,q.top-e.top-4,q.right-e.left+4,q.bottom-e.top+4];const m=$('.mctl').getBoundingClientRect();DR.sperr2=m.width?[m.left-e.left-4,m.top-e.top-4,m.right-e.left+4,m.bottom-e.top+4]:null}
- const g=c.getContext('2d'),dt=Math.min(.2,Math.max(0,(t-DR.last)/1000)),ein=DR.last?1-Math.exp(-dt/.8):1;DR.last=t;DR.dt=dt;g.setTransform(dpr,0,0,dpr,0,0);
+ const g=c.getContext('2d'),dt=Math.min(.2,Math.max(0,(t-DR.last)/1000)),ein=RUHIG.matches||t-DR.last>5000?1:1-Math.exp(-dt/.8);DR.last=t;DR.dt=dt;g.setTransform(dpr,0,0,dpr,0,0);
  {const z=1/(1+Math.max(0,DR.F.size-4)*.12);DR.hk=DR.hk?DR.hk+(z-DR.hk)*ein:z}   // viele Flieger: flacher gezeichnet, dann bleibt es übersichtlich
- const r=dRichtung();if(!DR.hand||!DR.pass)DR.pass=dPassend();DR.max3=Math.max(1,DR.pass/7);const wd=DR.pass/DR.zo;DR.dist+=(wd-DR.dist)*(DR.hand?1:ein);
- if(!DR.hand&&r.l>.25){const z=Math.atan2(r.x,r.y)/R,d=((z-DR.az+540)%360)-180;DR.az+=d*ein;DR.ti+=(Math.min(56,36+Math.max(0,DR.F.size-3)*5)-DR.ti)*ein}
+ const r=dRichtung();if(!DR.hand&&r.l>.25){const z=Math.atan2(r.x,r.y)/R,d=((z-DR.az+540)%360)-180;DR.az+=d*ein;DR.ti+=(Math.min(56,36+Math.max(0,DR.F.size-3)*5)-DR.ti)*ein}
+ if(!DR.hand||!DR.pass)DR.pass=dPassend();DR.max3=Math.max(1,DR.pass/7);const wd=DR.pass/DR.zo;DR.dist+=(wd-DR.dist)*(DR.hand?1:ein);   // erst die Richtung, dann der Abstand: so passt es gleich beim Öffnen
  const bk=[W,H,DR.s,DR.az.toFixed(1),DR.ti.toFixed(1),DR.dist.toFixed(DR.dist<60?1:0),DR.mx.toFixed(2),DR.my.toFixed(2),DR.C.land,!!KM,DR.F.size].join();
  if(bk!==DR.bk||!DR.base){DR.bk=bk;const b=DR.base||(DR.base=document.createElement('canvas'));b.width=W*dpr;b.height=H*dpr;const q=DR.bg=b.getContext('2d');q.setTransform(dpr,0,0,dpr,0,0);dBasis3(q)}
  g.fillStyle=DR.C.sea;g.fillRect(0,0,W,H);                               // immer zuerst wischen, damit nie zwei Bilder übereinander stehen

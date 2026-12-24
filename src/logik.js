@@ -169,8 +169,8 @@ function tDemo(t){                                                      // Vorf�
 function tJetzt(){                                                      // wer ist gerade im Bild
  if(T.demo){const L=tDemo((performance.now()-T.demo)/1000);if(L)return L;T.demo=0}
  const L=[];                                                             // wer da ist, steht in der Lage, hier geht es nur noch darum, wo im Tal er ist
- for(const {p,k,z,zeit} of amBild()){
-  const S=nSteig(p),f=T.F.get(p.hex),name=nKurz(p.fl.place)+' '+p.fl.flights[0],boden={hex:p.hex,p,k,name,km:0,m:581,gs:p.gs||0,vr:0,boden:true};
+ for(const {p,k,z,zeit,weg} of amBild()){
+  if(weg)continue;const S=nSteig(p),f=T.F.get(p.hex),name=nKurz(p.fl.place)+' '+p.fl.flights[0],boden={hex:p.hex,p,k,name,km:0,m:581,gs:p.gs||0,vr:0,boden:true};
   if(z==='rollt'){L.push({...boden,ost:f?f.ost:p.trk==null||Math.sin(p.trk*R)>=0,roll:true});continue}
   if(z==='gelandet'){L.push({...boden,ost:f?f.ost:false,zeit});continue}
   if(z!=='fliegt'||p.alt==null)continue;
@@ -200,7 +200,7 @@ function tWelle(k){                                                     // Aufse
 }
 function nTal(){
  const el=$('#nTal'),breit=N.form==='breit',W=Math.round(el.clientWidth-(N.form==='schmal'?0:breit?40:56));if(W<200)return;
- const eng=W<600,H=N.beide?Math.round(Math.max(130,Math.min(N.radH-190,N.talH?N.talH*innerHeight/N.z:Math.max(180,Math.min(300,N.radH*.42))))):N.form==='schmal'?(N.pfad&&tJetzt().length>1?360:264):Math.max(150,Math.min(460,N.radH-(breit?20:80)));
+ const eng=W<600,H=N.beide?Math.round(Math.max(130,Math.min(N.radH-190,N.talH?N.talH*innerHeight/N.z:Math.max(180,Math.min(300,N.radH*.42))))):N.form==='schmal'?(N.pfad&&tJetzt().length>1?360:264):Math.max(150,Math.min(460,N.radH-(breit?20:80)-(T.fern?T.fern.offsetHeight:0)));
  if(!T.el||T.el.parentElement!==el||T.W!==W||T.H!==H){
   T.W=W;T.H=H;T.fl=H-34;T.ob=breit&&!N.beide?70:30;T.eng=eng;T.half=W/2-(eng?10:24);T.ex=eng?.75:1;T.big=eng?1.05:Math.max(1.2,Math.min(1.7,H/165));
   T.el=tE('svg',{role:'img',viewBox:`0 0 ${W} ${H}`});
@@ -209,7 +209,7 @@ function nTal(){
 <g class="orte">${NTAL.map(o=>`<g data-o="${o[0]}"><line y2="6" stroke="var(--ink)" stroke-width="2"/><text y="23" text-anchor="middle" font-size="15" fill="var(--ink)">${o[0]}</text></g>`).join('')}</g>
 <line x2="${W}" y1="${T.fl}" y2="${T.fl}" stroke="var(--ink)" stroke-width="2"/><rect x="${W/2-22}" y="${T.fl}" width="44" height="25" fill="var(--ink)"/><g class="wv"></g><text x="${W/2}" y="${T.fl+18}" text-anchor="middle" font-size="16" font-weight="700" fill="var(--bg)">INN</text><g class="tfs"></g>
 <g class="frei" text-anchor="middle"><g class="wart" fill="var(--dep)" transform="translate(${W/2} ${(T.fl-10.6*T.big).toFixed(1)}) scale(${T.big})" display="none"><path d="M15.5 3L16 8M-3.6 4L-3.6 8.4" stroke="var(--dep)" stroke-width="1.6" fill="none"/><circle cx="16" cy="8.6" r="1.7"/><circle cx="-3.6" cy="9" r="2"/><path d="${TLW}"/><path d="${TPL}"/><path d="${TTW}" stroke="var(--bg)" stroke-width=".9"/><path d="${TFL}" stroke="var(--bg)" stroke-width=".9"/><path d="M19.6-1.5L16.4-1.5" stroke="var(--bg)" stroke-width="1.3" stroke-linecap="round"/></g><text class="f1" x="${W/2}" y="${Math.round(T.fl/2-8+(H<200?6:0))}" font-size="16" fill="var(--mute)" stroke="var(--bg)" stroke-width="6" paint-order="stroke"></text><text class="z f2" x="${W/2}" y="${Math.round(T.fl/2+22+(H<200?6:0))}" font-size="${eng?22:30}" font-weight="700" fill="var(--ink)" stroke="var(--bg)" stroke-width="6" paint-order="stroke"></text><text class="f3" x="${W/2}" y="${Math.round(T.fl/2+48+(H<200?6:0))}" font-size="${eng?14:16}" fill="var(--mute)" stroke="var(--bg)" stroke-width="6" paint-order="stroke"></text></g><text class="dem" x="${N.form==='schmal'?20:breit?W:0}" y="${breit?18:14}" ${breit?'text-anchor="end"':''} font-size="14" fill="var(--mute)"></text>`;
-  el.replaceChildren(T.el);T.$O=[...T.el.querySelectorAll('.orte>g')];T.$F=T.el.querySelector('.tfs');T.$W=T.el.querySelector('.wv');T.$f1=T.el.querySelector('.f1');T.$f2=T.el.querySelector('.f2');T.$wa=T.el.querySelector('.wart');T.$f3=T.el.querySelector('.f3');T.$d=T.el.querySelector('.dem');T.ort='';
+  if(!T.fern){T.fern=document.createElement('p');T.fern.className='fern'}el.replaceChildren(T.el,T.fern);T.$O=[...T.el.querySelectorAll('.orte>g')];T.$F=T.el.querySelector('.tfs');T.$W=T.el.querySelector('.wv');T.$f1=T.el.querySelector('.f1');T.$f2=T.el.querySelector('.f2');T.$wa=T.el.querySelector('.wart');T.$f3=T.el.querySelector('.f3');T.$d=T.el.querySelector('.dem');T.ort='';
   for(const f of T.F.values())tNeu(f);
  }
  T.zu=0;tPlan();
@@ -248,7 +248,9 @@ function tPlan(){
   const da=lage().filter(q=>q.z==='steht').map(q=>q.f),hier=da.length>0,h3=da.length?'Hier stehen: '.replace('stehen',da.length>1?'stehen':'steht')+da.slice(0,T.eng?3:5).map(f=>nKurz(f.place)+' '+f.flights[0]).join(', ')+(da.length>(T.eng?3:5)?' …':''):'';if(T.$f3.textContent!==h3)T.$f3.textContent=h3;const wd=hier?'':'none';if(T.$wa.getAttribute('display')!==wd)hier?T.$wa.removeAttribute('display'):T.$wa.setAttribute('display','none');
   const a=!f?'Gerade kein Flieger im Inntal':noch?`${esc(nMeld(f)||'Noch nicht gestartet')}, geplant ${esc(f.time)}:`:spaet?`Sollte schon um ${esc(f.time)} starten:`:'Gerade kein Flieger im Inntal. Als Nächstes:';if(T.$f1.textContent!==a)T.$f1.textContent=a;if(T.$f2.textContent!==s)T.$f2.textContent=s;
  }
- const la=K.map(f=>f.hex).sort().join();if(el.dataset.lage!==la)el.dataset.lage=la;
+ // Wer gerade aktiv, aber nicht im Tal ist, steht darunter: So fehlt auch hier keiner
+ const F=aktive().filter(q=>!K.some(f=>f.hex===q.hex)),fh=T.demo||!F.length?'':'Außerhalb: '+F.map(q=>`<b class="${q.k}" data-hex="${esc(q.hex)}">${esc(nName(q.p)+zusatz(q.p))}</b>`).join('');if(T.fern.$h!==fh)T.fern.innerHTML=T.fern.$h=fh;
+ const la=[...K,...F].map(f=>f.hex).sort().join();if(el.dataset.lage!==la)el.dataset.lage=la;
  tSchrift();
 }
 function tSchrift(){                                                    // Schrift dorthin, wo Platz ist; bleibt möglichst auf ihrer Seite
@@ -392,10 +394,10 @@ function nLandCheck(){
  if(!melAn()||MEL.push||!MEL.land||!data||!data.board)return;
  for(const a of data.board.arrivals||[]){const w=nAnk(a),g=MEL.land===1;if(!w||w.aus||(g?!w.da||Date.now()-w.zeit>15*60000:w.da||w.m==null||w.m>MEL.land))continue;meldeSelbst('land:'+a.flights[0]+'@'+a.time+'@'+(data.board.day||''),g?`${nKurz(a.place)} ist gelandet`:w.m<1?`${nKurz(a.place)} landet jetzt`:`${nKurz(a.place)} landet in ${nMin(w.m)}`,`${a.flights[0]} um ${hmMs(w.zeit)}`)}
 }
-// Auto zeigt das Inntal, sobald dort ein Flieger zu sehen ist: ein Abflug ab dem ersten Signal am Boden, eine Ankunft im Tal oder 6 min vor der Landung. Auf allen Geräten gleich
+// Auto zeigt das Inntal nur für das letzte Stück einer Landung und das erste eines Starts: wer näher als 25 km ist, hier rollt oder eben gelandet ist. Sonst die Karte mit allen
+const TALKM=25;
 function nTalAktiv(){
- if(T.demo)return true;const b=data&&data.board;if(!b)return false;const now=Date.now(),A=tJetzt(),L=A.filter(q=>q.k!=='dep'||!q.p||q.boden||q.m<3000&&nImTal(...livePos(q.p),null,6));let an=L.length>0;const unten=an&&L.every(q=>q.k==='arr'&&q.boden);
- if(!an)an=lage().some(q=>q.z==='fliegt'&&q.k==='arr'&&(q=restSek(q.p))!=null&&q<360);           // gleich im Tal
+ if(T.demo)return true;if(!data||!data.board)return false;const now=Date.now(),L=tJetzt().filter(q=>q.boden||!q.p||q.p.d<TALKM&&(q.k!=='dep'||q.m<3000&&nImTal(...livePos(q.p),null,6))),an=L.length>0,unten=an&&L.every(q=>q.k==='arr'&&q.boden);
  if(an){N.talBis=unten?0:now+20000;N.talWer=L.map(q=>q.hex)}
  // Nach einer Landung oder wenn ein Abflug aus dem Tal hinaus ist (über 3000 m oder seitlich weg), sofort zurück auf die Karte. Nur wenn sein Signal stockt, kurz warten
  else if((N.talWer||[]).some(h=>planes.some(p=>p.hex===h&&!p.ghost&&!p.ground&&posAge(p)<60)))N.talBis=0;
