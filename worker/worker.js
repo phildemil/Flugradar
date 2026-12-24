@@ -396,8 +396,8 @@ const andersWo = rt => !!rt && rt[2] >= 3 && rt[0] !== APT.icao && rt[1] !== APT
 // weg: Rufzeichen, die von dort in den letzten Wochen immer woandershin flogen. Geprüft an 13 Tagen im Dezember: Von 30 Rufzeichen, die zum ersten Mal nach Innsbruck flogen, stand keines in dieser Liste.
 // Umgekehrt genügt „der Einzige am Stand ohne bekanntes Ziel“ nicht: Das war in 9 von 30 Fällen ein anderer. Deshalb schließt das Verzeichnis nur aus
 const wegVon = (weg, ap, cs) => !!cs && (' ' + ((weg || {})[ap] || '') + ' ').includes(' ' + cs + ' ');
-// Ein Rufzeichen aus Kürzel und Zahl nennt fast immer die Flugnummer: BAW936 ist BA 936 und sicher nicht BA 2622
-const andereNummer = (key, cs) => { const x = /^[A-Z]{3}0*(\d+)$/.exec(cs || ''); return !!x && x[1] !== key.split('@')[0].slice(2); };
+// Ein Rufzeichen aus Kürzel und Zahl nennt fast immer die Flugnummer: BAW936 ist BA 936 und sicher nicht BA 2622. Nur KLM vergibt andere Zahlen (KL 605 fliegt als KLM281)
+const andereNummer = (key, cs) => { const x = /^(?!KL)[A-Z]{3}0*(\d+)$/.exec(cs || ''); return !!x && x[1] !== key.split('@')[0].slice(2); };
 // British Airways fliegt ab Gatwick mit einem eigenen Kürzel. BAW und SHT gehören dort zu Fliegern aus Heathrow, die nur vorbeikommen
 const KUERZEL = { 'LGW BA': ['EFW'] };
 // Der beste Beleg: ein Flieger mit Rufzeichen für diese Strecke, der dort eben noch am Boden stand und jetzt in der Luft ist
@@ -499,6 +499,7 @@ function vorabFragen(b, z, obs, snap, now, genug = true) {   // genug: Kontingen
   for (const f of (b && b.day && b.arrivals) || []) {
     const ap = apVon(f), k = flugKey(f.flights[0]); if (!OBS_APT[ap] || !k || zuWeg(f) || /gelandet/i.test(f.info || '')) continue; const o = m[zuId('A', f)]; if (o && !(genug && o.how === 'kn' && !o.fest)) continue;
     const S = ((snap && snap.flights) || []).find(x => x.key === k && x.sched && Math.abs(Date.parse(x.sched) - viennaMs(b.day, f.time)) < 6 * 3600e3), ab = S ? Date.parse(S.sched) : abGeschaetzt(b, f), F = (obs.fids || {})[ap];
+    const g = (obs.vorab || {})[ap]; if (g && g.leer >= 1 && now - g.t < 14 * 864e5) continue;   // diese Liste nennt vor dem Start keine Kennzeichen: Abfrage für andere Flüge aufheben
     if (S && (S.reg || S.dep) || now < ab - 25 * M || now > ab + 20 * M || F && now - F.v < 25 * M) continue; out.add(ap);
   }
   return [...out];
@@ -515,7 +516,7 @@ async function startsErkennen(env, lager, obs, b, z, trk, snap) {
   const now = Date.now(), log = [], weg = (await lager.get('verz')).weg; let w = startWahl(b, z, trk, obs, now, weg);
   for (const ap of w.fragen) { const ok = await fidsHolen(env, lager, obs, ap).catch(e => { log.push(kurzFehler(e)); return false; }); if (ok) { log.push(ap + ': Startliste geholt, ' + obs.fids[ap].L.length + ' Flüge'); w = startWahl(b, z, trk, obs, now, weg); } }
   for (const x of w.binden) { obs.bound = obs.bound || {}; obs.bound[x.key] = { hex: x.hex, cs: x.cs, reg: x.reg, ap: x.ap, t: x.t, start: 1 }; log.push(x.key + ' → ' + (x.reg || x.cs) + ', ' + x.wie); }
-  for (const ap of vorabFragen(b, z, obs, snap, now, fidsFrei(await lager.get('adb'), now) >= 3)) { if (fidsFrei(await lager.get('adb'), now) < 2) break; if (await fidsHolen(env, lager, obs, ap).catch(e => { log.push(kurzFehler(e)); return false; })) { const L = obs.fids[ap].L, V = L.filter(q => !q.start); log.push(ap + ': Startliste vor dem Start geholt, ' + V.length + ' stehen noch dort, ' + V.filter(q => q.reg).length + ' mit Kennzeichen, unsere: ' + (V.filter(q => q.ziel === APT.iata).map(q => q.key + ' ' + (q.reg || '?')).join(', ') || 'keine')); } }
+  for (const ap of vorabFragen(b, z, obs, snap, now, fidsFrei(await lager.get('adb'), now) >= 1)) { if (fidsFrei(await lager.get('adb'), now) < 1) break; if (await fidsHolen(env, lager, obs, ap).catch(e => { log.push(kurzFehler(e)); return false; })) { const L = obs.fids[ap].L, V = L.filter(q => !q.start), g = (obs.vorab = obs.vorab || {})[ap] || { leer: 0 }; if (V.length >= 3) obs.vorab[ap] = { leer: V.some(q => q.reg) ? 0 : g.leer + 1, t: now }; log.push(ap + ': Startliste vor dem Start geholt, ' + V.length + ' stehen noch dort, ' + V.filter(q => q.reg).length + ' mit Kennzeichen, unsere: ' + (V.filter(q => q.ziel === APT.iata).map(q => q.key + ' ' + (q.reg || '?')).join(', ') || 'keine')); } }
   for (const [ap, F] of Object.entries(obs.fids || {})) if (now - F.v > 12 * 3600e3) delete obs.fids[ap];
   if (log.length) obs.log = (obs.log || []).concat(log.map(x => wien(now).slice(5, 16) + ' ' + x)).slice(-80);
 }

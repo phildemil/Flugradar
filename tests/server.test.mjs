@@ -323,3 +323,8 @@ test('BA 2622 am 24.12. (echte Spur): der dort gestartete Flieger zählt, nicht 
   assert.equal(z.m[id].reg, 'G-EUUX'); assert.equal(z.m[id].fest, 1, 'Startzeit und Kurs passen');
   const w = { cs: new Map([['EFW1LC', ['A', '', 'LGW', 11, null]]]), regs: new Map([['GEUUX', ['A', '', 'LGW', 0, 'BA2622', 1]], ['GNEOR', ['A', '', 'LGW', 0, 'BA2622', 1]]]) }; assert.equal(knVon(w, { cs: 'EFW1LC', reg: 'G-EUUX', ground: false })[3], 11); assert.equal(knVon(w, { cs: 'BAW936', reg: 'G-NEOR', ground: false })[3], 0, 'die eigene Zuordnung ist kein Beleg');
 });
+test('Startlisten: Flughäfen ohne Kennzeichen vor dem Start werden nicht mehr vorab gefragt', async () => {
+  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bp-')), 'w.mjs'); fs.writeFileSync(f, fs.readFileSync(process.env.WORKER || new URL('../worker/worker.js', import.meta.url), 'utf8').replace('export class Tracker', 'class Tracker').replace('export default {', 'const HAUPT = {') + '\nexport { vorabFragen };');
+  const { vorabFragen } = await import(f), um = h => Date.parse(`2026-12-24T${h}:00+01:00`), b = { day: '2026-12-24', arrivals: [{ time: '11:45', flights: ['U2 8695'], place: 'London LGW', info: '' }], departures: [] }, frag = o => vorabFragen(b, null, o, { flights: [] }, um('09:50'));
+  assert.deepEqual(frag({}), ['LGW']); assert.deepEqual(frag({ vorab: { LGW: { leer: 1, t: um('08:00') } } }), []); assert.deepEqual(frag({ vorab: { LGW: { leer: 0, t: um('08:00') } } }), ['LGW']); assert.deepEqual(frag({ vorab: { LGW: { leer: 1, t: um('08:00') - 15 * 864e5 } } }), ['LGW'], 'nach zwei Wochen neuer Versuch');
+});
