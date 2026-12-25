@@ -653,6 +653,9 @@ function zuPaare(b, pT, alle) {   // Umlauf: Ankunft → Abflug. Sicher bei fort
   }
   return out;
 }
+// Wohin man ausweicht, wenn es in Innsbruck nicht geht
+const AUSWEICH = [['München', 48.354, 11.786], ['Salzburg', 47.793, 13.004], ['Memmingen', 47.989, 10.24], ['Friedrichshafen', 47.671, 9.511], ['Zürich', 47.458, 8.548], ['Stuttgart', 48.69, 9.222], ['Nürnberg', 49.499, 11.078], ['Linz', 48.233, 14.187], ['Wien', 48.11, 16.57], ['Graz', 46.991, 15.44], ['Klagenfurt', 46.643, 14.338], ['Bozen', 46.46, 11.326], ['Verona', 45.396, 10.888], ['Venedig', 45.505, 12.352], ['Bergamo', 45.669, 9.704], ['Mailand', 45.63, 8.723]];
+const ausweich = (p, km) => { const [d, n] = AUSWEICH.map(x => [distKm(x[1], x[2], p.lat, p.lon), x[0]]).sort((a, b) => a[0] - b[0])[0]; return d < km ? n : null; };
 function zuordnen(z, q) {
   const { board: b, trk, bound, snap, adb, now, eigen = {}, pd = [] } = q; if (!b || !b.day) return z;
   if (!z || z.day !== b.day) z = { day: b.day, m: {}, log: [] };
@@ -718,6 +721,16 @@ function zuordnen(z, q) {
       if (S && (p = P.find(p => zuReg(p.reg) === zuReg(S.reg) && (p.ground ? p.d > 15 && bis < 60 : !vorher) && okA(p, f, false)))) { if (p.ground) delete nie[id + p.hex]; o = merk(id, p, 'pre'); }
       if (p = P.find(p => p.kn && p.kn[0] === 'A' && p.kn[4] === k && (bis < 60 || !p.ground) && okA(p, f) && zumStart(p, f))) o = merk(id, p, 'kn');
       if (X && (p = by.get(X.hex)) && okA(p, f)) o = merk(id, p, 'kn');
+      // War schon tief im Anflug auf Innsbruck und ist nicht gelandet: Dann bleibt er dieser Flug, auch wenn er durchstartet, kreist oder ausweicht (EW 7278 am 25.12.). Wohin er ausweicht, steht in o.aus (1 = Ort noch offen)
+      if (o && (p = by.get(o.hex))) {
+        if (!p.ground && p.d < 15 && p.alt < 6000 && p.age < 90) o.tief = 1;
+        if (o.tief) {
+          const w = o.aus; if (p.ground) { if (p.d > 15) { o.aus = ausweich(p, 8) || o.aus || 1; o.unten = 1; } }
+          else if (p.zu > 90 && p.d > 65 || w && !o.unten) { if (p.zu < 40 && p.d < 65) delete o.aus; else o.aus = p.alt < 9000 && ausweich(p, 30) || w || 1; }
+          else if (o.unten && p.alt > 5000 && p.zu < 60) { delete o.aus; delete o.unten; }      // dort wieder gestartet und auf dem Weg zu uns
+          if (o.aus !== w) sag(id + (o.aus ? ' weicht aus' + (o.aus === 1 ? '' : ' nach ' + o.aus) : ' kommt doch')); continue;
+        }
+      }
       // Passt nicht mehr, oder vorbeigeflogen (war nah und entfernt sich wieder): loslassen
       if (o && (p = by.get(o.hex)) && !(o.how === 'obs' && p.ground && p.d <= 15)) {
         if (!p.ground && p.d > 3) o.dm = Math.min(o.dm || 9999, Math.round(p.d));
@@ -809,7 +822,7 @@ function partnerZeiten(b, snap, now, bound) {
 function zuAus(z, now, b) {
   if (!z) return null; const f = {}, p = {}, s = now / 1000;
   for (const [id, o] of Object.entries(z.m)) {
-    const r = { ...o }; delete r.t; delete r.dm; delete r.st; f[id] = r; if (!o.hex) continue;
+    const r = { ...o }; delete r.t; delete r.dm; delete r.st; delete r.tief; f[id] = r; if (!o.hex) continue;
     const alt = p[o.hex], w = id[0] === 'd' ? (o.ziel && s - o.ziel > 300 ? 0 : o.weg ? 3 : 1) : o.land ? (s - o.land < 300 ? 1.5 : 0) : 2; if (w && (!alt || w > alt[1])) p[o.hex] = [id, w];
   }
   const u = b && b.day ? Object.fromEntries([...zuPaare(b, x => viennaMs(b.day, x.time), true)].filter(([, x]) => x.sicher).map(([d, x]) => [zuId('D', d), zuId('A', x.a)])) : {};
@@ -1195,7 +1208,7 @@ function meldungen(b, T, R, S, now) {
 }
 // Landung {t, da}: laut Tafel oder Signal gelandet, sonst Tafelzeit und Schätzung aus Strecke und Tempo wie arrEta in der App. Ohne Signal und ohne Meldung der Tafel: nichts
 function landung(f, T, V, now) {
-  const inf = f.info || '', z = /(\d{1,2}:\d{2})/.exec(inf), o = T.z && T.z.m[zuId('A', f)], a = o && (T.t[o.hex] || {}).a;
+  const inf = f.info || '', z = /(\d{1,2}:\d{2})/.exec(inf), o = T.z && T.z.m[zuId('A', f)], a = o && (T.t[o.hex] || {}).a; if (o && o.aus && !o.land && !/gelandet/i.test(inf)) return null;   // weicht aus: keine Landung ankündigen
   if (o && o.land) return { t: o.land * 1000, da: true }; if (/gelandet/i.test(inf)) return z ? { t: V(z[1]), da: true } : null;
   const t = V(z ? z[1] : f.time); if (!a || a.ground || now / 1000 - a.at > 300) return z ? { t, da: false } : null;
   const d = distKm(a.lat, a.lon, APT.lat, APT.lon), gs = d > 200 && a.alt != null && a.alt < 25000 ? Math.max(a.gs, /^(AT4|AT7|DH8|SF34|SB20|D328)/.test(a.type || '') ? 270 : 430) : a.gs, be = (t - now) / 60000;

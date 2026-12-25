@@ -66,10 +66,12 @@ const PHASE={'im Steigflug':'steigt','im Sinkflug':'sinkt','im Landeanflug':'lan
 function schild(p){
  const f=p.fl;if(!f)return{a:pName(p),b:luft(p)||'am Boden',c:''};
  const q=lageVon(p),z=q?q.z:'',arr=f.kind==='arr',ort=nOrt(f.place);let was='',zu='';
- if(z==='rollt'){was=p.gs>35?'startet':p.gs>1||posAge(p)>60?'rollt':'wartet';if(q.weg)zu='in '+ort}
+ if(arr&&nWeicht(f)&&f.zu.unten){was='ausgewichen';if(f.zu.aus!==1)zu='in '+f.zu.aus}
+ else if(z==='rollt'){was=p.gs>35?'startet':p.gs>1||posAge(p)>60?'rollt':'wartet';if(q.weg)zu='in '+ort}
  else if(z==='dort'){was='steht';zu='in '+ort}
  else if(z==='ziel'){was='gelandet';zu='in '+ort}
  else if(z==='gelandet'||arr&&nAnk(f).da){was='gelandet';zu='um '+hmMs(q&&q.zeit||nAnk(f).zeit)}
+ else if(nWeicht(f)){was='weicht aus';if(f.zu.aus!==1)zu='nach '+f.zu.aus}
  else if(arr){const r=restSek(p);was=gKreist(p)?'kreist':gDurch(p)?'startet durch':r==null?'kommt':tRest(r);zu=was.endsWith('min')||was.endsWith('h')?'landet':was?'':'landet jetzt'}
  else{const w=nPhase(f);was=p.d<15&&hoeheM(p)<1500?'startet':PHASE[w&&w.t]||'unterwegs'}
  return{a:(nKurz(f.place)+' '+was).trim(),b:gNr(f)+frag(p)+(zu?', '+zu:''),c:/^(gelandet|steht|rollt|wartet)$/.test(was)?'':luft(p)};

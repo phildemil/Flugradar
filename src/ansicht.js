@@ -31,7 +31,7 @@ function gDurch(p){                                                     // war s
 }
 // Was der Flieger gerade macht, wenn es zählt: {t: Text, rot}
 function gLage(a){
- const p=nP(a);if(!p)return null;if(gKreist(p)){const o=nBei(...livePos(p));return{t:'kreist'+(o==='unterwegs'?'':' '+o),rot:true}}
+ if(nWeicht(a))return{t:nWeicht(a),rot:true};const p=nP(a);if(!p)return null;if(gKreist(p)){const o=nBei(...livePos(p));return{t:'kreist'+(o==='unterwegs'?'':' '+o),rot:true}}
  if(gDurch(p))return{t:'durchgestartet',rot:true};const w=nPhase(a);return w&&!w.da?{t:w.t,rot:false}:null;
 }
 // Der eine Satz unter dem Check-in: {t: Text, k: kurz, rot, da: Flieger ist da}
@@ -40,6 +40,7 @@ function gKomm({f,a}){
  if(nAus(f))return{t:'gestrichen',rot:true,da};
  const m=nSpaet(f)||w&&w.spaet?'verspätet':'';
  if(nNeu(f)&&(spaet||nSpaet(f)))return{t:'Abflug '+hmMs(fTime(f)),h:GAB+nAltNeu(f.time,hmMs(fTime(f))),m,rot:true,da};
+ if(w&&w.weicht)return{t:/^in /.test(w.t)?w.t.replace(' gelandet',''):'weicht aus',m,rot:true,da};
  if(nSpaet(f))return{t:m,rot:true,da};
  if(!w)return{t:'',da};if(w.aus)return{t:'Flieger fehlt',rot:true,da};if(da)return{t:'da seit '+hmMs(w.zeit),k:'da '+hmMs(w.zeit),da};          // mit Uhrzeit: sind mehrere da, sieht man, wer zuerst gekommen ist und zuerst ausgeladen wird
 
@@ -159,7 +160,7 @@ function gMehr(){
  if(ab)N.vonCi?ci():fl();                                               // zuerst das, wonach man geschaut hat: auf der Check-in-Seite der Check-in, bei den Abflügen der Abflug, bei den Ankünften die Landung
  if(a){
   const d=w.zeit-tOf(a.time),typ=[a.type,nP(a)&&nP(a).reg].filter(Boolean).join(', ');Z.push([w.da?'Gelandet':'Landet',w.aus?'gestrichen':w.da||/^landet \d/.test(w.t)?hmMs(w.zeit):w.t,w.aus||Math.abs(d)<60000?'':`geplant war ${a.time}`]);
-  const wo=l?[l.t,w.wo&&w.wo!==l.t&&!l.t.includes(w.wo)&&w.wo!=='unterwegs'?w.wo:''].filter(Boolean).join(', '):w.wo;if(wo)Z.push(['Gerade',wo,'']);else if(nOhne(w))Z.push(['Radar','noch nicht erkannt','']);
+  const wo=l?[l.t,w.wo&&w.wo!==l.t&&!l.t.includes(w.wo)&&w.wo!=='unterwegs'?w.wo:''].filter(Boolean).join(', '):w.wo;if(wo&&!w.weicht)Z.push(['Gerade',wo,'']);else if(nOhne(w))Z.push(['Radar','noch nicht erkannt','']);
   if(ab)Z.push(['Flieger',`${gNr(a)} aus ${nOrt(a.place)}`,typ]);else if(typ)Z.push(['Flieger',typ,'']);
  }else if(!nAus(f))Z.push(['Flieger','noch nicht sicher','']);
  if(!ab&&!w.aus)Z.push(['Weiter als',f?`${gNr(f)} nach ${nOrt(f.place)}`:'noch nicht sicher',f&&!nAus(f)?'um '+hmMs(fTime(f)):'']);

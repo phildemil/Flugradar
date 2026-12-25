@@ -252,6 +252,16 @@ with sync_playwright() as p:
         lauf(pg, 5000)
         r = pg.evaluate("(()=>{const m=e=>{const r=e.getBoundingClientRect();return[r.left,r.top,r.right,r.bottom]},F=[...document.querySelectorAll('#nTal .tf')].map(e=>({k:e.classList.contains('arr')?'arr':'dep',o:+e.querySelector('.tx').style.opacity,t:e.querySelector('.t1').textContent+' '+e.querySelector('.t2').textContent,s:m(e.querySelector('.tx .t1')),p:(q=>[(q[0]+q[2])/2,(q[1]+q[3])/2])(m(e.querySelector('.fz circle:last-child')))})),d=(s,p)=>Math.hypot(Math.max(s[0]-p[0],0,p[0]-s[2]),Math.max(s[1]-p[1],0,p[1]-s[3]));return F.map(f=>({k:f.k,t:f.t,o:f.o,ok:F.every(x=>x===f||d(f.s,f.p)<d(f.s,x.p))}))})()")
         pruefe(n, len(r) == 2 and all(f['ok'] and f['o'] and ('steigt' in f['t'] if f['k'] == 'dep' else 'landet' in f['t']) for f in r), f'Schilder falsch: {r}'); blick(pg, n); c.close()
+    # Ausgewichen (EW 7278 am 25.12.): steht am Schild, bei der Ankunft und beim Check-in des Abflugs, der auf diesen Flieger wartet
+    def weicht(unten):
+        def f(F):
+            x = anflug(F); x.update(lat=48.1, lon=11.95, alt=0 if unten else 8900, gs=0 if unten else 220, vr=0 if unten else -900, trk=23, ground=unten, at=F['t'] - 3, tr=[]); F['zu']['f'][F['zu']['p'][x['hex']]].update(aus='München', **({'unten': 1} if unten else {})); F['aircraft'] = []
+        return f
+    for g in ('Handy', 'Laptop'):
+        for u in (False, True):
+            n = f"{'Ausgewichen' if u else 'Weicht aus'} {g}"; print(n); c, pg = oeffne(b, 'wt_1704', g, aendern=weicht(u)); w = 'in München gelandet' if u else 'weicht nach München aus'; t = pg.inner_text('#band'); blick(pg, n + ' ci')
+            pruefe(n, ('in München' if u else 'weicht aus') in t, f'Check-in sagt es nicht: {t[:300]!r}'); g == 'Handy' and klick(pg, '#unten [data-tab=arr]', 900); t = pg.inner_text('#arr'); pruefe(n, w in t, f'Ankünfte: {t[:300]!r}'); g == 'Handy' and klick(pg, '#unten [data-tab=radar]', 900)
+            klick(pg, '[data-radar="2d"]', 2500); t = pg.evaluate("document.querySelector('#scope').textContent"); pruefe(n, ('LGW ausgewichen' if u else 'LGW weicht aus') in t, f'2D: {t[-300:]}'); blick(pg, n); c.close()
     # Samstag mit elf Fliegern: kein Schild liegt auf einem anderen, und jeder hat eines
     for g in ('Handy', 'Handy klein', 'Laptop'):
         n = f'Viele Schilder {g}'; print(n); c, pg = oeffne(b, 'sa_1220', g); g != 'Laptop' and klick(pg, '#unten [data-tab=radar]', 900); klick(pg, '[data-radar="2d"]', 3000)

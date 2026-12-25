@@ -79,9 +79,12 @@ function nEta(p){
 const nGel=a=>{const t=a.zu&&a.zu.land?a.zu.land*1000:0;return t&&t<=Date.now()&&Math.abs(t-fTime(a))<3*3600e3?t:0};   // Landezeit laut Server
 // Ankunft, immer mit einer Zeit: „landet 17:07“. Ändert sich etwas, steht einfach die neue Zeit da.
 // {zeit, t: Text, wo: Ort, lauf: ist unterwegs (farbig), da: gelandet, m: Minuten, p: Flugzeug}
+// Der Anflug hat nicht geklappt, der Flieger ist woanders hin: sagt der Server, sobald er sich weit entfernt
+const nWeicht=a=>{const z=a&&a.zu;return !z||!z.aus||z.land||/gelandet/i.test(a.info||'')?'':z.unten&&z.aus!==1?`in ${z.aus} gelandet`:z.aus===1?'weicht aus':`weicht nach ${z.aus} aus`};
 function nAnk(a){
  if(!a)return null;
  const land=/gelandet\s*(\d{1,2}:\d{2})?/i.exec(a.info||''),P=nP(a),p=P&&!P.ghost?P:null,luft=p&&!p.ground,now=Date.now();
+ if(nWeicht(a))return{zeit:fTime(a),t:nWeicht(a),wo:'',lauf:false,weicht:true,p:P,m:null,spaet:true};
  const mit=(o,zeit)=>({zeit,t:(o.da?'gelandet ':'landet ')+hmMs(zeit),wo:'',lauf:false,p:P,m:o.da?null:Math.max(0,(zeit-now)/60000),spaet:!o.da&&!o.lauf&&nSpaet(a),...o});
  const en=luft&&nEnd(p),gel=land&&land[1]?tOf(land[1]):nGel(a);
  if(en&&en.da)return mit({da:true},gel||en.at);                          // Signal kurz vor der Bahn weg: er ist unten, überall gleich angezeigt
