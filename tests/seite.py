@@ -150,7 +150,7 @@ with sync_playwright() as p:
     n = 'Landung'; print(n); H = {}; c, pg = oeffne(b, 'wt_1704', 'Handy', aendern=lambda F: H.update(F=F, x=anflug(F))); F = H['F']; tal = lambda: pg.is_visible('#nTal svg')
     klick(pg, '[data-tab=radar]', 1500); pruefe(n, tal(), 'im Anflug fehlt das Inntal'); T0, D, sah = F['t'], None, []
     while (t := pg.evaluate('Date.now()') / 1000 - T0) < 150:
-        F['um'] = int(T0 + t); D = D or (gelandet(F, H['x']) if t > 70 else None); lauf(pg, 5000); w = pg.evaluate("[...document.querySelectorAll('#nTal text,#talkopf,#scope text')].filter(e=>e.getClientRects().length).map(e=>e.textContent).join(' | ')"); t = pg.evaluate('Date.now()') / 1000 - T0
+        F['um'] = int(T0 + t); D = D or (gelandet(F, H['x']) if t > 70 else None); lauf(pg, 5000); w = pg.evaluate("h=>[...document.querySelectorAll('#nTal text,#scope text')].filter(e=>e.getClientRects().length&&(e.closest('[data-hex]')?.dataset.hex??h)===h).map(e=>e.textContent).join(' | ')", H['x']['hex']); t = pg.evaluate('Date.now()') / 1000 - T0
         if t > 66: sah.append(w)
         if 72 < t < 80 and BILDER: pg.screenshot(path=str(BILDER / (n.replace(' ', '_') + '.png')))
         if t > 66: pruefe(n, not any(k in w for k in ('estartet', 'Startet', 'Steigflug', 'km/h', ' min')), f'{t:.0f} s: {w}')
@@ -252,6 +252,11 @@ with sync_playwright() as p:
         lauf(pg, 5000)
         r = pg.evaluate("(()=>{const m=e=>{const r=e.getBoundingClientRect();return[r.left,r.top,r.right,r.bottom]},F=[...document.querySelectorAll('#nTal .tf')].map(e=>({k:e.classList.contains('arr')?'arr':'dep',o:+e.querySelector('.tx').style.opacity,t:e.querySelector('.t1').textContent+' '+e.querySelector('.t2').textContent,s:m(e.querySelector('.tx .t1')),p:(q=>[(q[0]+q[2])/2,(q[1]+q[3])/2])(m(e.querySelector('.fz circle:last-child')))})),d=(s,p)=>Math.hypot(Math.max(s[0]-p[0],0,p[0]-s[2]),Math.max(s[1]-p[1],0,p[1]-s[3]));return F.map(f=>({k:f.k,t:f.t,o:f.o,ok:F.every(x=>x===f||d(f.s,f.p)<d(f.s,x.p))}))})()")
         pruefe(n, len(r) == 2 and all(f['ok'] and f['o'] and ('steigt' in f['t'] if f['k'] == 'dep' else 'landet' in f['t']) for f in r), f'Schilder falsch: {r}'); blick(pg, n); c.close()
+    # Samstag mit elf Fliegern: kein Schild liegt auf einem anderen, und jeder hat eines
+    for g in ('Handy', 'Handy klein', 'Laptop'):
+        n = f'Viele Schilder {g}'; print(n); c, pg = oeffne(b, 'sa_1220', g); g != 'Laptop' and klick(pg, '#unten [data-tab=radar]', 900); klick(pg, '[data-radar="2d"]', 3000)
+        R = pg.evaluate("[...document.querySelectorAll('#scope .schild .lb')].map(e=>{const b=e.getBoundingClientRect();return[b.left,b.top,b.right,b.bottom]})"); U = [(p, q) for i, p in enumerate(R) for q in R[i + 1:] if p[0] < q[2] - 1 and q[0] < p[2] - 1 and p[1] < q[3] - 1 and q[1] < p[3] - 1]
+        pruefe(n, len(R) >= 9 and not U, f'{len(R)} Schilder, übereinander: {U}'); blick(pg, n + ' 2d'); klick(pg, '[data-radar="3d"]', 9000); blick(pg, n + ' 3d'); c.close()
     # Einer rollt, einer landet (25.12., 15:08): jeder hat immer sein Schild, keines liegt auf einem anderen, egal wie weit der Anflug ist
     def rolltLandet(km, gs):
         def f(F):
@@ -270,7 +275,7 @@ with sync_playwright() as p:
     # Landet nur einer, zählt die große Zahl oben die letzten drei Minuten auf die Sekunde herunter, genau wie das Schild bei mehreren
     for g in ('Handy', 'Laptop'):
         n = f'Countdown {g}'; print(n); c, pg = oeffne(b, 'wt_1704', g, aendern=anflug); g == 'Handy' and klick(pg, '#unten [data-tab=radar]', 900); lauf(pg, 4000)
-        z = lambda: re.fullmatch(r'(\d):(\d\d)\s*min', pg.inner_text('#talkopf h2').strip()); a = z(); lauf(pg, 5000); e = z(); s = lambda m: int(m[1]) * 60 + int(m[2]); pruefe(n, a and e and 3 <= s(a) - s(e) <= 8, f"zählt nicht herunter: {a and a[0]} dann {pg.inner_text('#talkopf')!r}"); blick(pg, n); c.close()
+        z = lambda: re.search(r' (\d):(\d\d)\s*min$', pg.evaluate("document.querySelector('#nTal .t1').textContent").strip()); a = z(); lauf(pg, 5000); e = z(); s = lambda m: int(m[1]) * 60 + int(m[2]); pruefe(n, a and e and 3 <= s(a) - s(e) <= 8, f"zählt nicht herunter: {a and a[0]} dann {e and e[0]}"); blick(pg, n); c.close()
     # Wer in Innsbruck steht, steht in allen Ansichten unter INN und liegt nirgends als Flieger darauf. Der Rest des Bildes richtet sich nur nach denen, die fliegen
     def steht(F):
         abgehoben(F); x = F['trk'][0]; x.update(lat=47.2581, lon=11.3498, alt=0, gs=0, vr=0, ground=True, at=F['t'] - 350, tr=[]); F['zu']['f'][F['zu']['p'][x['hex']]].pop('weg', None); F['aircraft'] = []
@@ -318,6 +323,10 @@ with sync_playwright() as p:
             klick(pg, f'[data-radar="{a}"]', 9000)
             r[a] = (pg.get_attribute('#scope' if a == '2d' else '#nDrei', 'data-aktiv') or '').split(','); blick(pg, n + ' ' + a)
         klick(pg, '[data-radar="tal"]', 3000); r['tal'] = pg.get_attribute('#nTal', 'data-lage').split(','); blick(pg, n + ' tal')
+        # Ein Inhalt für alle: was am Flieger steht, ist im Inntal, unter „Außerhalb“, in 2D und in 3D dasselbe (nur die Sekunden laufen weiter)
+        ohne = lambda x: re.sub(r'[\d:.,\s\u202f]+', '#', x); lies = lambda w: {h: [ohne(x) for x in L] for h, L in pg.evaluate("w=>[...document.querySelectorAll(w)].filter(e=>e.querySelector('.schild')).map(e=>[e.dataset.hex||e.querySelector('[data-hex]').dataset.hex,[...e.querySelectorAll('.schild text')].map(t=>t.textContent)])", w)}
+        S = lies('#nTal .tf,#nTal .fern b'); klick(pg, '[data-radar="2d"]', 2500); Z = lies('#scope [data-hex]'); d3 = ohne(pg.evaluate("document.querySelector('#nDrei canvas').getAttribute('aria-label')"))
+        pruefe(n, len(S) >= 2 and S.keys() <= Z.keys() and all(len(S[h]) >= 2 and S[h][:2] == Z[h][:2] and all(x in d3 for x in S[h][:2]) for h in S), f'Schilder zeigen Verschiedenes: {S} {Z} {d3}')
         pruefe(n, len(r['tal']) >= 2 and r['2d'] == r['3d'] == r['tal'], f'nicht jeder Aktive ist überall im Bild: {r}')
         c.close()
     # Datenquellen: was die Station zu Hause fragt und wer wann gebremst hat
@@ -343,7 +352,7 @@ with sync_playwright() as p:
     print('Zuordnung ohne Signal'); c, pg = oeffne(b, 'wt_1704', 'Handy'); lauf(pg, 1000)
     pg.evaluate("Date.now=(o=>()=>o()+200000)(Date.now)"); lauf(pg, 20000); blick(pg, 'Flieger ohne Signal'); c.close()
 
-    print('Ein Fenster ist kaputt'); c, pg = oeffne(b, 'wt_1704', 'Laptop', extra="const alt=SVGElement.prototype.getBoundingClientRect;Object.defineProperty(SVGTextContentElement.prototype,'getComputedTextLength',{value(){throw new Error('Test-Absturz')}})")
+    print('Ein Fenster ist kaputt'); c, pg = oeffne(b, 'wt_1704', 'Laptop', extra="Object.defineProperty(SVGElement.prototype,'style',{get(){throw new Error('Test-Absturz')}})")
     klick(pg, '[data-radar=tal]', 1500); t = pg.inner_text('#arr'); pruefe('kaputtes Fenster', 'Ankünfte' in t and 'LGW' in t and 'U2 8700' in pg.inner_text('#band'), 'die anderen Fenster stehen'); pruefe('kaputtes Fenster', any(a.startswith('POST') and a.endswith('/fehler') for a in pg.abrufe), 'Fehler wurde nicht gemeldet'); c.close()
 
     print('Server fällt aus'); c, pg = oeffne(b, 'wt_1704', 'Handy', server='weg'); lauf(pg, 5000); t = pg.inner_text('#app'); pruefe('Server weg', 'U2 8700' in t and 'nicht erreichbar' in t, t[:200]); blick(pg, 'Server weg')

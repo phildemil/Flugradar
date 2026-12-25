@@ -3,14 +3,13 @@
 // Daten, Zeiten, Karte und Inntal stehen in kern.js, radar.js, logik.js und lage.js, hier steht nur, wie es aussieht.
 const TAFEL=/[?&](tag|tafel)\b/.test(location.search);
 const N={form:'schmal',z:1,html:{},tab:TAFEL?'ci':'alles',radar:store.get('gelbRadar','auto'),karte:store.get('gelbKarte','2d'),bild:'2d',sicht:'2d',tipp:0,mehr:null,fr:{ci:false,arr:false,dep:false},mapInit:false,wetter:null,tafel:TAFEL,radH:0,talBis:0,thema:store.get('neuThema','auto'),wach:store.get('neuWach',false)};
-Object.assign(MASS,{lab:8.6,schrift:'B612,Verdana,sans-serif',schmal:'B612,Verdana,sans-serif'});
+Object.assign(MASS,{schrift:'B612,Verdana,sans-serif',schmal:'B612,Verdana,sans-serif'});
 const GLEICH=10;                                                        // so viele Minuten vorher gilt „schließt gleich“ und „öffnet gleich“
 const KNAPP=30;                                                         // ab so vielen Minuten vor Schluss steht die Restzeit dabei
 const GFL=`<svg viewBox="-7 -7 14 14" aria-hidden="true"><path d="${PLANE}" transform="rotate(180)" fill="currentColor"/></svg>`;
 const GAB=GFL.replace('rotate(180)','rotate(0)');                          // Nase nach oben: fliegt ab, nach unten: kommt
 const gNr=f=>String(f.flights[0]||'').replace(/\s0+(?=\d)/,' ');        // „OS 0677“ → „OS 677“, wie am Kofferanhänger
-// Am Radar steht bei Ankünften, wie lange es noch dauert, bei Abflügen die Flugnummer
-const nName=p=>{if(!p.fl)return pName(p);const o=nKurz(p.fl.place),e=p.fl.kind==='arr'&&!nAnk(p.fl).da?restSek(p):null;return gKreist(p)?o+' kreist':e!=null?`${o} ${tRest(e)||'jetzt'}`:`${o} ${gNr(p.fl)}`};
+const schildGr=()=>N.form==='schmal'?1:1.2;                              // Größe der Schilder, in allen Ansichten gleich
 const nSperr=(k='.nart')=>{const n=$(k);if(!n||!n.offsetWidth)return null;const q=n.getBoundingClientRect(),e=KARTE.getBoundingClientRect(),z=MASS.k;return q.bottom<=e.top||q.top>=e.bottom?null:[Math.max(10,(q.left-e.left)/z-4),(q.top-e.top)/z-4,(q.right-e.left)/z+4,(q.bottom-e.top)/z+4]};   // Platz der Knöpfe auf der Karte
 
 // ---------- Schlechtes Wetter: kreist er, ist er durchgestartet? ----------
@@ -129,13 +128,6 @@ function gSicht(){
  if(planes.some(gKreist))return N.karte;                                // wer kreist, ist im Inntal nicht zu sehen
  if(Date.now()-N.tipp<60000)return N.sicht;return nTalAktiv()?'tal':N.karte;
 }
-function gTalKopf(){                                                    // groß: wann der Nächste landet
- const L=tJetzt();if(L.length>1)return N.form==='schmal'?'':'<i></i>';  // bei mehreren steht alles auf dem Schild am Flieger, eine große Zahl darüber wäre zweideutig
- const q=L.find(q=>q.k==='arr'&&q.boden&&Date.now()-q.zeit<30000)||L.filter(q=>q.k==='arr'&&!q.boden&&q.eta!=null).sort((a,b)=>a.eta-b.eta)[0]||L.find(q=>q.k==='arr')||L[0];if(!q)return '';
- const [o,...n]=q.name.split(' '),r=q.eta==null?null:q.eta*60,nr=n.join(' ').replace(/\s0+(?=\d)/,' '),wo=q.p&&!q.boden?nBei(...livePos(q.p)):'';
- const g=q.p&&gDurch(q.p)?'Startet durch':q.k==='dep'?(q.boden?tRollt(q.gs):'Gestartet'):q.boden?'Gelandet':r==null?'Kommt':tRest(r).replace(/ (min|h)$/,'<small>$1</small>').replace('jetzt','')||'Landet';
- return `<h2 class="${/^\d/.test(g)?'zahl':g.length>10?'lang':''}">${g}</h2><p><b>${esc(o)}</b><span>${esc(nr)}${wo&&wo!=='unterwegs'?', '+wo:''}</span></p>`;
-}
 function gDanach(){                                                     // unter dem Inntal am Handy: links, wer als Nächstes startet, rechts, wer als Nächstes landet
  if(!data||!data.board)return '';const da=new Set(tJetzt().map(q=>q.p&&q.p.fl)),n=8;
  const A=nStand().an.filter(x=>!da.has(x.a)).slice(0,n).map(({a,w})=>{const d=Math.round((w.zeit-tOf(a.time))/60000),l=gLage(a);return gZeile(hmMs(w.zeit),a,l&&l.rot?l:{t:Math.abs(d)<5?'':`${nMin(Math.abs(d))} ${d>0?'später':'früher'}`})});
@@ -146,8 +138,8 @@ function gDanach(){                                                     // unter
 function gRadar(){
  const s=N.sicht=gSicht(),R=$('#radar');N.bild=s==='3d'?'3d':'2d';R.dataset.sicht=s;document.querySelectorAll('[data-radar]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.radar===N.radar)));
  if(s==='tal'){
-  const n=tJetzt().length;R.classList.toggle('kommt',n>0);R.classList.toggle('eins',n===1);sicher('Inntal Kopf',()=>nSet('talkopf',gTalKopf()));
-  if(N.form!=='schmal')N.radH=$('#talbox').clientHeight-$('#talkopf').offsetHeight+(N.form==='breit'?20:80);if(data)sicher('Inntal',nTal);
+  const n=tJetzt().length;R.classList.toggle('kommt',n>0);
+  if(N.form!=='schmal')N.radH=$('#talbox').clientHeight+(N.form==='breit'?20:80);if(data)sicher('Inntal',nTal);
  }else if(s==='3d')sicher('3D',dZeigen);
  else if(KARTE.clientWidth){
   if(!N.mapInit){N.mapInit=true;karteStart()}
@@ -236,5 +228,5 @@ for(const id of['#nEin','#nQu','#settings'])$(id).addEventListener('click',()=>g
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){for(const k of['#mehr','#nEin','#nQu'])gZu(k);setTimeout(gReiter)}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){nWach();nWetterHolen()}});document.addEventListener('fullscreenchange',gEinst);
 nThema();nWach();gForm();
-setInterval(()=>{if(!document.hidden)nZeichne()},2000);setInterval(()=>{if(!document.hidden&&N.sicht==='tal'&&$('#talkopf h2.zahl'))sicher('Inntal Kopf',()=>nSet('talkopf',gTalKopf()))},500);setInterval(()=>{nWetterHolen();nLandCheck()},30000);setTimeout(nWetterHolen,1500);
+setInterval(()=>{if(!document.hidden)nZeichne()},2000);setInterval(()=>{nWetterHolen();nLandCheck()},30000);setTimeout(nWetterHolen,1500);
 

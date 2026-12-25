@@ -1,6 +1,6 @@
 // ================= Kern: Daten holen, Zeiten rechnen, flache Karte =================
 // Der Server liefert alles fertig: Flugtafel, Flieger mit Spur und die Zuordnung Flugzeug ↔ Flug. Hier wird nur gerechnet, was angezeigt wird.
-const FASSUNG='4.10 · 25.12.2026';                                       // bei jeder Änderung erhöhen
+const FASSUNG='4.11 · 25.12.2026';                                       // bei jeder Änderung erhöhen
 const SERVER='https://flugradar.phildemil.workers.dev';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -345,7 +345,7 @@ const PLANE='M0 -6C1 -6 1.4 -5 1.4 -4L1.4 -1.2L6 1.6L6 3L1.4 1.8L1.1 4.4L2.6 5.6
 const view={cx:0,cy:0,u:1};   // Mitte in km (Ost/Süd positiv), u = km pro Bildschirmpixel
 let VW=400,VH=400,KM=null;    // Kartengröße in px, Geodaten in km
 const KARTE=$('#scopeBox');
-const MASS={k:1,lab:6.9,schrift:'Barlow,sans-serif',schmal:'"Barlow Condensed",sans-serif'};   // k = Vergrößerung der Karte am Bildschirm, lab = Breite eines Buchstabens; jede Ansicht hat ihre Schrift
+const MASS={k:1,schrift:'Barlow,sans-serif',schmal:'"Barlow Condensed",sans-serif'};   // k = Vergrößerung der Karte am Bildschirm. Jede Ansicht hat ihre Schrift
 function km(lat,lon){const d=dist(apt.lat,apt.lon,lat,lon),b=bearing(apt.lat,apt.lon,lat,lon)*R;return[Math.sin(b)*d,-Math.cos(b)*d]}
 function buildKm(){
  if(!GEO||KM)return;
@@ -388,24 +388,14 @@ function szene(){
  if(!raus&&da||SZ.raf)return;const v={...view},t0=performance.now(),S=t=>{const k=Math.min(1,Math.max(0,(t-t0)/900)),e=k*k*(3-2*k);if(!SZ.an||document.hidden){SZ.raf=0;return}view.cx=v.cx+(z.cx-v.cx)*e;view.cy=v.cy+(z.cy-v.cy)*e;view.u=v.u*(z.u/v.u)**e;renderScope();SZ.raf=k<1?requestAnimationFrame(S):0};SZ.raf=requestAnimationFrame(S);
 }
 function karteStart(){const s=KARTE;VW=s.clientWidth||400;VH=s.clientHeight||400;view.cx=0;view.cy=0;view.u=UMKREIS/(Math.min(VW,VH)/2-14)}
-let BUBS=[];
+let BUBS=[],KURZ=new Set();
 // Schlichte Beschriftung: nur die Flugnummer neben dem Flieger. Überlappt sie überall, bleibt sie weg
 // (außer beim ausgewählten Flieger). Die Beschriftung ist genauso anklickbar wie der Flieger.
-function label(x,y,anc,txt,force){
- const w=txt.length*MASS.lab+6;
- // Plätze rund um den Flieger: rechts/links, dann darüber/darunter versetzt. Der ausgewählte Flieger
- // bekommt seine Beschriftung immer – notfalls am ersten Platz, auch wenn dort schon etwas steht.
- // Steht die Nummer versetzt, verbindet eine feine Linie sie mit ihrem Flieger.
- const op=anc==='end'?'start':'end';
- const cand=[[anc,0],[op,0],[anc,-17],[anc,17],[op,-17],[op,17],[anc,-34],[anc,34],[op,-34],[op,34]];
- const rect=([a,dy])=>{const bx=Math.max(4,Math.min(VW-w-4,a==='end'?x-16-w:x+16));return{r:[bx,y+dy-11,bx+w,y+dy+6],a,dy}};
- let c=cand.map(rect).find(({r})=>r[1]>=2&&r[3]<=VH-2&&!BUBS.some(b=>!(r[2]<b[0]||r[0]>b[2]||r[3]<b[1]||r[1]>b[3])));
- if(!c&&force)c=rect(cand[0]);
- if(!c)return '';
- const r=c.r;BUBS.push(r);
- const lx=c.a==='end'?r[2]-2:r[0]+2,ly=r[1]+8;
- const lead=c.dy?`<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${lx.toFixed(1)}" y2="${ly.toFixed(1)}" stroke="var(--mapink)" stroke-width="1" opacity=".45"/>`:'';
- return `${lead}<rect x="${r[0].toFixed(1)}" y="${(r[1]-1).toFixed(1)}" width="${w.toFixed(1)}" height="19" fill="transparent" class="lbr"/><text x="${(r[0]+3).toFixed(1)}" y="${(r[1]+14).toFixed(1)}" font-size="${force?14:13}" font-weight="700" fill="var(--mapink)" stroke="var(--land)" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke" class="lab">${esc(txt)}</text>`;
+// Schild auf der flachen Karte. BUBS = was schon belegt ist
+function label(x,y,p,out,force){
+ const s=schildGr(),k=schildPlatz(x,y,schild(p),s,force?0:out||KURZ.has(p.hex)?1:0,VW,VH,r=>r[0]>=3&&r[2]<=VW-3&&r[1]>=3&&r[3]<=VH-3&&!stoesst(r,BUBS,2)),X=x+k.x,Y=y+k.y;
+ BUBS.push([X,Y,X+k.m.w,Y+k.m.h]);const nx=Math.max(X,Math.min(X+k.m.w,x)),ny=Math.max(Y,Math.min(Y+k.m.h,y));
+ return (k.fern?`<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${nx.toFixed(1)}" y2="${ny.toFixed(1)}" stroke="var(--mapink)" stroke-width="1" opacity=".5"/>`:'')+`<g class="schild" transform="translate(${X.toFixed(1)} ${Y.toFixed(1)})">${schildSvg(k.m,s)}</g>`;
 }
 // Weiches Gleiten: zwischen zwei Datenständen rechnen wir die Position aus Tempo und Kurs weiter (höchstens 60 s, nahe Innsbruck 25 s).
 // Weicht der neue Stand ab, fährt der Flieger etwas schneller oder langsamer, bis es passt – er springt nicht und fliegt nie rückwärts.
@@ -518,7 +508,7 @@ function renderScope(){
   }
   h+=INNZ;
   const hier=hierText(),hb=hierBreit(hier);if(ax>0&&ay>0&&ax<VW&&ay<VH)hier.forEach((t,i)=>{h+=`<text x="${ax.toFixed(1)}" y="${(ay+33+i*16).toFixed(1)}" text-anchor="middle" font-size="12.5" class="mapt hier" fill="var(--mapink)" stroke="var(--land)" stroke-width="4" paint-order="stroke">${esc(t)}</text>`});
-  const labels=[];BUBS=[[ax-19,ay-19,ax+19,ay+19],...(hier.length?[[ax-hb,ay+19,ax+hb,ay+24+hier.length*16]]:[]),...RINGS]; // Flughafen-Symbol, Ringbeschriftung, Knöpfe freihalten
+  KURZ=kurzeSchilder();const labels=[];BUBS=[[ax-19,ay-19,ax+19,ay+19],...(hier.length?[[ax-hb,ay+19,ax+hb,ay+24+hier.length*16]]:[]),...RINGS]; // Flughafen-Symbol, Ringbeschriftung, Knöpfe freihalten
   for(const {x,y} of items)BUBS.push([x-11,y-11,x+11,y+11]);           // Flieger selbst nicht überdecken
   for(const {p,k,x,y,out,dx,dy} of items){
    const sel=st.sel===p.hex,c=COL[k],rot=out?Math.atan2(dx,-dy)/R:(p.trk||0);
@@ -529,9 +519,7 @@ function renderScope(){
          :`<path class="fp" d="${PLANE}" fill="${c}" stroke="var(--bg)" stroke-width="1" stroke-linejoin="round" paint-order="stroke" transform="rotate(${rot.toFixed(0)}) scale(${k==='oth'?1.2:1.9})"/>`;
    h+=`</g>`;
    if(k!=='oth'||sel){
-    const l1=nName(p)+zusatz(p);
-    const anc=x>VW*.6?'end':'start';
-    labels.push({sel,p,s:()=>`<g class="pt ${k}" data-hex="${esc(p.hex)}" style="cursor:pointer"${p.ghost?' opacity=".55"':''}>${label(x,y,anc,l1,sel)}</g>`});
+    labels.push({sel,p,s:()=>`<g class="pt ${k}" data-hex="${esc(p.hex)}" style="cursor:pointer"${p.ghost?' opacity=".55"':''}>${label(x,y,p,out,sel)}</g>`});
    }
   }
   // ausgewählter Flieger zuerst, damit seine Beschriftung sicher Platz bekommt

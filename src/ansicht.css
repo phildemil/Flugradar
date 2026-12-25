@@ -2,8 +2,8 @@
 @font-face{font-family:B612;font-weight:400;font-display:swap;src:url(fonts/b612-latin-400-normal.woff2) format("woff2")}
 @font-face{font-family:B612;font-weight:700;font-display:swap;src:url(fonts/b612-latin-700-normal.woff2) format("woff2")}
 /* g Hintergrund, w Zeile, i Schrift, y Gelb, yi Schrift auf Gelb, s/si „schließt gleich“, rot Störung (je Untergrund eigenes Rot, damit es lesbar bleibt), la/lt Schild am Radar */
-:root{color-scheme:light dark;--g:#dde1e2;--w:#fff;--i:#111315;--m:#50565b;--l:#bfc6c9;--y:#ffc800;--yi:#111315;--s:#111315;--si:#ffc800;--rot:#b3001b;--rots:#ff8f9a;--nav:#111315;--navi:#fff;--karte:#eef1f2;--see:#cddadf;--netz:#a4adb1;--schr:#5c6569;--ank:#111315;--abf:#5f6f7b;--la:#111315;--lt:#ffc800;--ld:#fff;--ldt:#111315;--welle:#fff}
-@media (prefers-color-scheme:dark){:root{--g:#17191b;--w:#2a2e31;--i:#f3f4f4;--m:#a9b0b4;--l:#454b4f;--s:#fff;--si:#111315;--rot:#ff8f9a;--rots:#b3001b;--nav:#000;--karte:#22272a;--see:#151a1d;--netz:#4d565b;--schr:#99a3a8;--ank:#ffc800;--abf:#b4c0c7;--la:#ffc800;--lt:#111315;--ld:#3a4145;--ldt:#f3f4f4;--welle:#a9b0b4}}
+:root{color-scheme:light dark;--g:#dde1e2;--w:#fff;--i:#111315;--m:#50565b;--l:#bfc6c9;--y:#ffc800;--yi:#111315;--s:#111315;--si:#ffc800;--rot:#b3001b;--rots:#ff8f9a;--nav:#111315;--navi:#fff;--karte:#eef1f2;--see:#cddadf;--netz:#a4adb1;--schr:#5c6569;--ank:#111315;--abf:#5f6f7b;--welle:#fff}
+@media (prefers-color-scheme:dark){:root{--g:#17191b;--w:#2a2e31;--i:#f3f4f4;--m:#a9b0b4;--l:#454b4f;--s:#fff;--si:#111315;--rot:#ff8f9a;--rots:#b3001b;--nav:#000;--karte:#22272a;--see:#151a1d;--netz:#4d565b;--schr:#99a3a8;--ank:#ffc800;--abf:#b4c0c7;--welle:#a9b0b4}}
 /* Namen, die Kern und Karte erwarten */
 :root,.scope,#radar{--bg:var(--g);--panel:var(--w);--ink:var(--i);--mute:var(--m);--line:var(--l);--soft:var(--w);--open:var(--i);--arr:var(--ank);--dep:var(--abf);--land:var(--karte);--sea:var(--see);--river:var(--netz);--ctry:var(--netz);--geo:var(--netz);--geotxt:var(--schr);--mapink:var(--i);--mapink2:var(--m);--oth:var(--schr)}
 *{box-sizing:border-box;min-width:0;scrollbar-width:thin;scrollbar-color:var(--l) transparent}
@@ -17,7 +17,7 @@ h1,h2,h3,p,ul,dl,dd{margin:0;padding:0}ul{list-style:none}a{color:inherit}[hidde
 /* ---------- Aufbau ---------- */
 #app{height:100%;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto}
 #kopf{grid-row:1}#staleBoard{grid-row:2;margin:0 14px 10px;padding:9px 12px;background:var(--w);font-size:14px}#haupt{grid-row:3;min-height:0}#unten{grid-row:4}
-#haupt>section{display:none}#nTal,#talkopf,#danach{min-height:0}
+#haupt>section{display:none}#nTal,#danach{min-height:0}
 .rad{display:grid;place-items:center;width:40px;height:40px}.rad svg{width:26px;height:26px}
 /* Handy */
 .schmal #kopf{display:flex;align-items:center;padding:calc(env(safe-area-inset-top) + 8px) 14px 6px;gap:6px}.schmal #oben,.schmal #wann{display:none}
@@ -99,12 +99,10 @@ p.tl{height:3.2em;margin:0;color:var(--m)}.tl>*{font-size:2.2em;white-space:nowr
 /* Inntal: gelb, sobald jemand kommt */
 #talbox{background:var(--karte);--bg:var(--karte);--ink:var(--i);--arr:var(--ank);--dep:var(--ank);--liarr:var(--w);--lidep:var(--w)}
 .kommt #talbox{background:var(--y);--bg:var(--y);--ink:var(--yi);--arr:var(--yi);--dep:#fff;--mute:#4a3d00;--liarr:#fff3bf;--lidep:#fff3bf;color:var(--yi)}
-.schmal #talkopf:not(:empty){padding:14px 14px 0}.weit #talkopf:not(:empty){padding:56px 24px 0}#talkopf h2{font-size:46px;line-height:1;padding:0}#talkopf h2.zahl{font-size:88px}#talkopf h2.lang{font-size:38px}#talkopf small{font-size:26px;margin-left:9px}#talkopf p{display:flex;flex-direction:column;margin-top:8px}#talkopf b{font-size:24px}#talkopf p span{font-size:16px;margin-top:2px}
-.weit #talkopf:not(:empty){display:flex;align-items:baseline;gap:26px}.weit #talkopf h2.zahl{font-size:64px}.weit #talkopf p{flex-direction:row;gap:12px;align-items:baseline}
 #nTal{flex:1;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden}.weit #nTal{padding:0 28px 10px}.breit #nTal{padding:0 20px 10px}#nTal svg{display:block;width:100%;height:auto;max-height:100%}
-#nTal text{font-family:B612,Verdana,sans-serif}.eins #nTal .tx,#nTal .wel{display:none}
-/* Schilder wie auf der Karte: Ankunft schwarz mit gelber Schrift, Abflug weiß mit schwarzer. Auch der Flieger selbst ist beim Abflug weiß */
-#nTal .lb{fill:var(--yi)}#nTal .dep .lb{fill:#fff}#nTal .tx text{stroke:none;fill:var(--y)}#nTal .tx .t3{fill:#fff}#nTal .dep .tx text{fill:var(--yi)}#nTal .dep .fz>path:not(.licht){stroke:var(--yi);stroke-width:1}
+#nTal text{font-family:B612,Verdana,sans-serif}#nTal .wel{display:none}
+/* Schilder, in allen Ansichten gleich: Ankunft schwarz mit gelber Schrift, Abflug weiß mit schwarzer. Auch der Flieger selbst ist beim Abflug weiß */
+.schild text{font-family:B612,Verdana,sans-serif;stroke:none;fill:var(--y)}.schild .t1{font-weight:700}.schild .t3{fill:#fff}.schild .lb{fill:var(--yi);stroke:var(--y);stroke-width:1.5}.dep .schild .lb{fill:#fff;stroke:none}.dep .schild text{fill:var(--yi)}#nTal .dep .fz>path:not(.licht){stroke:var(--yi);stroke-width:1}
 .kommt #talbox .dep .ziel,.kommt #talbox .dep .lot{stroke:var(--yi)}.kommt #talbox .dep .fuss{fill:var(--yi)}
 #nTal .orte g{transition:opacity .5s}#nTal .tf,#nTal .tb{animation:tein .7s both}#nTal .tf.weg,#nTal .tb.weg{opacity:0;transition:opacity .8s;animation:none}#nTal .tf>*,#nTal .tb>*{transition:opacity .4s}#nTal .fz{cursor:pointer}#nTal .licht,#nTal .rad{transition:opacity .9s}#nTal .tb.da .sp{opacity:0;transition:opacity 1.6s}
 #nTal .rad{display:inline}#nTal .frei{opacity:0;transition:opacity .8s;pointer-events:none}#nTal .leer .frei{opacity:1}#nTal .ziel{animation:tfluss .9s linear infinite}#nTal .lauf{opacity:0}#nTal .lauf.an{opacity:1}#nTal .lauf circle{opacity:.22}#nTal .lauf.an circle{animation:tlauf 1.15s linear infinite}
@@ -115,7 +113,7 @@ p.tl{height:3.2em;margin:0;color:var(--m)}.tl>*{font-size:2.2em;white-space:nowr
 #danach{background:var(--g);flex:1;padding-bottom:18px}.weit #danach,#danach:empty{display:none}#smsg:empty{display:none}#smsg{flex:none;font-weight:700}
 /* Karte: Ankünfte im schwarzen Schild, Abflüge im weißen */
 .scope{position:relative;overflow:hidden;touch-action:none;cursor:grab;background:var(--land)}.scope.drag{cursor:grabbing}.scope svg{position:absolute;inset:0;width:100%;height:100%;display:block;user-select:none;-webkit-user-select:none}.scope text{font-family:B612,Verdana,sans-serif}
-.pt.arr .lbr{fill:var(--la)}.pt.arr .lab{fill:var(--lt);stroke:none}.pt.dep .lbr{fill:var(--ld);stroke:var(--ldt);stroke-width:1}.pt.dep .lab{fill:var(--ldt);stroke:none}.pt.arr .fp{stroke:var(--y);stroke-width:2.2}.pt.dep .fp{stroke:var(--w);stroke-width:1.6}
+.pt.arr .fp{stroke:var(--y);stroke-width:2.2}.pt.dep .fp{stroke:var(--w);stroke-width:1.6}
 .mctl{position:absolute;z-index:3;right:10px;top:10px;display:flex;background:var(--nav);color:var(--navi)}.weit .mctl{right:0;top:0;zoom:var(--z)}.mctl button{width:42px;height:42px;display:grid;place-items:center}.weit .mctl button{height:40px}.mctl svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 #nMap:not(.weg) #zhome,.schmal #zin,.schmal #zout,.schmal #nMap:not(.weg) .mctl{display:none}
 #nDrei{position:relative;background:var(--karte);touch-action:none;cursor:grab}#nDrei canvas{display:block;width:100%;height:100%}
@@ -146,4 +144,4 @@ p.tl{height:3.2em;margin:0;color:var(--m)}.tl>*{font-size:2.2em;white-space:nowr
 body[data-form=schmal] #nEin,body[data-form=schmal] #nQu,body[data-form=schmal] #settings{bottom:var(--leiste,0)}body[data-form=schmal] #nEin .blatt,body[data-form=schmal] #nQu .blatt{max-width:none;padding-bottom:20px}body[data-form=schmal] .sbw{padding-bottom:12px}
 
 /* Wer gerade fliegt oder rollt, aber nicht im Tal ist */
-#nTal .fern{flex:none;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;line-height:1.35;color:var(--mute);padding:8px 14px 10px}#nTal .fern:empty{display:none}#nTal .fern b{font-weight:400;cursor:pointer;color:#fff}#nTal .fern b.arr{color:var(--y)}.weit #nTal .fern{padding:8px 0 0}.kommt #talbox .fern b,.kommt #talbox .fern b.arr{color:var(--yi);font-weight:700}
+#nTal .fern{flex:none;display:flex;flex-wrap:wrap;gap:6px 10px;font-size:14px;line-height:1.35;color:var(--mute);padding:8px 14px 10px}#nTal .fern:empty{display:none}#nTal .fern{align-items:center}#nTal .fern b{cursor:pointer}#nTal .fern svg{width:auto;height:auto;max-height:none}.weit #nTal .fern{padding:8px 0 0}
