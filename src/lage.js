@@ -46,7 +46,9 @@ function lage(){
 }
 const aktive=()=>lage().filter(q=>q.p&&AKTIV.has(q.z)),imBild=()=>aktive().map(q=>q.p);
 const lageVon=p=>p&&lage().find(q=>q.p===p)||null,amBild=()=>lage().filter(q=>q.p);
-const hierText=()=>{const L=lage().filter(q=>q.z==='steht').map(q=>q.f);return [...L.slice(0,3).map(f=>nKurz(f.place)+' '+f.flights[0]+' steht'),...(L.length>3?[`und ${L.length-3} weitere`]:[])]};
+// Gate zu und kein Signal: Er kann noch stehen oder schon rollen. Das sagen wir so, statt „steht“ zu behaupten
+const standWort=f=>/gate ?geschl/i.test(f.info||'')&&!(f.p&&posAge(f.p)<=STUMM)?'ohne Signal':'steht';
+const hierText=()=>{const L=lage().filter(q=>q.z==='steht').map(q=>q.f);return [...L.slice(0,3).map(f=>nKurz(f.place)+' '+f.flights[0]+' '+standWort(f)),...(L.length>3?[`und ${L.length-3} weitere`]:[])]};
 // Sekunden bis zur Landung, ruhig nachgeführt: überall dieselbe Zahl
 function restSek(p){
  const e=p&&!p.ground?nEta(p):null;if(e==null)return null;const now=Date.now(),z=now+Math.max(0,e)*60000,o=LANDET.get(p.hex);

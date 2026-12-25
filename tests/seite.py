@@ -259,6 +259,8 @@ with sync_playwright() as p:
     # Wer in Innsbruck steht, steht in allen Ansichten unter INN und liegt nirgends als Flieger darauf. Der Rest des Bildes richtet sich nur nach denen, die fliegen
     def steht(F):
         abgehoben(F); x = F['trk'][0]; x.update(lat=47.2581, lon=11.3498, alt=0, gs=0, vr=0, ground=True, at=F['t'] - 350, tr=[]); F['zu']['f'][F['zu']['p'][x['hex']]].pop('weg', None); F['aircraft'] = []
+        for f in F['board']['departures']:
+            if 'EW 9715' in f['flights']: f['info'] = 'letzter Aufruf'
     for g in ('Handy', 'Handy klein', 'Laptop'):
         n = f'Steht in Innsbruck {g}'; print(n); c, pg = oeffne(b, 'wt_1704', g, aendern=steht); g != 'Laptop' and klick(pg, '#unten [data-tab=radar]', 900)
         klick(pg, '[data-radar="2d"]', 2500); t = pg.evaluate("[...document.querySelectorAll('#scope .hier')].map(e=>e.textContent).join()"); pruefe(n, 'EW 9715 steht' in t and not pg.evaluate("document.querySelectorAll('#scope .pt.dep .fp').length"), f'2D: {t!r}'); blick(pg, n + ' 2d')
@@ -266,6 +268,14 @@ with sync_playwright() as p:
         r = pg.evaluate("(()=>{const s=document.querySelector('#nTal svg').getBoundingClientRect();return ['f1','f2','f3'].map(k=>document.querySelector('#nTal .'+k).getBoundingClientRect()).every(q=>q.left>=s.left-1&&q.right<=s.right+1)})()"); pruefe(n, r, 'Inntal: Text ist abgeschnitten'); blick(pg, n + ' tal'); c.close()
     # Eine Lage, drei Ansichten: 2D und 3D zeichnen genau dieselben Flieger und dieselben Schilder unter INN, das Inntal nur welche davon. Geprüft wird, was wirklich gezeichnet ist
     def lande(F): x = anflug(F); gelandet(F, x)
+    # Gate zu, aber kein Signal: „ohne Signal“, nicht „steht“, denn er kann schon rollen
+    def stumm(F):
+        steht(F)
+        for f in F['board']['departures']:
+            if 'EW 9715' in f['flights']: f['info'] = 'Gate geschlossen'
+    for g in ('Handy', 'Laptop'):
+        n = f'Gate zu ohne Signal {g}'; print(n); c, pg = oeffne(b, 'wt_1704', g, aendern=stumm); g != 'Laptop' and klick(pg, '#unten [data-tab=radar]', 900)
+        klick(pg, '[data-radar="2d"]', 2500); t = pg.evaluate("[...document.querySelectorAll('#scope .hier')].map(e=>e.textContent).join()"); pruefe(n, 'EW 9715 ohne Signal' in t and 'EW 9715 steht' not in t, t); blick(pg, n); c.close()
     LAGEN = [('wt_1704', None, 'wie er ist'), ('sa_1220', None, 'Samstag'), ('wt_1704', zwei, 'steigt und landet'), ('wt_1704', steht, 'steht'), ('wt_1704', anflug, 'Anflug'), ('wt_1704', lande, 'eben gelandet'), ('wt_1704', abgehoben, 'abgehoben'), ('wt_1704', lambda F: (abgehoben(F), F['trk'][0].update(lat=47.2595, lon=11.351, alt=0, gs=9, vr=0, ground=True, tr=[]), F['zu']['f'][F['zu']['p'][F['trk'][0]['hex']]].pop('weg', None)), 'rollt')]
     for F, ae, was in LAGEN:
         for g in ('Handy', 'Laptop'):
