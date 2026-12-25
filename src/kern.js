@@ -1,6 +1,6 @@
 // ================= Kern: Daten holen, Zeiten rechnen, flache Karte =================
 // Der Server liefert alles fertig: Flugtafel, Flieger mit Spur und die Zuordnung Flugzeug ↔ Flug. Hier wird nur gerechnet, was angezeigt wird.
-const FASSUNG='4.7 · 25.12.2026';                                       // bei jeder Änderung erhöhen
+const FASSUNG='4.8 · 25.12.2026';                                       // bei jeder Änderung erhöhen
 const SERVER='https://flugradar.phildemil.workers.dev';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -475,7 +475,7 @@ function renderScope(){
  if(KM){
   // Ortsnamen weichen den Fliegern und ihren Nummern aus (die sind wichtiger)
   const PL=[];for(const p of planes){if(kindOf(p)==='oth'&&!st.others)continue;const [kx,ky]=km(p.lat,p.lon),x=px(kx),y=py(ky);if(x>0&&y>0&&x<VW&&y<VH)PL.push([x-95,y-16,x+95,y+16])}
-  const placed=[[ax-20,ay-20,ax+20,ay+20],...RINGS,...CTRY,...PL];let n=0;
+  const H=hierText(),hb=hierBreit(H),placed=[[ax-20,ay-20,ax+20,ay+20],...(H.length?[[ax-hb,ay+19,ax+hb,ay+24+H.length*16]]:[]),...RINGS,...CTRY,...PL];let n=0;
   for(const c of KM.cities){
    if(n>=12)break;
    const x=px(c.x),y=py(c.y);if(x<6||y<14||x>VW-60||y>VH-6)continue;
@@ -516,8 +516,8 @@ function renderScope(){
    h+=`<defs><radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${Math.round(Math.max(VW,VH)*.6)}"><stop offset="0" stop-color="${COL[k]}" stop-opacity=".95"/><stop offset="1" stop-color="${COL[k]}" stop-opacity="${k==='oth'?.15:.35}"/></radialGradient></defs><g class="spur" fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="${d}" stroke="var(--land)" stroke-width="${br+3}" opacity=".7"/><path class="sl" d="${d}" stroke="url(#${id})" stroke-width="${br}"/></g>`;
   }
   h+=INNZ;
-  const hier=hierText(),hb=Math.max(0,...hier.map(t=>t.length))*6.9;if(ax>0&&ay>0&&ax<VW&&ay<VH)hier.forEach((t,i)=>{h+=`<text x="${ax.toFixed(1)}" y="${(ay+33+i*16).toFixed(1)}" text-anchor="middle" font-size="12.5" class="mapt hier" fill="var(--mapink)" stroke="var(--land)" stroke-width="4" paint-order="stroke">${esc(t)}</text>`});
-  const labels=[];BUBS=[[ax-19,ay-19,ax+19,ay+19],...(hier.length?[[ax-hb/2,ay+19,ax+hb/2,ay+24+hier.length*16]]:[]),...RINGS]; // Flughafen-Symbol, Ringbeschriftung, Knöpfe freihalten
+  const hier=hierText(),hb=hierBreit(hier);if(ax>0&&ay>0&&ax<VW&&ay<VH)hier.forEach((t,i)=>{h+=`<text x="${ax.toFixed(1)}" y="${(ay+33+i*16).toFixed(1)}" text-anchor="middle" font-size="12.5" class="mapt hier" fill="var(--mapink)" stroke="var(--land)" stroke-width="4" paint-order="stroke">${esc(t)}</text>`});
+  const labels=[];BUBS=[[ax-19,ay-19,ax+19,ay+19],...(hier.length?[[ax-hb,ay+19,ax+hb,ay+24+hier.length*16]]:[]),...RINGS]; // Flughafen-Symbol, Ringbeschriftung, Knöpfe freihalten
   for(const {x,y} of items)BUBS.push([x-11,y-11,x+11,y+11]);           // Flieger selbst nicht überdecken
   for(const {p,k,x,y,out,dx,dy} of items){
    const sel=st.sel===p.hex,c=COL[k],rot=out?Math.atan2(dx,-dy)/R:(p.trk||0);

@@ -275,7 +275,8 @@ with sync_playwright() as p:
             if 'EW 9715' in f['flights']: f['info'] = 'Gate geschlossen'
     for g in ('Handy', 'Laptop'):
         n = f'Gate zu ohne Signal {g}'; print(n); c, pg = oeffne(b, 'wt_1704', g, aendern=stumm); g != 'Laptop' and klick(pg, '#unten [data-tab=radar]', 900)
-        klick(pg, '[data-radar="2d"]', 2500); t = pg.evaluate("[...document.querySelectorAll('#scope .hier')].map(e=>e.textContent).join()"); pruefe(n, 'EW 9715 ohne Signal' in t and 'EW 9715 steht' not in t, t); blick(pg, n); c.close()
+        klick(pg, '[data-radar="2d"]', 2500); t = pg.evaluate("[...document.querySelectorAll('#scope .hier')].map(e=>e.textContent).join()"); pruefe(n, 'EW 9715 ohne Signal' in t and 'EW 9715 steht' not in t, t)
+        r = pg.evaluate("(()=>{const q=e=>e.getBoundingClientRect(),H=[...document.querySelectorAll('#scope .hier')].map(q);return [...document.querySelectorAll('#scope .mapt:not(.hier)')].filter(e=>H.some(h=>{const b=q(e);return b.right>h.left&&b.left<h.right&&b.bottom>h.top+2&&b.top<h.bottom-2})).map(e=>e.textContent)})()"); pruefe(n, not r, f'liegt unter dem Schild: {r}'); blick(pg, n); c.close()
     LAGEN = [('wt_1704', None, 'wie er ist'), ('sa_1220', None, 'Samstag'), ('wt_1704', zwei, 'steigt und landet'), ('wt_1704', steht, 'steht'), ('wt_1704', anflug, 'Anflug'), ('wt_1704', lande, 'eben gelandet'), ('wt_1704', abgehoben, 'abgehoben'), ('wt_1704', lambda F: (abgehoben(F), F['trk'][0].update(lat=47.2595, lon=11.351, alt=0, gs=9, vr=0, ground=True, tr=[]), F['zu']['f'][F['zu']['p'][F['trk'][0]['hex']]].pop('weg', None)), 'rollt')]
     for F, ae, was in LAGEN:
         for g in ('Handy', 'Laptop'):

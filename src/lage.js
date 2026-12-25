@@ -48,6 +48,7 @@ const aktive=()=>lage().filter(q=>q.p&&AKTIV.has(q.z)),imBild=()=>aktive().map(q
 const lageVon=p=>p&&lage().find(q=>q.p===p)||null,amBild=()=>lage().filter(q=>q.p);
 // Gate zu und kein Signal: Er kann noch stehen oder schon rollen. Das sagen wir so, statt „steht“ zu behaupten
 const standWort=f=>/gate ?geschl/i.test(f.info||'')&&!(f.p&&posAge(f.p)<=STUMM)?'ohne Signal':'steht';
+const hierBreit=H=>Math.max(0,...H.map(t=>t.length))*3.6;           // halbe Breite der Schilder unter INN: so viel bleibt frei
 const hierText=()=>{const L=lage().filter(q=>q.z==='steht').map(q=>q.f);return [...L.slice(0,3).map(f=>nKurz(f.place)+' '+f.flights[0]+' '+standWort(f)),...(L.length>3?[`und ${L.length-3} weitere`]:[])]};
 // Sekunden bis zur Landung, ruhig nachgeführt: überall dieselbe Zahl
 function restSek(p){
