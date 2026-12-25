@@ -219,7 +219,7 @@ with sync_playwright() as p:
         klick(pg, '#unten [data-tab=radar]' if g == 'Handy' else '[data-tab=radar]', 900)
         lauf(pg, 3000); im = "(()=>{const e=document.querySelector('#nTal svg');return !!e&&e.getClientRects().length>0})()"; pruefe(n, not pg.evaluate(im), 'Inntal schon ohne Signal')
         H['F']['rx'].update(at=H['F']['t'], gs=0); H['F']['trk'] = [H['F']['rx']]; lauf(pg, 16000); pruefe(n, not pg.evaluate(im), 'Inntal, obwohl er mit Signal noch am Platz steht')
-        H['F']['rx'].update(gs=9, at=H['F']['t'] + 18); H['F']['um'] = H['F']['t'] + 18; lauf(pg, 20000); t = pg.evaluate("document.querySelector('#nTal .t1')?.textContent"); pruefe(n, pg.evaluate(im) and t == 'DUS rollt zum Start', f'kein Inntal beim ersten Signal: {t}'); blick(pg, n)
+        H['F']['rx'].update(gs=9, at=H['F']['t'] + 18); H['F']['zu']['f'][next(k for k in H['F']['zu']['f'] if k.startswith('dep:EW 9715'))]['fahrt'] = H['F']['t'] + 18; H['F']['um'] = H['F']['t'] + 18; lauf(pg, 20000); t = pg.evaluate("document.querySelector('#nTal .t1')?.textContent"); pruefe(n, pg.evaluate(im) and t == 'DUS rollt zum Start', f'kein Inntal beim ersten Signal: {t}'); blick(pg, n)
         x = H['F']['rx']; x.update(lat=47.256, lon=11.3, alt=4000, gs=165, vr=2500, trk=270, ground=False, at=H['F']['t'] + 28); lauf(pg, 16000); pruefe(n, pg.evaluate(im), 'im Steigflug über Zirl fehlt das Inntal')
         x.update(lat=47.2933, lon=11.128, alt=10025, trk=310, gs=240, at=H['F']['t'] + 46); H['F']['um'] = H['F']['t'] + 46; lauf(pg, 18000); pruefe(n, not pg.evaluate(im), 'aus dem Tal hinaus, aber noch immer das Inntal'); c.close()
     # Fremden Flieger antippen, dann „Nur Innsbruck“: sein Fenster muss mit ihm verschwinden. Ein eigener Flieger bleibt gewählt
@@ -277,7 +277,14 @@ with sync_playwright() as p:
         n = f'Gate zu ohne Signal {g}'; print(n); c, pg = oeffne(b, 'wt_1704', g, aendern=stumm); g != 'Laptop' and klick(pg, '#unten [data-tab=radar]', 900)
         klick(pg, '[data-radar="2d"]', 2500); t = pg.evaluate("[...document.querySelectorAll('#scope .hier')].map(e=>e.textContent).join()"); pruefe(n, 'EW 9715 ohne Signal' in t and 'EW 9715 steht' not in t, t)
         r = pg.evaluate("(()=>{const q=e=>e.getBoundingClientRect(),H=[...document.querySelectorAll('#scope .hier')].map(q);return [...document.querySelectorAll('#scope .mapt:not(.hier)')].filter(e=>H.some(h=>{const b=q(e);return b.right>h.left&&b.left<h.right&&b.bottom>h.top+2&&b.top<h.bottom-2})).map(e=>e.textContent)})()"); pruefe(n, not r, f'liegt unter dem Schild: {r}'); blick(pg, n); c.close()
-    LAGEN = [('wt_1704', None, 'wie er ist'), ('sa_1220', None, 'Samstag'), ('wt_1704', zwei, 'steigt und landet'), ('wt_1704', steht, 'steht'), ('wt_1704', anflug, 'Anflug'), ('wt_1704', lande, 'eben gelandet'), ('wt_1704', abgehoben, 'abgehoben'), ('wt_1704', lambda F: (abgehoben(F), F['trk'][0].update(lat=47.2595, lon=11.351, alt=0, gs=9, vr=0, ground=True, tr=[]), F['zu']['f'][F['zu']['p'][F['trk'][0]['hex']]].pop('weg', None)), 'rollt')]
+    # Einmal losgerollt: ohne Signal bleibt es überall bei „rollt“, nirgends steht wieder „steht“ oder „ohne Signal“
+    def rolltStumm(F):
+        stumm(F); F['trk'][0].update(gs=12, at=F['t'] - 360); F['zu']['f'][F['zu']['p'][F['trk'][0]['hex']]]['fahrt'] = F['t'] - 360
+    for g in ('Handy', 'Laptop'):
+        n = f'Rollt ohne Signal {g}'; print(n); c, pg = oeffne(b, 'wt_1704', g, aendern=rolltStumm); klick(pg, '#unten [data-tab=radar]' if g == 'Handy' else '[data-tab=radar]', 900); lauf(pg, 3000)
+        t = pg.evaluate("document.querySelector('#nTal .t1')?.textContent"); pruefe(n, t == 'DUS rollt zum Start', f'Auto zeigt nicht, dass er rollt: {t}'); blick(pg, n)
+        klick(pg, '[data-radar="2d"]', 2500); t = pg.evaluate("document.querySelector('#scope').textContent"); pruefe(n, 'EW 9715' in t and 'EW 9715 steht' not in t and 'ohne Signal' not in t, f'2D: {t[-300:]}'); blick(pg, n + ' 2d'); c.close()
+    LAGEN = [('wt_1704', None, 'wie er ist'), ('sa_1220', None, 'Samstag'), ('wt_1704', zwei, 'steigt und landet'), ('wt_1704', steht, 'steht'), ('wt_1704', anflug, 'Anflug'), ('wt_1704', lande, 'eben gelandet'), ('wt_1704', abgehoben, 'abgehoben'), ('wt_1704', lambda F: (abgehoben(F), F['trk'][0].update(lat=47.2595, lon=11.351, alt=0, gs=9, vr=0, ground=True, tr=[]), (lambda z: (z.pop('weg', None), z.update(fahrt=F['t'] - 5)))(F['zu']['f'][F['zu']['p'][F['trk'][0]['hex']]])), 'rollt'), ('wt_1704', rolltStumm, 'rollt, Signal seit sechs Minuten weg')]
     for F, ae, was in LAGEN:
         for g in ('Handy', 'Laptop'):
             n = f'Gleiche Lage {was} {g}'; print(n); c, pg = oeffne(b, F, g, **({'aendern': ae} if ae else {})); g == 'Handy' and klick(pg, '#unten [data-tab=radar]', 900); r = {}

@@ -100,7 +100,7 @@ const nFrei=f=>/gestar ?tet|abgeflogen/i.test(f.info||'')||!!(f.kind==='dep'&&f.
 // Was macht der Flieger gerade? Steigflug, unterwegs, Sinkflug, Landeanflug, gelandet: für beide Richtungen gleich gerechnet
 function nPhase(f){
  const p=f&&nP(f),dep=f&&f.kind==='dep';if(!p||p.ghost||dep&&!nFrei(f))return null;
- if(p.ground)return nAmZiel(f)?{t:'gelandet '+hmMs(f.zu&&f.zu.ziel?f.zu.ziel*1000:Date.now()),da:true}:!dep&&p.d>15?{t:p.gs>45?'startet':p.gs>3?'rollt zum Start':'noch am Boden'}:null;
+ if(p.ground)return nAmZiel(f)?{t:'gelandet '+hmMs(f.zu&&f.zu.ziel?f.zu.ziel*1000:Date.now()),da:true}:!dep&&p.d>15?{t:rollt(p)?p.gs>45?'startet':'rollt zum Start':'noch am Boden'}:null;
  if(!dep&&nAnk(f).da)return null;                                        // steht schon als gelandet da, auch wenn das letzte Signal noch aus der Luft ist
  const l=placeLL(f.place),dl=l?dist(p.lat,p.lon,l[0],l[1]):null,hin=dep?dl:p.d,her=dep?p.d:dl,vr=p.vr||0;
  if(hin!=null&&hin<45&&nM(p.alt)<3800&&vr<300&&(her==null||her>hin))return{t:'im Landeanflug'};

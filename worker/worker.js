@@ -764,6 +764,13 @@ function zuordnen(z, q) {
     else if (!p.ground && p.age > 45 && p.d < 8 && p.alt < 4500 && !(p.vr > 200)) { const l = p.at + p.d / (Math.max(p.gs || 0, 90) * 1.852 / 3600); if (l * 1000 <= now) { o.land = Math.round(l); o.lq = 'Signal'; } }
     if (o.land) sag(zuId('A', f) + ' gelandet (' + o.lq + ')');
   }
+  // Rollt er? Es zählt nur echte Bewegung: über 40 m von dort weg, wo er stand, oder mindestens 4 Knoten. Gemerkt wird, wann er sich zuletzt bewegt hat (o.fahrt).
+  // So bleibt es in der App bei „rollt“, auch wenn das Bodensignal zwischendurch weg ist. Das Hereinrollen nach einer Landung zählt nicht (12 Minuten)
+  const rollen = (o, p, ab) => {
+    if (!p || !p.ground || p.at < ab || o.st && p.at <= o.st[2]) return; const l = ((trk[o.hex] || {}).p || []).filter(q => q[3] > 0).pop(); if (l && p.at < l[2] + 720) return;
+    if (p.gs >= 4 || o.st && distKm(o.st[0], o.st[1], p.lat, p.lon) > 0.04) { o.fahrt = Math.round(p.at); o.st = null; } if (!o.st) o.st = [p.lat, p.lon, p.at]; else o.st[2] = p.at;
+  };
+  for (const f of A) { const o = m[zuId('A', f)], p = o && by.get(o.hex); if (p && !o.land && p.d > 15 && OBS_APT[apVon(f)]) rollen(o, p, abGeschaetzt(b, f) / 1000 - 600); }
   // ----- Abflüge -----
   const paar = zuPaare(b, pT);
   for (const f of D) {
@@ -778,6 +785,7 @@ function zuordnen(z, q) {
   eindeutig(offenD(), 'dep', 'est', (p, f) => { const s = /(gestartet|abgeflogen)\s*(\d{1,2}:\d{2})/i.exec(f.info || ''); if (!s || p.ground || p.d < 3 || p.d > 200 || p.gs < 120 || p.vr < -300 || p.zu == null || p.zu < 110 || p.kn && p.kn[2] && ort(f) && p.kn[2] !== ort(f) || !icao(f).includes((p.cs || '').slice(0, 3)) || !typ(p, f) || !okD(p, f)) return null; const off = Math.abs(p.at * 1000 - (p.d / 8 + 1) * ZU_M - V(s[2])) / ZU_M; return off < 6 ? off : null; }, 99);
   for (const f of D) {
     const o = m[zuId('D', f)]; if (!o) continue; const s = /(?:gestartet|abgeflogen)\s*(\d{1,2}:\d{2})/i.exec(f.info || ''), p = by.get(o.hex), u = paar.get(f), a = u && m[zuId('A', u.a)], gel = a && a.hex === o.hex && a.land || 0;
+    if (!o.weg && p && p.d < 15) rollen(o, p, gel + 720);
     if (s) { o.weg = Math.round(V(s[1]) / 1000); o.wq = 'Tafel'; }
     else if (!o.weg && p && !p.ground && p.gs > 80 && p.at > gel + 480 && T(f) - now < 25 * ZU_M && !(p.zu != null && p.d > 8 && p.zu < 70)) { o.weg = Math.round(p.at - p.d / 8 * 60); o.wq = 'Radar'; sag(zuId('D', f) + ' gestartet (Radar)'); }
     if (p && p.cs && o.weg) o.cs = p.cs; if (o.weg && !o.ziel && p && p.d > 15) {                                              // am Ziel gelandet: am Boden gesehen, oder Signal knapp vor der Bahn abgerissen
@@ -801,7 +809,7 @@ function partnerZeiten(b, snap, now, bound) {
 function zuAus(z, now, b) {
   if (!z) return null; const f = {}, p = {}, s = now / 1000;
   for (const [id, o] of Object.entries(z.m)) {
-    const r = { ...o }; delete r.t; delete r.dm; f[id] = r; if (!o.hex) continue;
+    const r = { ...o }; delete r.t; delete r.dm; delete r.st; f[id] = r; if (!o.hex) continue;
     const alt = p[o.hex], w = id[0] === 'd' ? (o.ziel && s - o.ziel > 300 ? 0 : o.weg ? 3 : 1) : o.land ? (s - o.land < 300 ? 1.5 : 0) : 2; if (w && (!alt || w > alt[1])) p[o.hex] = [id, w];
   }
   const u = b && b.day ? Object.fromEntries([...zuPaare(b, x => viennaMs(b.day, x.time), true)].filter(([, x]) => x.sicher).map(([d, x]) => [zuId('D', d), zuId('A', x.a)])) : {};

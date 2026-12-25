@@ -4,7 +4,7 @@
 // Jeder Flieger hat genau einen Zustand:
 //   steht     in Innsbruck, der Abflug kommt noch (auch ohne Signal am Boden)
 //   dort      steht am Abflughafen, kommt erst
-//   rollt     bewegt sich am Boden, hier oder am Abflughafen (dann mit weg:true). Die Tafel zählt hier nicht
+//   rollt     losgerollt und noch nicht abgehoben, hier oder am Abflughafen (dann mit weg:true). Die Tafel zählt hier nicht
 //   fliegt    in der Luft: startet, unterwegs oder landet
 //   gelandet  in Innsbruck, seit höchstens einer Minute
 //   ziel      Abflug, am Ziel gelandet
@@ -12,14 +12,10 @@
 const AKTIV=new Set(['rollt','fliegt','gelandet']);
 const LAGE={L:[],t:0,d:null,p:null},LANDET=new Map();
 const STUMM=200;                                                        // so viele Sekunden ohne Signal bleibt ein Flieger in unserer Nähe noch stehen, dann ist er überall weg
-// Fährt er, oder ist er eben noch gefahren und wartet jetzt vor der Bahn? „Gate geschlossen“ auf der Tafel heißt nur, dass er bald dran ist: Da steht er oft noch minutenlang am Platz.
-// Das Hereinrollen nach der Landung zählt nicht
-// Dasselbe Maß gilt am Abflughafen
-function faehrt(p,ab){
- if(posAge(p)>STUMM)return false;const T=(TRAIL.get(p.hex)||[]).filter(q=>q[2]>ab),l=T[T.length-1],now=Date.now();
- return p.gs>1||!!l&&now-l[2]<8*60000&&T.some(q=>dist(q[0],q[1],l[0],l[1])>.05);
-}
-function bewegt(p){const a=nPaar(p.fl),w=a&&nAnk(a),ab=(w&&w.da?w.zeit:0)+12*60000;return Date.now()>ab&&faehrt(p,ab)}
+// Rollt er? Das entscheidet der Server an echter Bewegung und merkt sich die letzte (zu.fahrt). „Gate geschlossen“ auf der Tafel heißt nur, dass er bald dran ist: Da steht er oft noch minutenlang am Platz.
+// Einmal losgerollt, bleibt es dabei, bis er abhebt, auch wenn das Signal am Boden abreißt oder er vor der Bahn wartet. Erst nach 20 Minuten ohne Bewegung steht er wieder. Dasselbe gilt am Abflughafen
+const ROLLT=1200;
+const rollt=p=>{const z=p.ground&&p.fl&&p.fl.zu;return !!z&&!!z.fahrt&&Date.now()/1000-z.fahrt<ROLLT&&!(p.fl.kind==='dep'&&nFrei(p.fl)&&posAge(p)>STUMM)};
 function lage(){
  const now=Date.now();if(LAGE.d===data&&LAGE.p===planes&&now>=LAGE.t&&now-LAGE.t<300)return LAGE.L;
  const L=[],da=new Set(),b=data&&data.board||{},neu=(p,z,x={})=>{da.add(p.hex);L.push({hex:p.hex,p,f:p.fl,k:p.fl.kind,z,...x})};
@@ -27,9 +23,9 @@ function lage(){
   if(kindOf(p)==='oth'||p.ghost)continue;const f=p.fl,arr=f.kind==='arr',w=arr?nAnk(f):null,inn=p.d<15;
   if(arr&&w.da){if(now-w.zeit<NACH&&now>=w.zeit)neu(p,'gelandet',{zeit:w.zeit});continue}
   if(p.ground){
-   if(!inn){if(!arr&&nFrei(f))neu(p,'ziel');else if(faehrt(p,0))neu(p,'rollt',{weg:true});else neu(p,'dort')}
+   if(!inn){if(!arr&&nFrei(f))neu(p,'ziel');else if(rollt(p))neu(p,'rollt',{weg:true});else neu(p,'dort')}
    else if(arr)neu(p,'gelandet',{zeit:now});
-   else if(bewegt(p))neu(p,'rollt');
+   else if(rollt(p))neu(p,'rollt');
    continue;
   }
   if(p.d<60&&posAge(p)>STUMM)continue;

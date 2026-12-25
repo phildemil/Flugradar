@@ -1,6 +1,6 @@
 // ================= Kern: Daten holen, Zeiten rechnen, flache Karte =================
 // Der Server liefert alles fertig: Flugtafel, Flieger mit Spur und die Zuordnung Flugzeug ↔ Flug. Hier wird nur gerechnet, was angezeigt wird.
-const FASSUNG='4.8 · 25.12.2026';                                       // bei jeder Änderung erhöhen
+const FASSUNG='4.9 · 25.12.2026';                                       // bei jeder Änderung erhöhen
 const SERVER='https://flugradar.phildemil.workers.dev';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -81,6 +81,7 @@ function nieZurueck(j){
  }
  j.generated=G;
 }
+const losgerollt=h=>{const z=ZU&&ZU.f&&ZU.f[ZU.p&&ZU.p[h]];return !!z&&!!z.fahrt&&!z.weg};   // rollt zum Start: bleibt auch ohne Signal an der letzten Stelle
 // Verfolgte Innsbruck-Flüge zu den Fliegern im Umkreis mischen, einmal pro Minute mit der ganzen Spur
 function verfolgteMischen(j){
  if(!j.trk)return;let G=nn(j.generated)||Math.floor(Date.now()/1000);const L=j.aircraft,nt=Math.max(0,...j.trk.map(t=>t.at||0));
@@ -88,7 +89,7 @@ function verfolgteMischen(j){
  const ix=new Map(L.map((a,i)=>[a.hex,i]));
  for(const t of j.trk){
   const eigen=t.kn||ZU&&ZU.p&&ZU.p[t.hex],seen=Math.max(0,G-t.at),i=ix.get(t.hex),a={...t,seen},tr=t.tr;delete a.tr;delete a.at;
-  if(i==null){if(seen<=(a.ground?300:a.alt<4500&&dist(a.lat,a.lon,apt.lat,apt.lon)<9?200:90))L.push({...a,far:true})}         // älter: Signal weg, dann steht der Flieger blass an der letzten Stelle
+  if(i==null){if(seen<=(a.ground?losgerollt(t.hex)?1200:300:a.alt<4500&&dist(a.lat,a.lon,apt.lat,apt.lon)<9?200:90))L.push({...a,far:true})}         // älter: Signal weg, dann steht der Flieger blass an der letzten Stelle
   else{const o=L[i];L[i]={...(seen<(o.seen||0)-2?{...o,...a}:o),kn:a.kn}}
   if(eigen&&TRK.get(t.hex)!==t.cs){TRK.set(t.hex,t.cs);TRAIL.delete(t.hex)}
   if(tr&&tr.length&&eigen){const S=tr.map(p=>[p[0],p[1],p[2]*1000,p[3]]),e=S[S.length-1][2];TRAIL.set(t.hex,[...S,...(TRAIL.get(t.hex)||[]).filter(p=>p[2]>e+4000)])}
@@ -186,7 +187,7 @@ function placeLL(pl){
 // Nur am Rufzeichen erkannt, der zweite Beleg fehlt noch: überall mit Fragezeichen
 const offenZu=f=>{const z=f&&f.zu;return !!z&&(z.how==='est'||z.how==='kn'&&!z.fest&&!z.land&&!z.weg)},frag=p=>offenZu(p.fl)?' ?':'';
 const pName=p=>p.cs||p.reg||p.hex;                                      // Flieger ohne Flugnummer: Rufzeichen, sonst Kennzeichen
-const groundTxt=p=>{const l=p.fl&&placeLL(p.fl.place),o=l&&dist(l[0],l[1],p.lat,p.lon)<30?p.fl.place:'';return(p.gs>45?'startet':p.gs>3?'rollt':'steht')+(o?' in '+o:' am Boden, '+nf(p.d)+' km entfernt')};
+const groundTxt=p=>{const l=p.fl&&placeLL(p.fl.place),o=l&&dist(l[0],l[1],p.lat,p.lon)<30?p.fl.place:'';return(rollt(p)?p.gs>45?'startet':'rollt':'steht')+(o?' in '+o:' am Boden, '+nf(p.d)+' km entfernt')};
 // Wie sicher ist die Zuordnung? Der Server sagt dazu, woran er den Flieger erkannt hat (est = nur geschätzt)
 const sure=p=>!!(p&&p.fl&&p.fl.zu&&p.fl.zu.how!=='est');
 const HOW_TXT={cs:'✓ Flugnummer im Rufzeichen',uml:'✓ dasselbe Flugzeug ist vorher hier gelandet',pre:'✓ Kennzeichen vom Abflughafen',obs:'✓ beim Start am Abflughafen gesehen',kn:'✓ Rufzeichen, Startzeit und Kurs passen',sel:'✓ Start dort am Radar gesehen, jetzt im Sinkflug auf Innsbruck',est:'geschätzt aus Airline, Richtung und Zeit'};

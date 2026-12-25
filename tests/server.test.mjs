@@ -324,6 +324,16 @@ test('BA 2622 am 24.12. (echte Spur): der dort gestartete Flieger zählt, nicht 
   assert.equal(z.m[id].reg, 'G-EUUX'); assert.equal(z.m[id].fest, 1, 'Startzeit und Kurs passen');
   const w = { cs: new Map([['EFW1LC', ['A', '', 'LGW', 11, null]]]), regs: new Map([['GEUUX', ['A', '', 'LGW', 0, 'BA2622', 1]], ['GNEOR', ['A', '', 'LGW', 0, 'BA2622', 1]]]) }; assert.equal(knVon(w, { cs: 'EFW1LC', reg: 'G-EUUX', ground: false })[3], 11); assert.equal(knVon(w, { cs: 'BAW936', reg: 'G-NEOR', ground: false })[3], 0, 'die eigene Zuordnung ist kein Beleg');
 });
+test('Brüssel am 25.12. (echte Spur): einmal losgerollt, bleibt es dabei, auch wenn das Bodensignal minutenlang fehlt', async () => {
+  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bp-')), 'w.mjs'); fs.writeFileSync(f, fs.readFileSync(process.env.WORKER || new URL('../worker/worker.js', import.meta.url), 'utf8').replace('export class Tracker', 'class Tracker').replace('export default {', 'const HAUPT = {') + '\nexport { zuordnen, zuAus };');
+  const { zuordnen, zuAus } = await import(f), D = 'dep:TB 2064@09:10', L = 1798182660, b = { day: '2026-12-25', arrivals: [{ time: '08:15', flights: ['TB 2063'], place: 'Brüssel', type: 'E295', info: 'gelandet 08:11' }], departures: [{ time: '09:10', flights: ['TB 2064'], place: 'Brüssel', type: 'E295', info: 'Gate geschlossen' }] };
+  const P = [[47.2582, 11.3498, 1798185752, 0], [47.2583, 11.3498, 1798185800, 0], [47.2586, 11.3494, 1798185934, 2], [47.259, 11.3524, 1798186226, 12]];
+  let z = { day: b.day, m: { 'arr:TB 2063@08:15': { hex: '449683', cs: 'JAF5MG', reg: 'OO-ETC', how: 'obs', land: L } }, log: [] };
+  const schritt = (la, lo, at, gs, now) => { z = zuordnen(z, { board: b, bound: {}, adb: {}, snap: { flights: [] }, now: now * 1000, trk: { 449683: { p: [[47.27, 11.45, L - 60, 2400]], kn: null, a: { cs: 'JAF2DJ', reg: 'OO-ETC', type: 'E295', lat: la, lon: lo, alt: 0, ground: true, gs, vr: 0, trk: 80, at } } } }); return zuAus(z, now * 1000, b).f[D]; };
+  assert.equal(schritt(47.2595, 11.352, L + 200, 14, L + 201).fahrt, undefined, 'Hereinrollen nach der Landung zählt nicht');
+  const R = P.map(p => schritt(p[0], p[1], p[2], p[3], p[2] + 2)); assert.equal(R[0].fahrt, undefined); assert.equal(R[1].fahrt, undefined, 'ein paar Meter Messfehler sind kein Rollen'); assert.equal(R[2].fahrt, P[2][2], 'zurückgeschoben'); assert.equal(R[3].fahrt, P[3][2]); assert.equal(R[3].st, undefined);
+  assert.equal(schritt(47.2586, 11.3494, P[2][2], 2, P[2][2] + 260).fahrt, P[3][2], 'ohne neues Signal bleibt es dabei');
+});
 test('Startlisten: Flughäfen ohne Kennzeichen vor dem Start werden nicht mehr vorab gefragt', async () => {
   const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bp-')), 'w.mjs'); fs.writeFileSync(f, fs.readFileSync(process.env.WORKER || new URL('../worker/worker.js', import.meta.url), 'utf8').replace('export class Tracker', 'class Tracker').replace('export default {', 'const HAUPT = {') + '\nexport { vorabFragen };');
   const { vorabFragen } = await import(f), um = h => Date.parse(`2026-12-24T${h}:00+01:00`), b = { day: '2026-12-24', arrivals: [{ time: '11:45', flights: ['U2 8695'], place: 'London LGW', info: '' }], departures: [] }, frag = o => vorabFragen(b, null, o, { flights: [] }, um('09:50'));
