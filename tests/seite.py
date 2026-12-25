@@ -219,7 +219,7 @@ with sync_playwright() as p:
         klick(pg, '#unten [data-tab=radar]' if g == 'Handy' else '[data-tab=radar]', 900)
         lauf(pg, 3000); im = "(()=>{const e=document.querySelector('#nTal svg');return !!e&&e.getClientRects().length>0})()"; pruefe(n, not pg.evaluate(im), 'Inntal schon ohne Signal')
         H['F']['rx'].update(at=H['F']['t'], gs=0); H['F']['trk'] = [H['F']['rx']]; lauf(pg, 16000); pruefe(n, not pg.evaluate(im), 'Inntal, obwohl er mit Signal noch am Platz steht')
-        H['F']['rx'].update(gs=9, at=H['F']['t'] + 18); H['F']['zu']['f'][next(k for k in H['F']['zu']['f'] if k.startswith('dep:EW 9715'))]['fahrt'] = H['F']['t'] + 18; H['F']['um'] = H['F']['t'] + 18; lauf(pg, 20000); t = pg.evaluate("document.querySelector('#nTal .t1')?.textContent"); pruefe(n, pg.evaluate(im) and t == 'DUS rollt zum Start', f'kein Inntal beim ersten Signal: {t}'); blick(pg, n)
+        H['F']['rx'].update(gs=9, at=H['F']['t'] + 18); H['F']['zu']['f'][next(k for k in H['F']['zu']['f'] if k.startswith('dep:EW 9715'))]['fahrt'] = H['F']['t'] + 18; H['F']['um'] = H['F']['t'] + 18; lauf(pg, 20000); t = pg.evaluate("document.querySelector('#nTal .t1')?.textContent"); pruefe(n, pg.evaluate(im) and t == 'DUS rollt', f'kein Inntal beim ersten Signal: {t}'); blick(pg, n)
         x = H['F']['rx']; x.update(lat=47.256, lon=11.3, alt=4000, gs=165, vr=2500, trk=270, ground=False, at=H['F']['t'] + 28); lauf(pg, 16000); pruefe(n, pg.evaluate(im), 'im Steigflug über Zirl fehlt das Inntal')
         x.update(lat=47.2933, lon=11.128, alt=10025, trk=310, gs=240, at=H['F']['t'] + 46); H['F']['um'] = H['F']['t'] + 46; lauf(pg, 18000); pruefe(n, not pg.evaluate(im), 'aus dem Tal hinaus, aber noch immer das Inntal'); c.close()
     # Fremden Flieger antippen, dann „Nur Innsbruck“: sein Fenster muss mit ihm verschwinden. Ein eigener Flieger bleibt gewählt
@@ -252,6 +252,21 @@ with sync_playwright() as p:
         lauf(pg, 5000)
         r = pg.evaluate("(()=>{const m=e=>{const r=e.getBoundingClientRect();return[r.left,r.top,r.right,r.bottom]},F=[...document.querySelectorAll('#nTal .tf')].map(e=>({k:e.classList.contains('arr')?'arr':'dep',o:+e.querySelector('.tx').style.opacity,t:e.querySelector('.t1').textContent+' '+e.querySelector('.t2').textContent,s:m(e.querySelector('.tx .t1')),p:(q=>[(q[0]+q[2])/2,(q[1]+q[3])/2])(m(e.querySelector('.fz circle:last-child')))})),d=(s,p)=>Math.hypot(Math.max(s[0]-p[0],0,p[0]-s[2]),Math.max(s[1]-p[1],0,p[1]-s[3]));return F.map(f=>({k:f.k,t:f.t,o:f.o,ok:F.every(x=>x===f||d(f.s,f.p)<d(f.s,x.p))}))})()")
         pruefe(n, len(r) == 2 and all(f['ok'] and f['o'] and ('steigt' in f['t'] if f['k'] == 'dep' else 'landet' in f['t']) for f in r), f'Schilder falsch: {r}'); blick(pg, n); c.close()
+    # Einer rollt, einer landet (25.12., 15:08): jeder hat immer sein Schild, keines liegt auf einem anderen, egal wie weit der Anflug ist
+    def rolltLandet(km, gs):
+        def f(F):
+            zwei(F); F['trk'][0].update(lat=47.2595, lon=11.351, alt=0, gs=gs, vr=0, ground=True, tr=[]); z = F['zu']['f'][F['zu']['p'][F['trk'][0]['hex']]]; z.pop('weg', None); z['fahrt'] = F['t'] - 5
+            F['trk'][1].update(lat=47.26 + km * .0006, lon=11.344 + km * .0132, alt=round(1906 + km * 172), tr=[[47.26 + (km + i) * .0006, 11.344 + (km + i) * .0132, F['t'] - i * 14, round(1906 + (km + i) * 172)] for i in range(12, -1, -1)])
+        return f
+    for g in ('Handy', 'Handy klein', 'Laptop'):
+        n = f'Rollt und landet {g}'; print(n)
+        for km in (2, 4, 6, 9, 13, 18):
+            for gs in (0, 12):
+                c, pg = oeffne(b, 'wt_1704', g, aendern=rolltLandet(km, gs)); g != 'Laptop' and klick(pg, '#unten [data-tab=radar]', 900); lauf(pg, 4000)
+                r = pg.evaluate("[...document.querySelectorAll('#nTal .tf')].map(e=>{const b=e.querySelector('.tx').getBoundingClientRect();return[+e.querySelector('.tx').style.opacity,b.left,b.top,b.right,b.bottom,e.querySelector('.t1').textContent]})")
+                pruefe(n, len(r) == 2 and all(x[0] for x in r) and (r[0][3] <= r[1][1] + 1 or r[1][3] <= r[0][1] + 1 or r[0][4] <= r[1][2] + 1 or r[1][4] <= r[0][2] + 1), f'{km} km, {gs} kt: {r}')
+                if km == 4: blick(pg, f'{n} {gs}')
+                c.close()
     # Landet nur einer, zählt die große Zahl oben die letzten drei Minuten auf die Sekunde herunter, genau wie das Schild bei mehreren
     for g in ('Handy', 'Laptop'):
         n = f'Countdown {g}'; print(n); c, pg = oeffne(b, 'wt_1704', g, aendern=anflug); g == 'Handy' and klick(pg, '#unten [data-tab=radar]', 900); lauf(pg, 4000)
@@ -282,7 +297,7 @@ with sync_playwright() as p:
         stumm(F); F['trk'][0].update(gs=12, at=F['t'] - 360); F['zu']['f'][F['zu']['p'][F['trk'][0]['hex']]]['fahrt'] = F['t'] - 360
     for g in ('Handy', 'Laptop'):
         n = f'Rollt ohne Signal {g}'; print(n); c, pg = oeffne(b, 'wt_1704', g, aendern=rolltStumm); klick(pg, '#unten [data-tab=radar]' if g == 'Handy' else '[data-tab=radar]', 900); lauf(pg, 3000)
-        t = pg.evaluate("document.querySelector('#nTal .t1')?.textContent"); pruefe(n, t == 'DUS rollt zum Start', f'Auto zeigt nicht, dass er rollt: {t}'); blick(pg, n)
+        t = pg.evaluate("document.querySelector('#nTal .t1')?.textContent"); pruefe(n, t == 'DUS rollt', f'Auto zeigt nicht, dass er rollt: {t}'); blick(pg, n)
         klick(pg, '[data-radar="2d"]', 2500); t = pg.evaluate("document.querySelector('#scope').textContent"); pruefe(n, 'EW 9715' in t and 'EW 9715 steht' not in t and 'ohne Signal' not in t, f'2D: {t[-300:]}'); blick(pg, n + ' 2d'); c.close()
     LAGEN = [('wt_1704', None, 'wie er ist'), ('sa_1220', None, 'Samstag'), ('wt_1704', zwei, 'steigt und landet'), ('wt_1704', steht, 'steht'), ('wt_1704', anflug, 'Anflug'), ('wt_1704', lande, 'eben gelandet'), ('wt_1704', abgehoben, 'abgehoben'), ('wt_1704', lambda F: (abgehoben(F), F['trk'][0].update(lat=47.2595, lon=11.351, alt=0, gs=9, vr=0, ground=True, tr=[]), (lambda z: (z.pop('weg', None), z.update(fahrt=F['t'] - 5)))(F['zu']['f'][F['zu']['p'][F['trk'][0]['hex']]])), 'rollt'), ('wt_1704', rolltStumm, 'rollt, Signal seit sechs Minuten weg')]
     for F, ae, was in LAGEN:

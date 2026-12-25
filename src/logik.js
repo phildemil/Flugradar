@@ -178,7 +178,7 @@ function tNeu(f){                                                       // die T
 <g class="tx"><rect class="lb" x="-8" y="-26" height="70"/><text class="z t1" font-size="${T.eng?24:30}" font-weight="700" fill="${c}" stroke="var(--bg)" stroke-width="5" paint-order="stroke"></text><text class="t2" y="19" font-size="16" fill="var(--ink)" stroke="var(--bg)" stroke-width="4" paint-order="stroke"></text><text class="t3" y="36" font-size="14" fill="var(--mute)" stroke="var(--bg)" stroke-width="4" paint-order="stroke"></text></g>`;
  for(const k of['sp','ziel','lot','fuss','lauf','fz','licht','rad','tx','lb','t1','t2','t3'])f['$'+k]=f.g.querySelector('.'+k);
  f.$lg=f.g.querySelector('linearGradient');f.$li=[...f.$lauf.children];
- T.$F.append(f.g);
+ f.gl=tE('g',{class:'tb '+f.k});f.gl.append(...[...f.g.children].slice(0,-2));T.$F.prepend(f.gl);T.$F.append(f.g);   // alle Linien unter allen Fliegern und Schildern, sonst geht die Spur des einen durch das Schild des anderen
 }
 function tWelle(k){                                                     // Aufsetzen oder Abheben: Lichtkante läuft die Bahn entlang, INN leuchtet kurz
  if(RUHIG.matches)return;
@@ -209,7 +209,7 @@ function tPlan(){
   let f=T.F.get(q.hex);
   if(!f){f={hex:q.hex,k:q.k,name:q.name,km:q.km,m:q.m,gs:q.gs||0,nei:0,ost:q.ost,an:now,roll:q.roll};if(q.k==='dep'&&!q.boden&&Math.abs(q.km)<9&&q.m<2200){f.km=0;f.m=581;f.boden=true}T.F.set(q.hex,f);tNeu(f)}
   // Einmal gelandet bleibt gelandet. Nur eine Position von nach der Landung hebt ihn wieder hoch (Durchstarten)
-  if(f.land&&!q.boden){if(!q.p||now-posAge(q.p)*1000<f.landT+15000){f.weg=0;continue}f.land=f.landT=f.zeit=0;f.g.classList.remove('da')}
+  if(f.land&&!q.boden){if(!q.p||now-posAge(q.p)*1000<f.landT+15000){f.weg=0;continue}f.land=f.landT=f.zeit=0;f.gl.classList.remove('da')}
   f.q=q;f.weg=0;
   if(q.zeit&&f.k==='arr'&&q.boden)f.zeit=q.zeit;
   const tr=q.p?(TRAIL.get(q.p.hex)||[]).filter(t=>t[3]!=null&&t[3]>0&&nImTal(t[0],t[1],nM(t[3]))).map(t=>[nKmO(t[1]),nM(t[3])]):f.tr||[];
@@ -219,7 +219,7 @@ function tPlan(){
   // Signal knapp vor der Bahn weg = gelandet (tief im Tal reißt es oft ab); sonst ist er aus dem Bild geflogen
   if(f.k==='arr'&&!f.q.boden&&!f.land&&Math.abs(f.km)<8&&f.m<1400)f.q={...f.q,km:0,m:581,gs:0,boden:true,p:null};
   if(!f.weg&&(!f.land||now-f.landT>(f.q.p===undefined?9000:NACH)))f.weg=now;
-  if(f.weg&&now-f.weg>900){f.g.remove();T.F.delete(f.hex)}else if(f.weg)f.g.classList.add('weg');
+  if(f.weg&&now-f.weg>900){f.g.remove();f.gl.remove();T.F.delete(f.hex)}else if(f.weg)for(const g of[f.g,f.gl])g.classList.add('weg');
  }
  // Kamera: sind alle Flieger nah bei Innsbruck, rückt das Bild heran
  const K=[...T.F.values()].filter(f=>!f.weg),nah=K.length&&K.every(f=>Math.abs(f.q.km)<=(T.nah?25:20)&&f.q.m<(T.nah?2700:2400));T.nah=nah;T.spZ=nah?26:64;T.topZ=nah?2700:4200;
@@ -251,20 +251,27 @@ function tSchrift(){                                                    // Schri
   if(f.m<3000&&!f.land)for(let i=1;i<6;i++)LN.push([f.zx+s*(26+i*14)*T.big,f.zy+i*2]);
  }
  for(const f of P){
-  tText(f);const w=Math.max(f.$t1.getComputedTextLength(),f.$t2.getComputedTextLength(),f.$t3.getComputedTextLength())+2,o=26*T.big+8,vor=f.ost?1:-1;
-  const h0=-14*T.big-44,C=(f.k==='arr'?[[0,h0,'m'],[-vor,32],[vor,h0],[-vor,h0],[vor,46],[0,9*T.big+32,'m'],[1.2*vor,30-f.zy],[2.6*vor,h0+14],[2.6*vor,46]]:[[0,h0,'m'],[vor,38],[-vor,h0],[vor,h0],[-vor,60],[0,9*T.big+32,'m'],[-2.2*vor,h0],[-2.2*vor,30]]).map(([s,y,m],i)=>({i,x:m?-w/2:s>0?o*Math.abs(s):-o*Math.abs(s)-w,y}));
-  const frei=c=>{const x=f.zx+c.x,y=f.zy+c.y,r=[x,y-24,x+w,y+(f.$t3.textContent?40:23)];return r[0]>10&&r[2]<T.W-10&&r[1]>2&&r[3]<T.fl-1&&!BX.some(b=>!(r[2]<b[0]||r[0]>b[2]||r[3]<b[1]||r[1]>b[3]))&&r};
-  const F=C.map(c=>({c,r:frei(c)})).filter(q=>q.r);for(const q of F)q.n=LN.filter(([a,b])=>a>q.r[0]-4&&a<q.r[2]+4&&b>q.r[1]&&b<q.r[3]).length+Math.max(0,Math.abs(q.c.y)-85)/20+(P.some(p=>p!==f&&weit(q.r,p)<weit(q.r,f)+30)?60:0);   // nie näher an einem anderen Flieger als am eigenen
-  F.sort((a,b)=>a.n-b.n||a.c.i-b.c.i);const alt=F.find(q=>q.c.i===f.ci),c=(alt&&alt.n<=F[0].n+1?alt:F[0]||{}).c;f.$tx.style.opacity=c?1:0;
-  if(c){f.$lb.setAttribute('width',(w+16).toFixed(1));f.$lb.setAttribute('height',f.$t3.textContent?70:52);BX.push(frei(c));f.ci=c.i;f.zdx=c.x;f.zdy=c.y;if(f.dx==null){f.dx=c.x;f.dy=c.y}}
+  tText(f);const w=f.sw=Math.max(f.$t1.getComputedTextLength(),f.$t2.getComputedTextLength(),f.$t3.getComputedTextLength())+2,o=26*T.big+8,vor=f.ost?1:-1;
+  const h0=-14*T.big-44,C=(f.k==='arr'?[[0,h0,'m'],[-vor,32],[vor,h0],[-vor,h0],[vor,46],[0,9*T.big+32,'m'],[1.2*vor,30-f.zy],[2.6*vor,h0+14],[2.6*vor,46]]:[[0,h0,'m'],[vor,38],[-vor,h0],[vor,h0],[-vor,60],[0,9*T.big+32,'m'],[-2.2*vor,h0],[-2.2*vor,30]]);
+  for(const y of [h0-70,h0-140])C.push([0,y,'m'],[vor,y],[-vor,y]);       // wird es unten eng, rückt das Schild höher
+  f.C=C.map(([s,y,m],i)=>{
+   const x=m?-w/2:s>0?o*Math.abs(s):-o*Math.abs(s)-w,X=f.zx+x,Y=f.zy+y,r=[X,Y-24,X+w,Y+(f.$t3.textContent?40:23)];if(!(r[0]>10&&r[2]<T.W-10&&r[1]>2&&r[3]<T.fl-1&&frei(r,BX)))return null;
+   return {i,x,y,r,n:LN.filter(([a,b])=>a>r[0]-4&&a<r[2]+4&&b>r[1]&&b<r[3]).length+Math.max(0,Math.abs(y)-85)/20+(P.some(p=>p!==f&&weit(r,p)<weit(r,f)+30)?60:0)};   // nie näher an einem anderen Flieger als am eigenen
+  }).filter(Boolean);
  }
+ // Alle Schilder gemeinsam setzen: Findet eines keinen Platz, kommt es zuerst dran und die anderen weichen aus. So fehlt keines
+ let best=null;for(const R of reihen(P)){const G=new Map();let n=0;for(const f of R){const F=f.C.filter(c=>[...G.values()].every(({r})=>frei(c.r,[[r[0]-20,r[1]-12,r[2]+20,r[3]+12]]))).sort((a,b)=>a.n-b.n||a.i-b.i),a=F.find(c=>c.i===f.ci),c=a&&a.n<=F[0].n+1?a:F[0];if(c){G.set(f,c);n+=c.n-(c.i===f.ci?1:0)}else n+=1000}if(!best||n<best.n-.5)best={G,n}}
+ for(const f of P){const c=best.G.get(f);f.$tx.style.opacity=c?1:0;if(c){f.$lb.setAttribute('width',(f.sw+16).toFixed(1));f.$lb.setAttribute('height',f.$t3.textContent?70:52);f.ci=c.i;f.zdx=c.x;f.zdy=c.y;if(f.dx==null){f.dx=c.x;f.dy=c.y}}}
 }
+const frei=(r,B)=>!B.some(b=>!(r[2]<b[0]||r[0]>b[2]||r[3]<b[1]||r[1]>b[3]));
+const reihen=P=>P.length<2||P.length>4?[P]:P.flatMap((f,i)=>reihen([...P.slice(0,i),...P.slice(i+1)]).map(R=>[f,...R]));   // jede Reihenfolge, bei höchstens vier Fliegern
 function tText(f){                                                     // oben Ort und was er macht, darunter die Flugnummer. So ist auch bei mehreren Fliegern klar, wer landet und wer steigt
  const q=f.q,[ort,...nr]=f.name.split(' ');let a='',b='',tut='';
  if(f.k==='arr'){
   if(f.land){a='gelandet';tut='um '+hmMs(f.zeit||f.landT)}
   else{const r=q.eta==null?null:Math.max(0,q.eta*60);if(r!=null){tut=r<1?'landet jetzt':'landet';a=tRest(r)}else{a='kommt';tut=q.p?nBei(...livePos(q.p)):''}}
- }else a=f.boden||q.boden?tRollt(q.gs).replace(/^./,x=>x.toLowerCase()):f.m<1500?'startet':'steigt';
+ }else if(f.boden||q.boden)a=tRollt(q.gs).toLowerCase().split(' ')[0];
+ else a=f.m<1500?'startet':'steigt';
  if(!f.boden&&!f.land)b=`${nZahl(Math.round(f.m/10)*10)} m, ${Math.round(f.gs*1.852/5)*5} km/h`;
  a=(ort+' '+a).trim();const c=nr.join(' ').replace(/\s0+(?=\d)/,' ')+(tut?', '+tut:'');if(f.$t2.textContent!==c)f.$t2.textContent=c;
  if(f.$t1.textContent!==a)f.$t1.textContent=a;if(f.$t3.textContent!==b)f.$t3.textContent=b;
@@ -285,7 +292,7 @@ function tBild(t,starr){
   const q=f.q,arr=f.k==='arr',ta=q.boden&&arr?.9:1.3;
   f.km+=(q.km-f.km)*zu(ta);f.m+=(q.m-f.m)*zu(ta);f.gs+=((q.gs||0)-f.gs)*zu(1);f.ost=q.ost;
   const amBoden=f.m<612&&Math.abs(f.km)<2.5;
-  if(arr&&q.boden&&!f.land&&amBoden){f.land=t;f.landT=now;f.g.classList.add('da');if(now-f.an>1500)tWelle('arr')}
+  if(arr&&q.boden&&!f.land&&amBoden){f.land=t;f.landT=now;f.gl.classList.add('da');if(now-f.an>1500)tWelle('arr')}
   if(!arr){if(q.boden)f.boden=true;else if(f.boden&&f.m>600){f.boden=false;tWelle('dep')}}
   const x=tX(f.km),y=Math.min(tY(f.m),T.fl-(f.land||f.boden?10.6:9)*T.big);f.x=x;f.y=y;
   // Neigung: im Sinkflug leicht nach vorn, kurz vor der Bahn Nase hoch, beim Start steil
