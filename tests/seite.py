@@ -262,6 +262,15 @@ with sync_playwright() as p:
             n = f"{'Ausgewichen' if u else 'Weicht aus'} {g}"; print(n); c, pg = oeffne(b, 'wt_1704', g, aendern=weicht(u)); w = 'in München gelandet' if u else 'weicht nach München aus'; t = pg.inner_text('#band'); blick(pg, n + ' ci')
             pruefe(n, ('in München' if u else 'weicht aus') in t, f'Check-in sagt es nicht: {t[:300]!r}'); g == 'Handy' and klick(pg, '#unten [data-tab=arr]', 900); t = pg.inner_text('#arr'); pruefe(n, w in t, f'Ankünfte: {t[:300]!r}'); g == 'Handy' and klick(pg, '#unten [data-tab=radar]', 900)
             klick(pg, '[data-radar="2d"]', 2500); t = pg.evaluate("document.querySelector('#scope').textContent"); pruefe(n, ('LGW ausgewichen' if u else 'LGW weicht aus') in t, f'2D: {t[-300:]}'); blick(pg, n); c.close()
+    # Zähler: wie viele Flüge heute und wie viele noch kommen, bei Ankünften und Abflügen. Gestrichene zählen nicht
+    def einerAus(F): F['board']['departures'][-1]['info'] = 'annulliert'
+    for fall in ('sa_1220', 'wt_1704'):
+        for g in ('Handy', 'Handy klein', 'Laptop', 'Großer Schirm'):
+            n = f'Zähler {fall} {g}'; print(n); c, pg = oeffne(b, fall, g, aendern=einerAus); B = json.loads((FAELLE / f'{fall}.json').read_text())['board']
+            for k, wort, soll in (('arr', 'arrivals', len(B['arrivals'])), ('dep', 'departures', len(B['departures']) - 1)):
+                klick(pg, f'#unten [data-tab={k}]' if g.startswith('Handy') else f'#oben [data-tab={k}]', 1200); t = pg.inner_text(f'#{k} .zahl'); m = re.fullmatch(r'(\d+) heute(?:, noch (\d+))?', t)
+                pruefe(n, m and int(m[1]) == soll and (k == 'arr' or 0 <= sum(not re.search('gestar ?tet|abgeflogen', f.get('info') or '', re.I) for f in B['departures'][:-1]) - int(m[2] or 0) <= 2), f'{k}: {t!r}, erwartet {soll}'); blick(pg, f'{n} {k}')
+            c.close()
     # Samstag mit elf Fliegern: kein Schild liegt auf einem anderen, und jeder hat eines
     for g in ('Handy', 'Handy klein', 'Laptop'):
         n = f'Viele Schilder {g}'; print(n); c, pg = oeffne(b, 'sa_1220', g); g != 'Laptop' and klick(pg, '#unten [data-tab=radar]', 900); klick(pg, '[data-radar="2d"]', 3000)

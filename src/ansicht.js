@@ -115,12 +115,17 @@ function gFluege(kind){
   return{f,t,alt:weg&&now-fTime(f)>10*60000||aus&&t<now,o:{t:T||(weg?'gestartet':''),rot:aus||spaet&&!weg,durch:aus,u:l?l.t:''}};   // nur der Abflug: der Check-in steht beim Check-in
  }).sort((x,y)=>x.t-y.t);
 }
+// Zähler neben der Überschrift: wie viele Flüge es heute sind und wie viele davon noch kommen. Gestrichene zählen nicht
+function gZahl(kind){
+ const F=((kind==='arr'?data.board.arrivals:data.board.departures)||[]).filter(f=>!nAus(f)),n=F.filter(f=>kind==='arr'?!nAnk(f).da&&!/umgeleitet|divert/i.test(f.info||''):!nFrei(f)).length;
+ return `<span class="zahl">${F.length} heute${n&&n<F.length?', noch '+n:''}</span>`;
+}
 function gTafel(kind){
  const wort=kind==='arr'?'Ankünfte':'Abflüge';if(!data||!data.board)return `<div class="leer"><p>${loadErr?'Die Flugtafel ist gerade nicht erreichbar.':'Lade Flüge …'}</p></div>`;
  const X=gFluege(kind),stand=`Meldungen vom Flughafen, Stand ${hm(data.board.fetched||data.generated)}`,z=x=>gZeile(nZeitT(x.f),x.f,{...x.o,neu:nSpaet(x.f)&&nNeu(x.f)&&!x.alt&&!nAus(x.f),kl:x.alt?'alt':x.o.kl});
- if(TAFEL&&N.form!=='schmal'&&N.tab===kind)return `<div class="leg"><h2>${wort} heute</h2><span>${stand}</span></div>`+gSpalten($('#'+kind),X,{b:46,h:4.6,oben:52*N.z,z});
+ if(TAFEL&&N.form!=='schmal'&&N.tab===kind)return `<div class="leg"><h2>${wort}</h2>${gZahl(kind)}<span>${stand}</span></div>`+gSpalten($('#'+kind),X,{b:46,h:4.6,oben:52*N.z,z});
  const A=X.filter(x=>x.alt),R=X.filter(x=>!x.alt);
- return `<div class="tkopf">`+(N.form==='schmal'?'':`<h2 class="gr">${wort}</h2>`)+(A.length?`<button class="fertig" data-fr="${kind}" aria-expanded="${N.fr[kind]}"><span>${N.fr[kind]?'Frühere ausblenden':A.length===1?'1 früheren anzeigen':A.length+' frühere anzeigen'}</span></button>`:'')+`</div>${gLi([...(N.fr[kind]?A:[]),...R].map(z))}${R.length?'':'<p class="ende">Heute keine mehr.</p>'}<p class="stand">${stand}</p>`;
+ return `<div class="tkopf">`+(N.form==='schmal'?'':`<h2 class="gr">${wort}</h2>`)+gZahl(kind)+(A.length?`<button class="fertig" data-fr="${kind}" aria-expanded="${N.fr[kind]}"><span>${N.fr[kind]?'Frühere ausblenden':A.length===1?'1 früheren anzeigen':A.length+' frühere anzeigen'}</span></button>`:'')+`</div>${gLi([...(N.fr[kind]?A:[]),...R].map(z))}${R.length?'':'<p class="ende">Heute keine mehr.</p>'}<p class="stand">${stand}</p>`;
 }
 
 // ---------- Radar: Inntal, flache Karte, 3D ----------
