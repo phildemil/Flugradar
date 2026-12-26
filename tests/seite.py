@@ -386,6 +386,23 @@ with sync_playwright() as p:
         pruefe(n, len(S) >= 2 and S.keys() <= Z.keys() and all(len(S[h]) >= 2 and S[h][:2] == Z[h][:2] and all(x in d3 for x in S[h][:2]) for h in S), f'Schilder zeigen Verschiedenes: {S} {Z} {d3}')
         pruefe(n, len(r['tal']) >= 2 and r['2d'] == r['3d'] == r['tal'], f'nicht jeder Aktive ist überall im Bild: {r}')
         c.close()
+    # Außerhalb des Tals: Ankünfte nach Zeit, Abflüge extra, alles in geraden Spalten. Eine Ankunft, die erst vorbeifliegt, hat den Bogen zurück zur Bahn vor der Nase
+    def vorbei(F):
+        x = anflug(F); x.update(lat=47.449, lon=11.871, alt=11975, trk=117, gs=267, vr=-700, ground=False, at=F['t'], tr=[[47.6, 11.437, F['t'] - 230, 16350], [47.499, 11.73, F['t'] - 80, 12800]])
+        for i, (h, s) in enumerate([(k, v) for k, v in F['zu']['p'].items() if v.startswith('arr') and k != x['hex']][:4]):
+            t = next((t for t in F['trk'] if t['hex'] == h), None)
+            if t: t.update(lat=49.5 + i * .9, lon=9 - i, alt=35000, gs=440, vr=0, trk=140, ground=False, at=F['t'], tr=[])
+        return x
+    for g in ('Handy', 'Handy klein', 'Laptop'):
+        n = f'Vorbeiflug {g}'; print(n); c, pg = oeffne(b, 'wt_1704', g, aendern=vorbei); g != 'Laptop' and klick(pg, '#unten [data-tab=radar]', 900); klick(pg, '[data-radar="tal"]', 5000)
+        r = pg.evaluate("[...document.querySelectorAll('#nTal .fern>div')].map(d=>[d.firstChild.textContent,[...d.querySelectorAll('b')].map(b=>[b.textContent,Math.round(b.getBoundingClientRect().left),Math.round(b.getBoundingClientRect().width)])])")
+        pruefe(n, r and all(len({x[2] for x in L}) == 1 for _, L in r), f'keine geraden Spalten: {r}')
+        zeit = [int(m[1] or 0) * 60 + int(m[2]) for _, L in r[:1] for x in L if (m := re.search(r'(?:(\d+):)?(\d+) (?:min|h)', x[0]))]; pruefe(n, r[0][0] == 'Kommen noch' and zeit == sorted(zeit), f'nicht nach Zeit: {r}')
+        z = pg.evaluate("[...document.querySelectorAll('#nTal path')].map(p=>p.getAttribute('d')||'').filter(d=>(d.match(/L/g)||[]).length===24).map(d=>d.slice(1).split('L').map(p=>+p.split(' ')[0]))")
+        pruefe(n, len(z) == 1 and max(z[0]) > z[0][0] > z[0][-1], f'kein Bogen zurück: {z}'); blick(pg, n); c.close()
+    # Zugang: Gästecode festlegen, wenn das Gerät schon angemeldet ist
+    for g in ('Handy', 'Laptop'):
+        n = f'Gästecode {g}'; print(n); c, pg = oeffne(b, 'wt_1704', g, ls={'schluessel': 'a' * 64}); klick(pg, '#app [data-ein]'); klick(pg, '[data-e=gast]'); pruefe(n, pg.inner_text('#nCode h2') == 'Gästecode' and pg.inner_text('#nCode .los') == 'Speichern', 'falsches Fenster'); blick(pg, n); c.close()
     # Datenquellen: was die Station zu Hause fragt und wer wann gebremst hat
     def daheim(F): t = F['t']; F['daheim'] = dict(t=t, tag='2026-12-21', netze={'adsb.fi': dict(n=210, gut=208, pause=t + 400, fehler='HTTP 429', sperren=[[t - 200, 429, 600]]), 'adsb.lol': dict(n=35, gut=35, pause=0, fehler=None, sperren=[])})
     for g in ('Handy', 'Laptop'):

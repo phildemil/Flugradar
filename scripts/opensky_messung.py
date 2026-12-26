@@ -31,8 +31,12 @@ except Exception:
     WIEN = None   # dann gilt die Uhr des Geräts
 
 
+SCHLUESSEL = []   # nach dem Anmelden: weist jede Abfrage bei unserem Server aus
+
+
 def hole(url, frist=15, mehr=None, daten=None):
-    with urllib.request.urlopen(urllib.request.Request(url, data=daten, headers={**UA, **(mehr or {})}), timeout=frist) as r:
+    zugang = {"Authorization": "Bearer " + SCHLUESSEL[0]} if url.startswith(SERVER) and SCHLUESSEL else {}   # nur an unseren Server
+    with urllib.request.urlopen(urllib.request.Request(url, data=daten, headers={**UA, **zugang, **(mehr or {})}), timeout=frist) as r:
         return json.load(r), r.headers
 
 
@@ -157,6 +161,7 @@ def schluessel(z):   # den Code nur einmal einlösen, danach gilt der Schlüssel
         z["code_pause"] = time.time() + 900
         z["schluessel"] = hole(SERVER + "/code", 10, {"Content-Type": "application/json"}, json.dumps({"code": code}).encode())[0]["schluessel"]
         z["code_pause"] = 0
+    SCHLUESSEL[:] = [z["schluessel"]]
     return z["schluessel"]
 
 

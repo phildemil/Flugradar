@@ -28,6 +28,7 @@ function internet(req) {
     const cs = /callsign\/([^?]*)/.exec(u.pathname), rg = /reg\/([^?]*)/.exec(u.pathname), will = x => cs ? cs[1].includes(x.flight) : rg ? rg[1].includes(x.r) : true;
     return J({ now: jetzt(), ac: HIMMEL.filter(will) }, 200, { 'x-fia-used-month': '123' });
   }
+  if (u.host === 'token.actions.githubusercontent.com') return J({ keys: [netz.jwk] });
   if (u.host === 'planedata.io') return J({ arrivals: [] });
   if (u.host === 'api.adsb.lol') return J({ now: jetzt() * 1000, ac: [] });
   if (u.host === 'raw.githubusercontent.com' && u.pathname === '/phildemil/Flugradar/rufzeichen/rufzeichen.json') return J(VERZ);
@@ -86,7 +87,7 @@ test('andere Websites dürfen den Server im Browser nicht benutzen', async () =>
   const r = await hol('/state'); assert.equal(r.h.get('access-control-allow-origin'), SEITE);
   assert.equal((await post('/settings', {}, { Origin: 'https://boese.example' })).s, 403);
 });
-test('alte Adressen mit Schlüsseln dahinter gibt es nicht mehr', async () => { for (const p of ['/yaft?p=airport/INN', '/ams', '/lgw', '/hex?ids=400a01', '/obs?run=1', '/yaftinn']) assert.equal((await hol(p)).j.info?.startsWith('Bandplan'), true, p); });
+test('alte Adressen mit Schlüsseln dahinter gibt es nicht mehr', async () => { for (const p of ['/yaft?p=airport/INN', '/ams', '/lgw', '/hex?ids=400a01', '/obs?run=1', '/yaftinn']) { const r = await hol(p); assert.equal(r.s, 401, p); assert.equal(r.j, null, p); } });
 test('Einstellungen: lesen frei, ändern nur mit Code, nichts wird überschrieben', async () => {
   const neu = { rules: { airlines: { OS: { open: 111, close: 30 }, kaputt: { open: 5 } }, hidden: ['LS', '<b>'], removed: {} }, range: 200, others: true };
   assert.equal((await post('/settings', neu)).s, 428); assert.equal((await post('/code', { frage: 1 })).j.gesetzt, false); assert.equal((await post('/code', { code: '12' })).s, 400);
@@ -99,6 +100,31 @@ test('Einstellungen: lesen frei, ändern nur mit Code, nichts wird überschriebe
   const b = await post('/code', { code: 'geheim7', neu: 'anders99' }); assert.notEqual(b.j.schluessel, a.j.schluessel); assert.equal((await post('/settings', neu, mit)).s, 401);
   await basis.put('code_zuruecksetzen', '1'); assert.equal((await post('/code', { frage: 1 })).j.gesetzt, false); assert.equal((await post('/code', { code: 'neuer1' })).s, 200);
   for (let i = 0; i < 8; i++) assert.equal((await post('/code', { code: 'falsch' + i })).s, 403); assert.equal((await post('/code', { code: 'neuer1' })).s, 429);
+});
+// ---- Tor und Ablage. Die Regel „ohne Code keine Daten“ wird mit dem fertigen Zustand nach dem Umzug geprüft (ohne die alte Adresse) ----
+test('neue Fassung: nur mit gültigem Zettel von einem Lauf dieses Projekts', async () => {
+  const b = x => Buffer.from(JSON.stringify(x)).toString('base64url'), P = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+  netz.jwk = { ...await crypto.subtle.exportKey('jwk', P.publicKey), kid: 'a' }; const gut = { iss: 'https://token.actions.githubusercontent.com', aud: 'bandplan', repository: 'phildemil/Flugradar', workflow_ref: 'phildemil/Flugradar/.github/workflows/update.yml@refs/heads/main', exp: jetzt() + 300 };
+  const zettel = async (z = {}, kopf = { alg: 'RS256', kid: 'a' }) => { const t = b(kopf) + '.' + b({ ...gut, ...z }); return t + '.' + Buffer.from(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', P.privateKey, Buffer.from(t))).toString('base64url'); };
+  const neu = (t, d, inhalt = 'neu') => hol('/_neu?datei=' + encodeURIComponent(d), { method: 'PUT', body: inhalt, headers: { Authorization: 'Bearer ' + t } });
+  for (const z of [{ repository: 'fremd/Flugradar' }, { aud: 'x' }, { exp: 1 }, { iss: 'https://x' }, { workflow_ref: gut.workflow_ref.replace('update', 'anders') }, { workflow_ref: gut.workflow_ref.replace('main', 'andere') }]) assert.equal((await neu(await zettel(z), 'gelb/index.html')).s, 403, JSON.stringify(z));
+  assert.equal((await neu('', 'gelb/index.html')).s, 403); assert.equal((await neu((await zettel()).slice(0, -9) + 'AAAAAAAAA', 'gelb/index.html')).s, 403); assert.equal((await neu(await zettel({}, { alg: 'none', kid: 'a' }), 'gelb/index.html')).s, 403);
+  for (const d of ['../x.html', 'a/b/c.html', 'board_url', 'x.exe', '']) assert.equal((await neu(await zettel(), d)).s, 400, d);
+  assert.equal(await basis.get('seite/gelb/index.html'), null); const Z = await zettel(); assert.equal((await neu(Z, 'gelb/index.html', '<p>Die App</p>')).j.ok, 'neu'); assert.equal((await neu(Z, 'gelb/index.html', '<p>Die App</p>')).j.ok, 'unverändert');
+  for (const [d, x] of [['geo.json', '{"g":1}'], ['sw.js', '//sw']]) assert.equal((await neu(Z, d, x)).s, 200); assert.equal(await basis.get('board_url'), 'https://tafel.test/plan');
+});
+test('Tor: ohne Code weder App noch Daten, eigener Code und Gästecode, geänderter Code sperrt aus', async () => {
+  const roh = (p, init = {}) => mf.dispatchFetch('http://w' + p, { redirect: 'manual', ...init }), rein = (code, nach = '/', origin = 'http://w') => roh('/zugang', { method: 'POST', body: new URLSearchParams({ code, nach }).toString(), headers: { Origin: origin, 'Content-Type': 'application/x-www-form-urlencoded' } }), keks = r => (r.headers.get('set-cookie') || '').split(';')[0], mit = c => ({ headers: { Cookie: c } });
+  await basis.put('code_zuruecksetzen', '1'); await post('/code', { frage: 1 }); const S = (await post('/code', { code: 'meiner77' })).j.schluessel, eigen = { Authorization: 'Bearer ' + S };
+  for (const p of ['/', '/gelb/', '/gelb/index.html', '/index.html', '/geo.json', '/sw.js', '/gibtsnicht']) { const r = await roh(p); assert.equal(r.status, 401, p); assert.doesNotMatch(await r.text(), /Die App|"g":1|sw$/); }
+  for (const c of ['bp=a.9999999999.' + '0'.repeat(64), 'bp=x', 'bp=a.1.' + 'f'.repeat(64)]) assert.equal((await roh('/', mit(c))).status, 401, c);
+  assert.equal((await rein('falsch')).status, 403); assert.equal((await rein('meiner77', '/', 'https://boese.example')).status, 403);
+  const r = await rein('meiner77', '/?tafel'), c = keks(r); assert.equal(r.status, 303); assert.equal(r.headers.get('location'), '/?tafel'); assert.match(r.headers.get('set-cookie'), /HttpOnly; Secure; SameSite=Lax/); for (const n of ['https://boese.example', '//boese.example', '/\\boese']) assert.equal((await rein('meiner77', n)).headers.get('location'), '/', n);
+  assert.equal(await (await roh('/', mit(c))).text(), '<p>Die App</p>'); assert.equal((await roh('/geo.json', mit(c))).status, 200); assert.equal((await roh('/gibtsnicht.js', mit(c))).status, 404);
+  assert.equal((await post('/code', { gast: 'besuch1' })).s, 401); assert.equal((await post('/code', { gast: 'kurz' }, eigen)).s, 400); assert.equal((await post('/code', { gast: 'meiner77' }, eigen)).s, 400); assert.equal((await post('/code', { gast: 'besuch1' }, eigen)).j.gast, true);
+  const g = keks(await rein('besuch1')); assert.match(g, /^bp=g\./); assert.equal((await roh('/', mit(g))).status, 200); assert.equal((await post('/code', { code: 'besuch1' })).s, 403, 'mit dem Gästecode kann man nichts ändern');
+  assert.equal((await roh('/', mit(g.replace('bp=g', 'bp=a')))).status, 401, 'ein Gast macht sich nicht zum Besitzer'); await post('/code', { gast: 'besuch2' }, eigen); await warte(1700); assert.equal((await roh('/', mit(g))).status, 401, 'neuer Gästecode: alter Gast draußen'); assert.equal((await roh('/', mit(c))).status, 200);
+  const g2 = keks(await rein('besuch2')); await post('/code', { code: 'meiner77', neu: 'meiner88' }); await warte(1700); assert.equal((await roh('/', mit(c))).status, 401); assert.equal((await roh('/', mit(g2))).status, 200, 'Gäste betrifft es nicht'); assert.equal((await rein('besuch2')).status, 303);
 });
 test('Fehler von Geräten werden gesammelt, ohne Angaben zum Gerät', async () => {
   assert.equal((await post('/fehler', { t: 'a is not defined', v: '3.0', wo: 'ansicht:12', f: 'schmal', geraet: 'Handy' })).s, 204); await hol('/fehler', { method: 'POST', body: 'kein json', headers: { Origin: SEITE } });

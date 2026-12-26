@@ -187,6 +187,7 @@ function gEinst(){
  nAb('Check-in',nWe('zeiten','Zeiten pro Airline','Wann öffnet und schließt es, welche Airlines zählen'))+
  nAb('Radar',nFe('Flieger auf der Karte','',nWahl('andere',st.others?1:0,[[0,'Nur Innsbruck'],[1,'Alle']])))+
  nAb('Anzeige',nFe('Farben','',nWahl('thema',N.thema,[['auto','Wie Gerät'],['hell','Hell'],['dunkel','Dunkel']]))+('wakeLock' in navigator?nFe('Bildschirm','Bleibt an, solange Bandplan offen ist',nWahl('wach',N.wach?1:0,[[0,'Normal'],[1,'Immer an']])):'')+(N.form!=='schmal'&&document.fullscreenEnabled?nFe('Fenster','',nWahl('voll',document.fullscreenElement?1:0,[[0,'Normal'],[1,'Vollbild']])):''))+
+ nAb('Zugang',nWe('code','Eigener Code',codeWort.code||'Damit öffnest und änderst du alles')+(location.hostname==='phildemil.github.io'?'':nWe('gast','Gästecode',codeWort.gast||'Für andere: alles sehen, nichts ändern')))+
  nAb('Daten',nWe('quellen','Datenquellen','Woher Flieger und Flugtafel kommen, Zustand gerade'))+nUeber(['fonts/OFL-B612.txt','B612']);
  bl.scrollTop=y;
 }
@@ -230,9 +231,9 @@ $('#app').addEventListener('click',e=>{
 });
 $('#mehr').addEventListener('click',e=>{const x=e.target.closest('[data-zeig]');if(x){const p=planes.find(p=>p.hex===x.dataset.zeig);gZu('#mehr');if(p)nKarte(p);return}if(e.target.id==='mehr'||e.target.closest('.zu'))gZu('#mehr')});
 async function gWaehle(k,v){if(await nWaehleGem(k,v)===true)return;gEinst();render()}
-$('#nEin').addEventListener('click',e=>{
+$('#nEin').addEventListener('click',async e=>{
  if(e.target.id==='nEin')return gZu('#nEin');const w=e.target.closest('[data-w]');if(w)return gWaehle(w.dataset.w,w.dataset.v);
- const b=e.target.closest('[data-e]');if(!b)return;const k=b.dataset.e;gZu('#nEin');if(k==='zeiten')openSettings();else if(k==='quellen')gAuf('#nQu');
+ const b=e.target.closest('[data-e]');if(!b)return;const k=b.dataset.e;gZu('#nEin');if(k==='zeiten')openSettings();else if(k==='quellen')gAuf('#nQu');else if(k==='code'||k==='gast'){await codeAendern(k==='gast');gAuf('#nEin');codeWort={}}
 });
 $('#nQu').addEventListener('click',e=>{const w=e.target.closest('[data-w]');if(w)return gWaehle(w.dataset.w,w.dataset.v);if(e.target.id==='nQu'||e.target.closest('.zu'))gZu('#nQu')});
 for(const id of['#nEin','#nQu','#settings'])$(id).addEventListener('click',()=>gReiter());

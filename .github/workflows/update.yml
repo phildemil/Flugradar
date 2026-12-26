@@ -71,6 +71,9 @@ jobs:
       - run: pip install --quiet --disable-pip-version-check beautifulsoup4 lxml
       - run: python3 scripts/bauen.py site
       - run: python3 scripts/tafel.py site/data
+      - name: Zum eigenen Server bringen
+        continue-on-error: true   # UMZUG: die bisherige Seite hängt nicht davon ab
+        run: python3 scripts/bringen.py site
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site

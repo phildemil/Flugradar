@@ -145,4 +145,4 @@ p.tl{height:3.2em;margin:0;color:var(--m)}.tl>*{font-size:2.2em;white-space:nowr
 body[data-form=schmal] #nEin,body[data-form=schmal] #nQu,body[data-form=schmal] #settings{bottom:var(--leiste,0)}body[data-form=schmal] #nEin .blatt,body[data-form=schmal] #nQu .blatt{max-width:none;padding-bottom:20px}body[data-form=schmal] .sbw{padding-bottom:12px}
 
 /* Wer gerade fliegt oder rollt, aber nicht im Tal ist */
-#nTal .fern{flex:none;display:flex;flex-wrap:wrap;gap:6px 10px;font-size:14px;line-height:1.35;color:var(--mute);padding:8px 14px 10px}#nTal .fern:empty{display:none}#nTal .fern{align-items:center}#nTal .fern b{cursor:pointer}#nTal .fern svg{width:auto;height:auto;max-height:none}.weit #nTal .fern{padding:8px 0 0}
+#nTal .fern{flex:none;display:flex;flex-wrap:wrap;gap:10px 40px;font-size:14px;line-height:1.35;color:var(--mute);padding:8px 14px 10px}#nTal .fern:empty{display:none}#nTal .fern>div{flex:1 1 300px;min-width:0}#nTal .fern>div>div{display:grid;gap:6px 8px;margin-top:4px}#nTal .fern b{display:block;line-height:0}#nTal .fern b{cursor:pointer}#nTal .fern svg{width:auto;height:auto;max-height:none}.weit #nTal .fern{padding:8px 0 0}

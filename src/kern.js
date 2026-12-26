@@ -1,13 +1,13 @@
 // ================= Kern: Daten holen, Zeiten rechnen, flache Karte =================
 // Der Server liefert alles fertig: Flugtafel, Flieger mit Spur und die Zuordnung Flugzeug ↔ Flug. Hier wird nur gerechnet, was angezeigt wird.
-const FASSUNG='4.16 · 26.12.2026';                                       // bei jeder Änderung erhöhen
-const SERVER='https://flugradar.phildemil.workers.dev';
+const FASSUNG='4.17 · 26.12.2026';                                       // bei jeder Änderung erhöhen
+const SERVER=location.hostname.endsWith('.workers.dev')?'':'https://flugradar.phildemil.workers.dev';   // UMZUG: am Ende immer '', die App liegt beim Server
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nf=n=>Math.round(n).toLocaleString('de-AT');
 const nn=v=>typeof v==='number'&&isFinite(v)?v:null;
 const store={get(k,d){try{const v=localStorage.getItem('flugradar_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('flugradar_'+k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem('flugradar_'+k)}catch(e){}}};
-async function holeJson(url,frist=15000,init={}){const r=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(frist),...init});if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}
+async function holeJson(url,frist=15000,init={}){const r=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(frist),...init});if(r.status===401&&r.headers.get('X-Zugang'))location.reload();if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}   // Zugang abgelaufen oder Code geändert: neu laden, dann fragt das Tor danach
 const netzFehler=e=>e.name==='TypeError'||e.name==='AbortError'||e.name==='TimeoutError'?'nicht erreichbar':e.message||String(e);
 
 // ---------- Fehler: ein kaputtes Fenster darf die anderen nicht anhalten ----------
@@ -232,20 +232,25 @@ async function syncSenden(o){
 }
 let syncTm=0;const syncLeise=()=>{clearTimeout(syncTm);if(schluessel())syncTm=setTimeout(()=>syncSenden(OVR),1500)};   // kleine Dinge wie der Kartenausschnitt: nur mitschicken, wenn das Gerät angemeldet ist
 // Fragt nach dem Code. Beim allerersten Mal wird er hier festgelegt. Rückgabe: true, sobald das Gerät angemeldet ist
-let codeFertig=null;
-async function codeFragen(aendern){
+let codeFertig=null,codeWort={};
+// Aus den Einstellungen: eigenen Code oder Gästecode ändern. Ist das Gerät noch nicht angemeldet, zuerst der eigene
+async function codeAendern(gast){
+ if(gast&&!schluessel()&&!await codeFragen())return;
+ const g=await codeFragen(!gast,gast);if(g)codeWort=gast?{gast:g==='an'?'Gespeichert. Gäste brauchen ab jetzt diesen Code':'Ausgeschaltet, Gäste kommen nicht mehr hinein'}:{code:'Geändert. Alle anderen Geräte brauchen jetzt den neuen'};
+}
+async function codeFragen(aendern,gast){
  const bx=$('#nCode'),q=s=>bx.querySelector(s);let gesetzt=true;
  try{gesetzt=(await holeJson(SERVER+'/code',12000,{method:'POST',body:'{"frage":1}'})).gesetzt}catch(e){return false}
- q('h2').textContent=!gesetzt?'Code festlegen':aendern?'Code ändern':'Code eingeben';
- q('.er').textContent=!gesetzt?'Noch gibt es keinen. Denk dir einen aus, mindestens 4 Zeichen. Danach kann nur noch, wer ihn kennt, Zeiten und Airlines ändern. Ansehen geht weiter ohne Code.':aendern?'Danach müssen sich alle Geräte mit dem neuen Code anmelden.':'Zum Ändern braucht dieses Gerät einmal den Code.';
- q('.c2').hidden=!(gesetzt&&aendern);q('.c1 span').textContent=gesetzt&&aendern?'Bisheriger Code':'Code';q('form').reset();q('.fm').textContent='';bx.hidden=false;q('input').focus();
+ q('h2').textContent=gast?'Gästecode':!gesetzt?'Code festlegen':aendern?'Code ändern':'Code eingeben';
+ q('.er').textContent=gast?'Wer ihn kennt, sieht alles, kann aber nichts ändern. Mindestens 6 Zeichen. Legst du einen neuen fest, müssen sich alle Gäste neu anmelden. Leer lassen schaltet den Gästezugang ab.':!gesetzt?'Noch gibt es keinen. Denk dir einen aus, mindestens 4 Zeichen. Danach kann nur noch, wer ihn kennt, Zeiten und Airlines ändern. Ansehen geht weiter ohne Code.':aendern?'Danach müssen sich alle Geräte mit dem neuen Code anmelden.':'Zum Ändern braucht dieses Gerät einmal den Code.';
+ q('.c2').hidden=!(gesetzt&&aendern);q('.c1 span').textContent=gast?'Gästecode':gesetzt&&aendern?'Bisheriger Code':'Code';bx.dataset.gast=gast?1:'';q('.c1 input').required=!gast;q('.c1 input').type=gast?'text':'password';q('.c1 input').minLength=gast?0:4;q('.c1 input').autocomplete=gast?'off':'current-password';q('.los').textContent=gast?'Speichern':'Weiter';q('form').reset();q('.fm').textContent='';bx.hidden=false;q('input').focus();
  return new Promise(f=>{codeFertig=ok=>{codeFertig=null;bx.hidden=true;f(ok)}});
 }
 $('#nCode').addEventListener('submit',async e=>{
  e.preventDefault();const [a,b]=[...e.target.querySelectorAll('input')],zwei=!$('#nCode .c2').hidden,m=$('#nCode .fm');m.textContent='';
  try{
-  const r=await fetch(SERVER+'/code',{method:'POST',body:JSON.stringify({code:a.value,...(zwei?{neu:b.value}:{})}),signal:AbortSignal.timeout(12000)}),j=await r.json().catch(()=>({}));
-  if(r.ok&&j.schluessel){store.set('schluessel',j.schluessel);if(codeFertig)codeFertig(true)}else{m.textContent=j.error||'Das hat nicht geklappt';a.select()}
+  const gast=!!$('#nCode').dataset.gast,r=await fetch(SERVER+'/code',{method:'POST',headers:gast?{Authorization:'Bearer '+schluessel()}:{},body:JSON.stringify(gast?{gast:a.value}:{code:a.value,...(zwei?{neu:b.value}:{})}),signal:AbortSignal.timeout(12000)}),j=await r.json().catch(()=>({}));
+  if(r.ok&&gast){if(codeFertig)codeFertig(j.gast?'an':'aus')}else if(r.ok&&j.schluessel){store.set('schluessel',j.schluessel);if(codeFertig)codeFertig(true)}else{m.textContent=j.error||'Das hat nicht geklappt';a.select()}
  }catch(x){m.textContent='Server '+netzFehler(x)}
 });
 $('#nCode').addEventListener('click',e=>{if((e.target.id==='nCode'||e.target.closest('.zu'))&&codeFertig)codeFertig(false)});
@@ -261,7 +266,7 @@ function openSettings(neu=OVR){
 <td><input type="number" min="0" max="600" step="5" data-k="open" value="${esc(o.open??a.open??d.open)}" aria-label="${esc(c)} öffnet Minuten vor Abflug"></td><td><input type="number" min="0" max="300" step="5" data-k="close" value="${esc(o.close??a.close??d.close)}" aria-label="${esc(c)} schließt Minuten vor Abflug"></td>
 <td><button class="btn sm" data-del="${esc(c)}" title="Aus der Liste entfernen, kommt von selbst zurück, wenn die Airline wieder fliegt">Entfernen</button></td></tr>`}).join('')+
   `<tr><td colspan="4"><small>Häkchen weg: Diese Airline zählt nicht, ihre Abflüge erscheinen nicht im Check-in. „Entfernen“: Die Airline kommt nicht mehr. Steht sie wieder auf der Tafel, ist sie von selbst zurück. Neue Airlines bekommen die Standardzeiten ${esc(d.open)} bis ${esc(d.close)} min. Früheste Öffnung ${esc(RULES.airportOpensAt)}.</small>${weg.length?`<small>Entfernt: ${weg.map(c=>`<button class="lnk" data-undel="${esc(c)}">${esc(c)} zurückholen</button>`).join(' ')}</small>`:''}</td></tr>`;
- $('#sCode').hidden=!schluessel();zMeldung('');zZeiten().classList.add('on');
+ zMeldung('');zZeiten().classList.add('on');
 }
 function zLesen(){
  const out={airlines:{},hidden:[],removed:{...OVR.removed}},d=RULES.default;
@@ -285,7 +290,6 @@ zZeiten().addEventListener('click',async e=>{
  if(e.target.id==='settings'||t('#sClose')){zZeiten().classList.remove('on');return}
  if(t('#sSave'))return zSpeichern(zLesen(),'Gespeichert, gilt auf allen Geräten.');
  if(t('#sReset'))return zSpeichern({airlines:{},hidden:[],removed:{}},'Startwerte wiederhergestellt.');
- if(t('#sCode'))return void(await codeFragen(true)&&zMeldung('Code geändert.'));
  if(x=t('[data-del]')){const c=x.dataset.del,n=zLesen();n.removed[c]=viennaDay();delete n.airlines[c];n.hidden=n.hidden.filter(q=>q!==c);if(await zSpeichern(n,c+' entfernt.')){delete SEEN[c];store.set('airlines_seen',SEEN);openSettings();zMeldung(c+' entfernt.')}return}
  if(x=t('[data-undel]')){const c=x.dataset.undel,n=zLesen();delete n.removed[c];n.hidden=n.hidden.filter(q=>q!==c);await zSpeichern(n,c+' ist wieder da.')}
 });

@@ -3,14 +3,17 @@
 //   Tracker (gibt es genau einmal)   holt Flugtafel, Radar und die Zeiten der Partnerflughäfen, ordnet Flugzeug und Flug zu, merkt sich alles
 //   Worker (jede Anfrage)            liefert der App den fertigen Stand, fragt für die Karte zusätzlich die Flieger im Umkreis ab
 //
-// Adressen: GET /state, GET /plan (fertig gerechnete Check-ins, z. B. für das Widget), GET/POST /settings, GET/POST /push (Meldungen aufs Handy), POST /code, POST /fehler, GET /stand (Zustand und Protokolle zur Fehlersuche, ohne Schiphol-Daten)
+//   Tor                              ohne Code gibt es weder die App noch Daten. Zwei Codes: der eigene (alles) und ein Gästecode (nur ansehen), beide in der App geändert
+//   Ablage (KV „seite/…“)            die gebaute App, das Rufzeichen-Verzeichnis und die Ersatz-Tafel, abgelegt von den GitHub-Läufen dieses Projekts
+//
+// Adressen: / (die App), POST /zugang (Anmelden), PUT /_neu (nur GitHub-Läufe), GET /state, GET /plan (fertig gerechnete Check-ins, z. B. für das Widget), GET/POST /settings, GET/POST /push (Meldungen aufs Handy), POST /code, POST /fehler, GET /stand (Zustand und Protokolle zur Fehlersuche, ohne Schiphol-Daten)
 // Quellen: FlyItalyADSB (CC BY-SA 4.0), adsb.lol (ODbL 1.0), Flughafen Innsbruck, Listen der Partnerflughäfen, AeroDataBox.
 // Schlüssel stehen nur als Secrets bei Cloudflare, nie hier.
 
 const APT = { icao: 'LOWI', iata: 'INN', name: 'Innsbruck', lat: 47.2602, lon: 11.3439 };
 const RADIUS_NM = 250;
 const BOARD_URL = 'https://www.innsbruck-airport.com/';
-const SEITE = 'https://phildemil.github.io';                                     // nur diese Seite darf den Server aus dem Browser benutzen
+const SEITE = 'https://phildemil.github.io';                                     // UMZUG: die bisherige Adresse. Solange sie läuft, bleiben die Daten auch ohne Code offen
 const UA = 'Mozilla/5.0 (compatible; flugradar; +https://github.com/phildemil/Flugradar)';
 const CORS = { 'Access-Control-Allow-Origin': SEITE, 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '86400', Vary: 'Origin' };
 const json = (o, status = 200) => new Response(typeof o === 'string' ? o : JSON.stringify(o), { status, headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
@@ -587,9 +590,9 @@ function verzLesen(j) {
   for (const [ap, o] of Object.entries(W)) weg[ap] = Object.keys(o).filter(cs => !(I[cs] || {})[ap]).join(' ');
   return { inn, weg, bis: (j.tage || []).at(-1) || '' };
 }
-async function verzHolen(lager) {
+async function verzHolen(lager, env) {
   const v = await lager.get('verz'), now = Date.now(); if (now - (v.t || 0) < (v.bis >= tagUtc(-24) ? 12 : 1) * 3600e3) return false;
-  const neu = await holeJson(VERZ_URL, {}).then(verzLesen).catch(e => ({ err: kurzFehler(e) })); await lager.put('verz', { ...v, err: null, ...neu, t: now }); return !neu.err;
+  const neu = await ablage(env, 'rufzeichen.json', VERZ_URL).then(verzLesen).catch(e => ({ err: kurzFehler(e) })); await lager.put('verz', { ...v, err: null, ...neu, t: now }); return !neu.err;
 }
 async function csiUpdate(lager) {
   const c = await lager.get('csi'), now = Date.now(), d = c.d || (c.d = {}), miss = [];
@@ -893,7 +896,8 @@ export class Tracker {
     const u = new URL(req.url), T = this.T, now = Date.now(), s = Math.floor(now / 1000);
     if (!(await this.s.storage.getAlarm()) || s - T.at > 600) await this.s.storage.setAlarm(now + 500);
     if (u.pathname === '/settings') return json(...await (req.method === 'POST' ? this.stelle(req) : [(await this.L.get('s')) || {}]));
-    if (u.pathname === '/code') return json(...await this.code(await req.json().catch(() => ({}))));
+    if (u.pathname === '/code') return json(...await this.code(await req.json().catch(() => ({})), (req.headers.get('Authorization') || '').replace(/^Bearer /, '')));
+    if (u.pathname === '/tor') return json(await this.tor());
     if (u.pathname === '/plan') return json(await this.plan(now));
     if (u.pathname === '/push') return json(...await (req.method === 'POST' ? this.abo(await req.json().catch(() => ({}))) : this.pushSchluessel().then(v => [{ key: v.pub }])));
     if (u.pathname === '/suche') return json(this.suche(now, (await this.L.get('obs')).deps || {}));
@@ -915,18 +919,27 @@ export class Tracker {
     return hexVon(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salz), iterations: 100000 }, k, 256));
   }
   // {code}: anmelden, beim allerersten Mal wird der Code damit festgelegt. {code, neu}: Code ändern, alle Geräte müssen sich neu anmelden
-  async code(j) {
+  async code(j, von) {
     const ok = x => typeof x === 'string' && x.length >= 4 && x.length <= 64, now = Date.now(); let z = await this.L.get('zugang');
     if (z.hash && await this.env.SETTINGS.get('code_zuruecksetzen')) { z = {}; await this.L.put('zugang', z); await this.env.SETTINGS.delete('code_zuruecksetzen'); }   // vergessen? Dieser Eintrag löscht ihn
     if (j.frage) return [{ gesetzt: !!z.hash }];
+    if (j.gast !== undefined) {                                           // Gästecode festlegen, ändern oder mit '' abschalten. Alte Gäste sind damit draußen
+      if (!z.hash || (von || '').length !== 64 || von !== z.schluessel) return [{ error: 'Code nötig' }, 401];
+      if (j.gast === '') { delete z.gast; delete z.torG; } else if (typeof j.gast !== 'string' || j.gast.length < 6 || j.gast.length > 64) return [{ error: 'Der Gästecode braucht mindestens 6 Zeichen' }, 400];
+      else { if (await this.pruefwert(z.salz, j.gast) === z.hash) return [{ error: 'Nimm für Gäste einen anderen Code als deinen eigenen' }, 400]; const salz = zufall(16); z.gast = { salz, hash: await this.pruefwert(salz, j.gast) }; z.torG = zufall(32); }
+      await this.L.put('zugang', z); return [{ gast: !!z.gast }];
+    }
     if (!ok(j.code)) return [{ error: 'Der Code braucht mindestens 4 Zeichen' }, 400];
-    const setze = async c => { const salz = zufall(16); z = { salz, hash: await this.pruefwert(salz, c), schluessel: zufall(32), seit: now }; await this.L.put('zugang', z); return [{ schluessel: z.schluessel }]; };
+    const setze = async c => { const salz = zufall(16); z = { ...(z.gast ? { gast: z.gast, torG: z.torG } : {}), salz, hash: await this.pruefwert(salz, c), schluessel: zufall(32), torA: zufall(32), seit: now }; await this.L.put('zugang', z); return [{ schluessel: z.schluessel }]; };
     if (!z.hash) return setze(j.code);
-    z.falsch = (z.falsch || []).filter(t => now - t < 15 * 60000); if (z.falsch.length >= 8) return [{ error: 'Zu viele Versuche. In 15 Minuten geht es wieder.' }, 429];
+    z.falsch = (z.falsch || []).filter(t => now - t < 86400e3); if (z.falsch.filter(t => now - t < 15 * 60000).length >= 8 || z.falsch.length >= 60) return [{ error: 'Zu viele Versuche. In 15 Minuten geht es wieder.' }, 429];
+    if (j.tor && z.gast && await this.pruefwert(z.gast.salz, j.code) === z.gast.hash) return [{ rolle: 'g' }];
     if (await this.pruefwert(z.salz, j.code) !== z.hash) { z.falsch.push(now); await this.L.put('zugang', z); return [{ error: 'Der Code stimmt nicht' }, 403]; }
     if (j.neu !== undefined) return ok(j.neu) ? setze(j.neu) : [{ error: 'Der neue Code braucht mindestens 4 Zeichen' }, 400];
-    return [{ schluessel: z.schluessel }];
+    return [j.tor ? { rolle: 'a' } : { schluessel: z.schluessel }];
   }
+  // Womit das Tor die Ausweise stempelt (nur intern): je Code ein eigenes Geheimnis. Ändert sich der Code, gilt kein alter Ausweis mehr
+  async tor() { const z = await this.L.get('zugang'); if (z.hash && !z.torA) { z.torA = zufall(32); await this.L.put('zugang', z); } return z.hash ? { a: z.torA, g: z.torG || null, s: z.schluessel } : {}; }
   async stelle(req) {
     const z = await this.L.get('zugang'), s = (req.headers.get('Authorization') || '').replace(/^Bearer /, ''); if (!z.hash) return [{ error: 'Noch kein Code festgelegt' }, 428];
     if (s.length !== 64 || s !== z.schluessel) return [{ error: 'Code nötig' }, 401];
@@ -1012,7 +1025,7 @@ export class Tracker {
   }
   async regeln(now) {   // Check-in-Zeiten je Airline: dieselbe Datei wie in der App
     const c = this.c; if (c.regeln && now - c.regelnAt < 3600000) return c.regeln;
-    const R = await holeJson(SEITE + '/Flugradar/rules.json?x=' + now).catch(() => null); if (R && R.default) { c.regeln = R; c.regelnAt = now; await this.L.put('regeln', R); }
+    const R = await ablage(this.env, 'rules.json', SEITE + '/Flugradar/rules.json?x=' + now).catch(() => null); if (R && R.default) { c.regeln = R; c.regelnAt = now; await this.L.put('regeln', R); }
     if (!c.regeln) { const alt = await this.L.get('regeln'); if (alt.default) { c.regeln = alt; c.regelnAt = now - 3300000; } } return c.regeln;
   }
   // Der Tag fertig gerechnet: Wer das abruft, muss nur noch anzeigen und nichts mehr über Airlines, Regeln oder Einstellungen wissen
@@ -1054,7 +1067,7 @@ export class Tracker {
   // Der Flughafen antwortet uns nicht: GitHub liest seine öffentliche Seite und legt den Stand auf unsere Website
   async tafelErsatz(now) {
     const T = this.T; if (now - (this.c.ghAt || 0) > 290000) { this.c.ghAt = now; T.gh = wien(now).slice(5, 16) + ' ' + await githubStart(this.env).catch(kurzFehler); }
-    const g = (await holeJson(SEITE + '/Flugradar/data/state.json?x=' + now)).board; if (g && (g.fetched || 0) > ((T.b && T.b.fetched) || 0)) T.b = { ...g, via: 'github' };
+    const g = (await ablage(this.env, 'data/state.json', SEITE + '/Flugradar/data/state.json?x=' + now)).board; if (g && (g.fetched || 0) > ((T.b && T.b.fetched) || 0)) T.b = { ...g, via: 'github' };
   }
 
   // ---- Alle 3 Minuten: Partnerflughäfen, Startbeobachtung, Rufzeichen, AeroDataBox. Von 1 bis 5 Uhr Pause ----
@@ -1062,7 +1075,7 @@ export class Tracker {
     const hr = wienStd(Date.now()), b = this.T.b; if (hr >= 1 && hr < 5) return;
     const obs = await this.L.get('obs'), snap = await partnerHolen(this.env, this.L, b); fidsDazu(snap, obs, b); await this.L.put('snap', snap);
     await startsBeobachten(obs, snap, (await this.L.get('verz')).weg, this.T.t); await eigeneStarts(obs, b, this.T.z).then(() => startsErkennen(this.env, this.L, obs, b, this.T.z, this.T.t, snap)).then(() => { fidsDazu(snap, obs, b); return this.L.put('snap', snap); }).catch(e => { obs.err = kurzFehler(e); }); await rufzeichenMerken(this.L, obs, b).catch(e => { obs.err = kurzFehler(e); }); await this.L.put('obs', obs);
-    await adbTick(this.env, this.L); if (await csiUpdate(this.L) | await verzHolen(this.L)) this.c.csiAt = 0;
+    await adbTick(this.env, this.L); if (await csiUpdate(this.L) | await verzHolen(this.L, this.env)) this.c.csiAt = 0;
     await this.s.storage.setAlarm(Date.now() + 500);   // Neues gleich verwenden
   }
 
@@ -1240,6 +1253,66 @@ function cleanSettings(x) {
   return out;
 }
 
+// ---- Ablage: die gebaute App und was GitHub-Läufe sonst liefern ----
+const ablage = async (env, datei, sonst) => (await env.SETTINGS.get('seite/' + datei, 'json')) || (sonst ? holeJson(sonst, {}) : null);   // UMZUG: „sonst“ ist die bisherige Adresse
+// Angenommen wird nur, was von den Läufen dieses Projekts kommt. Sie weisen sich mit einem von GitHub unterschriebenen Zettel aus (OIDC), einen Schlüssel braucht es dafür nicht
+const PROJEKT = 'phildemil/Flugradar', AUSSTELLER = 'https://token.actions.githubusercontent.com', LAEUFE = ['update.yml', 'rufzeichen.yml'].map(w => `${PROJEKT}/.github/workflows/${w}@refs/heads/main`);
+const text = b => new TextDecoder().decode(b), b64les = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+async function vomProjekt(request) {
+  try {
+    const [k, i, u] = (request.headers.get('Authorization') || '').replace(/^Bearer /, '').split('.'), kopf = JSON.parse(text(b64les(k))), z = JSON.parse(text(b64les(i))), s = Date.now() / 1000;
+    if (kopf.alg !== 'RS256' || z.iss !== AUSSTELLER || z.aud !== 'bandplan' || z.repository !== PROJEKT || !LAEUFE.includes(z.workflow_ref) || !(z.exp > s)) return false;
+    const w = (await holeJson(AUSSTELLER + '/.well-known/jwks', {})).keys.find(x => x.kid === kopf.kid); if (!w) return false;
+    const key = await crypto.subtle.importKey('jwk', { kty: w.kty, n: w.n, e: w.e }, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+    return await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, b64les(u), new TextEncoder().encode(k + '.' + i));
+  } catch (e) { return false; }
+}
+async function neueDatei(request, env, d) {
+  if (request.method !== 'PUT' || !await vomProjekt(request)) return json({ error: 'nicht erlaubt' }, 403);
+  if (!/^([a-z0-9-]+\/)?[A-Za-z0-9-]+\.(html|json|js|png|woff2|txt)$/.test(d)) return json({ error: 'ungültiger Name' }, 400);
+  const b = await request.arrayBuffer(); if (!b.byteLength || b.byteLength > 3e6) return json({ error: 'ungültige Größe' }, 413);
+  const h = hexVon(await crypto.subtle.digest('SHA-256', b)), alt = await env.SETTINGS.getWithMetadata('seite/' + d, 'stream'); if (alt.value) await alt.value.cancel(); if (alt.metadata && alt.metadata.h === h) return json({ ok: 'unverändert' });
+  await env.SETTINGS.put('seite/' + d, b, { metadata: { h } }); return json({ ok: 'neu' });
+}
+
+// ---- Tor: ohne Code weder App noch Daten ----
+// Nach dem Anmelden trägt der Browser ein Jahr lang einen Ausweis: Rolle, Ablauf, Stempel. Skripte in der Seite kommen nicht an ihn heran
+const ART = { html: 'text/html; charset=utf-8', json: 'application/json; charset=utf-8', js: 'text/javascript; charset=utf-8', png: 'image/png', woff2: 'font/woff2', txt: 'text/plain; charset=utf-8' }, JAHR = 365 * 86400;
+const seite = (inhalt, status, art, mehr = {}) => new Response(inhalt, { status, headers: { 'Content-Type': ART[art], 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'same-origin', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', ...mehr } });
+const stempel = async (g, t) => hexVon(await crypto.subtle.sign('HMAC', await crypto.subtle.importKey('raw', new TextEncoder().encode(g), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']), new TextEncoder().encode(t)));
+const gleich = (a, b) => { let d = a.length ^ b.length; for (let i = 0; i < Math.min(a.length, b.length); i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return !d; };
+let TOR = { t: 0, v: {} };
+async function torWerte(env, frisch) { const n = Date.now(); if (n - TOR.t > (frisch ? 1500 : 20000)) TOR = { t: n, v: await tracker(env, '/tor').then(r => r.json()) }; return TOR.v; }
+async function drin(request, env) {
+  const [, r, bis, s] = /(?:^|;\s*)bp=([ag])\.(\d+)\.([0-9a-f]{64})/.exec(request.headers.get('Cookie') || '') || [], b = (request.headers.get('Authorization') || '').replace(/^Bearer /, '');
+  for (const frisch of [false, true]) { const w = await torWerte(env, frisch); if (r && +bis > Date.now() / 1000 && w[r] && gleich(s, await stempel(w[r], r + '.' + bis)) || w.s && b.length === 64 && gleich(b, w.s)) return true; if (!r && b.length !== 64) return false; }
+  return false;
+}
+const tuer = (nach, fehler, status) => seite(`<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bandplan</title><style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#181a1b;color:#f3f4f2;font:18px/1.35 Verdana,sans-serif}form{width:min(340px,calc(100vw - 32px));display:grid;gap:14px}h1{margin:0;font-size:30px}label{font-size:16px}
+input,button{width:100%;height:54px;border:0;border-radius:0;font:inherit;padding:0 14px}input{background:#2a2e30;color:#f3f4f2}button{background:#ffc905;color:#141414;font-weight:700;cursor:pointer}:focus-visible{outline:3px solid #fff;outline-offset:2px}p{margin:0;color:#ff9a94}
+</style></head><body><form method="post" action="/zugang"><h1>Bandplan</h1><label for="c">Code</label><input id="c" name="code" type="password" autocomplete="current-password" required autofocus><input type="hidden" name="nach" value="${nach}">${fehler ? `<p role="alert">${fehler}</p>` : ''}<button>Öffnen</button></form></body></html>`, status, 'html');
+const DATEN = ['/state', '/plan', '/settings', '/stand', '/push', '/code', '/fehler', '/suche', '/funk'];
+async function tor(request, env, url) {
+  const p = url.pathname, m = request.method, nach = x => /^\/(gelb\/)?(\?[a-z]{1,12})?$/.test(x || '') ? x : '/';
+  if (p === '/robots.txt') return null;
+  if (p === '/_neu') return neueDatei(request, env, url.searchParams.get('datei') || '');
+  if (p === '/zugang') {
+    if (m !== 'POST' || request.headers.get('Origin') !== url.origin) return seite('nicht erlaubt', 403, 'txt');
+    const f = new URLSearchParams((await request.text()).slice(0, 2000)), z = nach(f.get('nach')), a = await tracker(env, '/code', { method: 'POST', body: JSON.stringify({ code: f.get('code') || '', tor: 1 }) }), j = await a.json();
+    if (!j.rolle) return tuer(z, j.error || 'Der Code stimmt nicht', a.status);
+    const bis = Math.round(Date.now() / 1000) + JAHR, w = (TOR.t = 0, await torWerte(env, true)); return seite('', 303, 'txt', { Location: z, 'Set-Cookie': `bp=${j.rolle}.${bis}.${await stempel(w[j.rolle] || zufall(32), j.rolle + '.' + bis)}; Path=/; Max-Age=${JAHR}; HttpOnly; Secure; SameSite=Lax` });
+  }
+  if (DATEN.includes(p)) {
+    if (SEITE || m === 'POST' && ['/code', '/funk'].includes(p) && request.headers.get('Origin') == null || await drin(request, env)) return null;   // UMZUG: „SEITE ||“ fällt am Ende weg
+    return new Response('{"error":"Zugang fehlt"}', { status: 401, headers: { 'Content-Type': ART.json, 'X-Zugang': 'fehlt' } });
+  }
+  if (m !== 'GET' && m !== 'HEAD') return seite('nicht erlaubt', 405, 'txt');
+  if (!await drin(request, env)) return /\.[a-z0-9]+$/.test(p) ? seite('Zugang fehlt', 401, 'txt', { 'X-Zugang': 'fehlt' }) : tuer(nach(p + url.search), '', 401);
+  const d = ['/', '/gelb/'].includes(p) ? 'gelb/index.html' : p.slice(1), art = d.split('.').pop(), b = ART[art] && await env.SETTINGS.get('seite/' + d, 'arrayBuffer');
+  return b ? seite(b, 200, art, { 'Cache-Control': ['woff2', 'png'].includes(art) || d === 'geo.json' ? 'private, max-age=86400' : 'private, no-cache' }) : seite('gibt es nicht', 404, 'txt');
+}
+
 // ---- Eingang ----
 const tracker = (env, pfad, init) => env.TRACK.get(env.TRACK.idFromName('inn')).fetch('https://t' + pfad, init);
 export default {
@@ -1247,16 +1320,18 @@ export default {
   async scheduled(event, env, ctx) { ctx.waitUntil(tracker(env, '/get').then(r => r.arrayBuffer()).catch(e => console.error('Tracker', kurzFehler(e)))); },
   async fetch(request, env, ctx) {
     const url = new URL(request.url), p = url.pathname, post = request.method === 'POST'; FIA.key = (env.FLYITALY_KEY || '').trim();
+    const t = await tor(request, env, url); if (t) return t;
+    if (p === '/code') TOR.t = 0;                                         // vielleicht ein neuer Code: gleich die neuen Geheimnisse holen
     if (request.method === 'OPTIONS') return new Response(null, { headers: CORS });
     if (p === '/robots.txt') return new Response('User-agent: *\nDisallow: /\n');
     if (post) {
-      const von = request.headers.get('Origin'); if (!(von === SEITE && ['/settings', '/push', '/code', '/fehler'].includes(p)) && !(von == null && ['/code', '/funk'].includes(p))) return json({ error: 'nicht erlaubt' }, 403);
+      const von = request.headers.get('Origin'); if (!([SEITE, url.origin].includes(von) && ['/settings', '/push', '/code', '/fehler'].includes(p)) && !(von == null && ['/code', '/funk'].includes(p))) return json({ error: 'nicht erlaubt' }, 403);
       const body = await request.text(); if (body.length > 60000) return json({ error: 'zu groß' }, 413);
       return tracker(env, p, { method: 'POST', body, headers: { Authorization: request.headers.get('Authorization') || '' } });
     }
     if (request.method !== 'GET') return json({ error: 'nicht erlaubt' }, 405);
     if (['/settings', '/push', '/plan', '/stand', '/suche'].includes(p)) return tracker(env, p);
-    if (p !== '/state') return json({ ok: true, info: 'Bandplan, privates Projekt: ' + SEITE + '/Flugradar/' });
+    if (p !== '/state') return json({ error: 'gibt es nicht' }, 404);
     const full = url.searchParams.get('tr') === '1', now = Date.now(), nets = {};
     const [pos, tk] = await Promise.all([
       cached('pos', 12, () => { const e = []; return positions(e).then(v => ({ ...v, errs: e })); }, ctx),

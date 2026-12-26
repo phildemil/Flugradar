@@ -156,6 +156,10 @@ const NACH=60000;                                                       // so la
 const T={F:new Map(),sp:64,top:4200,W:0,H:0,el:null,raf:0,last:0};
 const TVOR=['Telfs','Schwaz','Imst','Kufstein','Hall','Zirl','Landeck','Rattenberg','Wattens','Jenbach','Wörgl','Silz'];
 const tX=k=>T.W/2+Math.sign(k)*(Math.abs(k)/T.sp)**T.ex*T.half,tY=m=>Math.max(T.ob,T.fl-(Math.max(581,m)-581)/(T.top-581)*(T.fl-T.ob-10));
+// Eine Ankunft fliegt oft erst am Flughafen vorbei und dreht dann um: Der Weg geht von der Nase in einem Bogen zurück zur Bahn, sonst sieht es aus, als stünde sie verkehrt herum
+const tWende=f=>f.k==='arr'&&!f.land&&!f.q.boden&&f.ost===(f.q.km>0)&&Math.abs(f.q.km)>3;
+function tBogen(f){const s=f.ost?1:-1,x=f.zx??f.x,y=f.zy??f.y,h=T.fl-2-y,rand=v=>Math.max(5,Math.min(T.W-5,v)),A=[rand(x+s*27*T.big),y+1],B=[rand(x+s*95*T.big),y+4],C=[rand(x+s*60*T.big),y+h*.5],D=[T.W/2,T.fl-2];
+ return Array.from({length:25},(_,i)=>{const t=i/24,u=1-t;return[0,1].map(k=>u*u*u*A[k]+3*u*u*t*B[k]+3*u*t*t*C[k]+t*t*t*D[k])})}
 function tJetzt(){                                                      // wer ist gerade im Bild
  const L=[];                                                             // wer da ist, steht in der Lage, hier geht es nur noch darum, wo im Tal er ist
  for(const {p,k,z,zeit,weg} of amBild()){
@@ -198,7 +202,7 @@ function nTal(){
 <g class="orte">${NTAL.map(o=>`<g data-o="${o[0]}"><line y2="6" stroke="var(--ink)" stroke-width="2"/><text y="23" text-anchor="middle" font-size="15" fill="var(--ink)">${o[0]}</text></g>`).join('')}</g>
 <line x2="${W}" y1="${T.fl}" y2="${T.fl}" stroke="var(--ink)" stroke-width="2"/><rect x="${W/2-22}" y="${T.fl}" width="44" height="25" fill="var(--ink)"/><g class="wv"></g><text x="${W/2}" y="${T.fl+18}" text-anchor="middle" font-size="16" font-weight="700" fill="var(--bg)">INN</text><g class="tfs"></g>
 <g class="frei" text-anchor="middle"><g class="wart" fill="var(--dep)" transform="translate(${W/2} ${(T.fl-10.6*T.big).toFixed(1)}) scale(${T.big})" display="none"><path d="M15.5 3L16 8M-3.6 4L-3.6 8.4" stroke="var(--dep)" stroke-width="1.6" fill="none"/><circle cx="16" cy="8.6" r="1.7"/><circle cx="-3.6" cy="9" r="2"/><path d="${TLW}"/><path d="${TPL}"/><path d="${TTW}" stroke="var(--bg)" stroke-width=".9"/><path d="${TFL}" stroke="var(--bg)" stroke-width=".9"/><path d="M19.6-1.5L16.4-1.5" stroke="var(--bg)" stroke-width="1.3" stroke-linecap="round"/></g><text class="f1" x="${W/2}" y="${Math.round(T.fl/2-8+(H<200?6:0))}" font-size="16" fill="var(--mute)" stroke="var(--bg)" stroke-width="6" paint-order="stroke"></text><text class="z f2" x="${W/2}" y="${Math.round(T.fl/2+22+(H<200?6:0))}" font-size="${eng?22:30}" font-weight="700" fill="var(--ink)" stroke="var(--bg)" stroke-width="6" paint-order="stroke"></text><text class="f3" x="${W/2}" y="${Math.round(T.fl/2+48+(H<200?6:0))}" font-size="${eng?14:16}" fill="var(--mute)" stroke="var(--bg)" stroke-width="6" paint-order="stroke"></text></g>`;
-  if(!T.fern){T.fern=document.createElement('p');T.fern.className='fern'}el.replaceChildren(T.el,T.fern);T.$O=[...T.el.querySelectorAll('.orte>g')];T.$F=T.el.querySelector('.tfs');T.$W=T.el.querySelector('.wv');T.$f1=T.el.querySelector('.f1');T.$f2=T.el.querySelector('.f2');T.$wa=T.el.querySelector('.wart');T.$f3=T.el.querySelector('.f3');T.ort='';
+  if(!T.fern){T.fern=document.createElement('div');T.fern.className='fern'}el.replaceChildren(T.el,T.fern);T.$O=[...T.el.querySelectorAll('.orte>g')];T.$F=T.el.querySelector('.tfs');T.$W=T.el.querySelector('.wv');T.$f1=T.el.querySelector('.f1');T.$f2=T.el.querySelector('.f2');T.$wa=T.el.querySelector('.wart');T.$f3=T.el.querySelector('.f3');T.ort='';
   for(const f of T.F.values())tNeu(f);
  }
  T.zu=0;tPlan();
@@ -237,7 +241,10 @@ function tPlan(){
   const a=!f?'Gerade kein Flieger im Inntal':noch?`${esc(nMeld(f)||'Noch nicht gestartet')}, geplant ${esc(f.time)}:`:spaet?`Sollte schon um ${esc(f.time)} starten:`:'Gerade kein Flieger im Inntal. Als Nächstes:';if(T.$f1.textContent!==a)T.$f1.textContent=a;if(T.$f2.textContent!==s)T.$f2.textContent=s;
  }
  // Wer gerade aktiv, aber nicht im Tal ist, steht darunter: So fehlt auch hier keiner
- const F=aktive().filter(q=>!K.some(f=>f.hex===q.hex)),fh=!F.length?'':'<span>Außerhalb:</span>'+F.map(q=>`<b class="${q.k}" data-hex="${esc(q.hex)}">${(m=>`<svg class="schild" viewBox="-1 -1 ${m.w+2} ${m.h+2}" style="width:${m.w+2}px;height:${m.h+2}px" role="img" aria-label="${esc(m.Z.join(', '))}">${schildSvg(m,schildKlein())}</svg>`)(schildMass(schild(q.p),schildKlein(),vieleDa()?2:1))}</b>`).join('');if(T.fern.$h!==fh)T.fern.innerHTML=T.fern.$h=fh;
+ // Außerhalb des Tals: zwei Gruppen in geraden Spalten, Ankünfte nach Landezeit, Abflüge der letzte zuerst
+ const F=aktive().filter(q=>!K.some(f=>f.hex===q.hex)),ab=q=>q.p.fl.kind==='dep',tafel=(m,q)=>`<b class="${q.k}" data-hex="${esc(q.hex)}"><svg class="schild" viewBox="-1 -1 ${m.w+2} ${m.h+2}" style="width:${m.w+2}px;height:${m.h+2}px" role="img" aria-label="${esc(m.Z.join(', '))}">${schildSvg(m,schildKlein())}</svg></b>`,
+  gruppe=(name,L)=>{const M=L.map(q=>schildMass(schild(q.p),schildKlein(),vieleDa()?2:1));return L.length?`<div><span>${name}</span><div style="grid-template-columns:repeat(auto-fill,${Math.max(...M.map(m=>m.w))+2}px)">${L.map((q,i)=>tafel(M[i],q)).join('')}</div></div>`:''},
+  fh=gruppe('Kommen noch',F.filter(q=>!ab(q)).sort((x,y)=>(restSek(x.p)??1e6+fTime(x.p.fl)/1000)-(restSek(y.p)??1e6+fTime(y.p.fl)/1000)))+gruppe('Schon weg',F.filter(ab).sort((x,y)=>fTime(y.p.fl)-fTime(x.p.fl)));if(T.fern.$h!==fh)T.fern.innerHTML=T.fern.$h=fh;
  const la=[...K,...F].map(f=>f.hex).sort().join();if(el.dataset.lage!==la)el.dataset.lage=la;
  tSchrift();
 }
@@ -248,7 +255,7 @@ function tSchrift(){                                                    // Schri
  const weit=(r,p)=>Math.hypot(Math.max(r[0]-p.zx,0,p.zx-r[2]),Math.max(r[1]-p.zy,0,p.zy-r[3])),LN=[];for(const f of P){                                         // Spur, Weg voraus und Lichtkegel möglichst nicht überschreiben
   const s=f.ost?1:-1,S=f.land||f.boden?[]:[...(f.k==='dep'?[[T.W/2,T.fl]]:[]),...(f.tr||[]).filter(([a])=>(f.k==='arr')===(Math.abs(a)>Math.abs(f.km))).map(([a,b])=>[tX(a),tY(b)]),[f.zx,f.zy]];
   for(let i=1;i<S.length;i++){const [a,b]=S[i-1],[c,d]=S[i],n=Math.max(1,Math.min(40,Math.ceil(Math.hypot(c-a,d-b)/12)));for(let k=0;k<n;k++)LN.push([a+(c-a)*k/n,b+(d-b)*k/n])}   // die ganze Linie, nicht nur ihre Punkte: im Funkloch liegen die weit auseinander
-  if(f.k==='arr'&&!f.land)for(let i=1;i<14;i++)LN.push([tX(f.km*(1-i/14)),tY(f.m+(581-f.m)*i/14)]);else if(f.k==='dep'&&!f.boden)for(let i=1;i<6;i++)LN.push([f.zx+s*(30+i*16),f.zy-6*i]);
+  if(tWende(f))LN.push(...tBogen(f));else if(f.k==='arr'&&!f.land)for(let i=1;i<14;i++)LN.push([tX(f.km*(1-i/14)),tY(f.m+(581-f.m)*i/14)]);else if(f.k==='dep'&&!f.boden)for(let i=1;i<6;i++)LN.push([f.zx+s*(30+i*16),f.zy-6*i]);
   if(T.fl-f.zy>34&&!f.land)for(let y=f.zy+16;y<T.fl-6;y+=14)LN.push([f.zx,y]);
   if(f.m<3000&&!f.land)for(let i=1;i<6;i++)LN.push([f.zx+s*(26+i*14)*T.big,f.zy+i*2]);
  }
@@ -294,7 +301,7 @@ function tBild(t,starr){
   const hk=(f.ost?-1:1)*22*T.big;if(!f.land)f.$sp.setAttribute('d',P.length?'M'+rund([...P,[x+hk,y+(arr?-1:2)]],8).map(([a,b])=>a.toFixed(3)+' '+b.toFixed(3)).join('L'):'');
   if(P.length&&!f.land){f.$lg.setAttribute('x1',P[0][0]);f.$lg.setAttribute('y1',P[0][1]);f.$lg.setAttribute('x2',x);f.$lg.setAttribute('y2',y+.1)}
   // Weg vor ihm: Ankunft bis zur Bahn, Abflug eine Minute voraus
-  let z='';if(arr&&!f.land&&!q.boden)z='M'+Array.from({length:17},(_,i)=>{const a=f.km*(1-i/16),b=f.m+(581-f.m)*i/16;return tX(a).toFixed(3)+' '+Math.min(tY(b),T.fl-2).toFixed(3)}).join('L');
+  let z='';if(arr&&!f.land&&!q.boden&&tWende(f))z='M'+tBogen(f).map(a=>a.map(v=>v.toFixed(3)).join(' ')).join('L');else if(arr&&!f.land&&!q.boden)z='M'+Array.from({length:17},(_,i)=>{const a=f.km*(1-i/16),b=f.m+(581-f.m)*i/16;return tX(a).toFixed(3)+' '+Math.min(tY(b),T.fl-2).toFixed(3)}).join('L');
   else if(!arr&&!f.boden){const s=f.ost?1:-1,v=f.gs*1.852/60*.8;f.vr=f.vr==null?q.vr||0:f.vr+((q.vr||0)-f.vr)*zu(2.5);z=`M${(x+s*30*T.big).toFixed(3)} ${(y-7).toFixed(3)}L${tX(f.km+s*v+s*2).toFixed(3)} ${tY(f.m+Math.max(0,f.vr)*.3048*.8).toFixed(3)}`}
   f.$ziel.setAttribute('d',z);
   // Lot zum Boden
@@ -342,7 +349,7 @@ function nFensterZu(){$('#nEin').hidden=$('#nQu').hidden=true;$('#settings').cla
 // Name und Wohnort: Offenlegung nach § 25 Mediengesetz für kleine private Websites
 const nLink=(u,t)=>`<a href="${u}" target="_blank" rel="noopener">${t}</a>`;
 const nUeber=([datei,schrift])=>`<div class="cr"><p><b>Bandplan</b> ${FASSUNG}<br>Philipp Pfitscher, Innsbruck. Privates Hobbyprojekt, nicht kommerziell, kein Angebot des Flughafens oder einer Airline. Alle Angaben ohne Gewähr.</p>
-<p><b>Datenschutz:</b> Keine Cookies, keine Besuchsmessung. Einstellungen bleiben auf diesem Gerät, die Check-in-Zeiten liegen zusätzlich auf dem Server von Bandplan. Wie bei jedem Aufruf im Internet sehen die beteiligten Dienste deine IP-Adresse: GitHub (Website), Cloudflare (Server), am Computer Open-Meteo (Wetter) und adsb.lol, falls der Server ausfällt. Tritt ein Fehler auf, geht nur der Fehlertext an den Server. Schaltest du Meldungen ein, merkt sich der Server die Zustelladresse deines Browsers, bis du sie ausschaltest („Heute“: bis Mitternacht). Zugestellt werden sie verschlüsselt über den Dienst des Browsers, bei Chrome Google.</p>
+<p><b>Datenschutz:</b> Keine Besuchsmessung. Ein Cookie merkt sich nur, dass du den Code eingegeben hast. Einstellungen bleiben auf diesem Gerät, die Check-in-Zeiten liegen zusätzlich auf dem Server von Bandplan. Wie bei jedem Aufruf im Internet sehen die beteiligten Dienste deine IP-Adresse: GitHub (Website), Cloudflare (Server), am Computer Open-Meteo (Wetter) und adsb.lol, falls der Server ausfällt. Tritt ein Fehler auf, geht nur der Fehlertext an den Server. Schaltest du Meldungen ein, merkt sich der Server die Zustelladresse deines Browsers, bis du sie ausschaltest („Heute“: bis Mitternacht). Zugestellt werden sie verschlüsselt über den Dienst des Browsers, bei Chrome Google.</p>
 <p><b>Quellen:</b> Flugtafel ${nLink('https://www.innsbruck-airport.com/','Flughafen Innsbruck')}. Flugzeugpositionen ${nLink('https://adsb.fi/','adsb.fi')} (rund um den Flughafen), ${nLink('https://flyitalyadsb.com/','FlyItalyADSB')} (${nLink('https://creativecommons.org/licenses/by-sa/4.0/','CC BY-SA 4.0')}) und ${nLink('https://adsb.lol/','adsb.lol')} (${nLink('https://opendatacommons.org/licenses/odbl/1-0/','ODbL 1.0')}). Wer wo gestartet ist: Data: ${nLink('https://planedata.io/','planedata.io')}, ${nLink('https://opensky-network.org/','The OpenSky Network')}. Zeiten an anderen Flughäfen: deren öffentliche Flugtafeln (Wien, London Gatwick, Amsterdam Schiphol, Düsseldorf, Brüssel, Rotterdam, Hamburg, Helsinki, Stockholm, Göteborg), sonst ${nLink('https://aerodatabox.com/','AeroDataBox')}. Wetter ${nLink('https://open-meteo.com/','Open-Meteo')} (CC BY 4.0). Karte ${nLink('https://www.naturalearthdata.com/','Natural Earth')} (gemeinfrei). Schrift ${nLink(datei,schrift)} (SIL Open Font License).</p></div>`;
 
 // ---------- Datenquellen: welches Radarnetz, und wie es den Quellen gerade geht ----------
