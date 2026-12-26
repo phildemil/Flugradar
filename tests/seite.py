@@ -271,6 +271,19 @@ with sync_playwright() as p:
                 klick(pg, f'#unten [data-tab={k}]' if g.startswith('Handy') else f'#oben [data-tab={k}]', 1200); t = pg.inner_text(f'#{k} .zahl'); m = re.fullmatch(r'(\d+) heute(?:, noch (\d+))?', t)
                 pruefe(n, m and int(m[1]) == soll and (k == 'arr' or 0 <= sum(not re.search('gestar ?tet|abgeflogen', f.get('info') or '', re.I) for f in B['departures'][:-1]) - int(m[2] or 0) <= 2), f'{k}: {t!r}, erwartet {soll}'); blick(pg, f'{n} {k}')
             c.close()
+    # „Am Radar zeigen“: der gewählte Flieger ist markiert, alle anderen treten zurück, bis man woanders hintippt. Auch einer, der schon in Innsbruck steht
+    for g in ('Handy', 'Handy klein', 'Laptop'):
+        for wo, luft in (('steht', False), ('fliegt', True)):
+            n = f'Gewählt {wo} {g}'; print(n); c, pg = oeffne(b, 'sa_1220', g); g != 'Laptop' and klick(pg, '#unten [data-tab=arr]', 900); hex_ = None
+            F = {x['hex']: x for x in json.loads((FAELLE / 'sa_1220.json').read_text())['trk']}
+            for h in pg.evaluate("[...document.querySelectorAll('#arr [data-mehr]')].map(e=>e.dataset.mehr)"):
+                pg.evaluate("h=>[...document.querySelectorAll('#arr [data-mehr]')].find(e=>e.dataset.mehr===h).click()", h); pg.wait_for_timeout(300); z = pg.query_selector('#mehr [data-zeig]')
+                if z and (not F.get(z.get_attribute('data-zeig'), {}).get('ground')) == luft: hex_ = z.get_attribute('data-zeig'); z.click(); break
+                pg.click('#mehr .zu')
+            lauf(pg, 4000)
+            r = pg.evaluate("()=>{const P=[...document.querySelectorAll('#scope g.pt[transform]')],q=e=>e.getBoundingClientRect(),k=q(document.querySelector('#rinfo')),S=[...document.querySelectorAll('#scope .schild .lb')].map(q);return{wahl:P.filter(e=>e.querySelector('.ring')).map(e=>e.dataset.hex),hell:P.filter(e=>!e.classList.contains('matt')).length,schild:S.length,drin:P.filter(e=>e.querySelector('.ring .fp,.fp')&&e.classList.contains('wahl')).length,unter:k.width?S.filter(b=>b.left<k.right-1&&b.right>k.left+1&&b.top<k.bottom-1&&b.bottom>k.top+1).length:0}}")
+            pruefe(n, hex_ and r['wahl'] == [hex_] and r['hell'] == 1 and r['schild'] == 1 and r['drin'] == 1 and not r['unter'], f'nicht eindeutig markiert: {hex_} {r}'); blick(pg, n)
+            klick(pg, '#uhr' if g != 'Laptop' else '#wann', 1500); r = pg.evaluate("[...document.querySelectorAll('#scope .ring,#scope .matt')].filter(e=>e.getClientRects().length).length"); pruefe(n, r == 0, f'Markierung bleibt nach dem Tippen woanders: {r}'); c.close()
     # Samstag mit elf Fliegern: kein Schild liegt auf einem anderen, und jeder hat eines
     for g in ('Handy', 'Handy klein', 'Laptop'):
         n = f'Viele Schilder {g}'; print(n); c, pg = oeffne(b, 'sa_1220', g); g != 'Laptop' and klick(pg, '#unten [data-tab=radar]', 900); klick(pg, '[data-radar="2d"]', 3000)

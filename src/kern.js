@@ -1,6 +1,6 @@
 // ================= Kern: Daten holen, Zeiten rechnen, flache Karte =================
 // Der Server liefert alles fertig: Flugtafel, Flieger mit Spur und die Zuordnung Flugzeug ↔ Flug. Hier wird nur gerechnet, was angezeigt wird.
-const FASSUNG='4.13 · 26.12.2026';                                       // bei jeder Änderung erhöhen
+const FASSUNG='4.14 · 26.12.2026';                                       // bei jeder Änderung erhöhen
 const SERVER='https://flugradar.phildemil.workers.dev';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -391,9 +391,11 @@ function karteStart(){const s=KARTE;VW=s.clientWidth||400;VH=s.clientHeight||400
 let BUBS=[],KURZ=new Set();
 // Schlichte Beschriftung: nur die Flugnummer neben dem Flieger. Überlappt sie überall, bleibt sie weg
 // (außer beim ausgewählten Flieger). Die Beschriftung ist genauso anklickbar wie der Flieger.
+// Der Infokasten zum gewählten Flieger, in Karteneinheiten
+function kasten(){const b=$('#rinfo').getBoundingClientRect(),s=$('#scope').getBoundingClientRect(),k=VW/(s.width||1);return b.width&&b.height?[[(b.left-s.left)*k,(b.top-s.top)*k,(b.right-s.left)*k,(b.bottom-s.top)*k]]:[]}
 // Schild auf der flachen Karte. BUBS = was schon belegt ist
 function label(x,y,p,out,force){
- const s=schildGr(),k=schildPlatz(x,y,schild(p),s,force?0:out||KURZ.has(p.hex)?1:0,VW,VH,r=>r[0]>=3&&r[2]<=VW-3&&r[1]>=3&&r[3]<=VH-3&&!stoesst(r,BUBS,2)),X=x+k.x,Y=y+k.y;
+ const s=schildGr(),k=schildPlatz(x,y,schild(p),s,force?0:out||KURZ.has(p.hex)?1:0,VW,VH,r=>r[0]>=3&&r[2]<=VW-3&&r[1]>=3&&r[3]<=VH-3&&!stoesst(r,BUBS,2),force?30:15),X=x+k.x,Y=y+k.y;
  BUBS.push([X,Y,X+k.m.w,Y+k.m.h]);const nx=Math.max(X,Math.min(X+k.m.w,x)),ny=Math.max(Y,Math.min(Y+k.m.h,y));
  return (k.fern?`<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${nx.toFixed(1)}" y2="${ny.toFixed(1)}" stroke="var(--mapink)" stroke-width="1" opacity=".5"/>`:'')+`<g class="schild" transform="translate(${X.toFixed(1)} ${Y.toFixed(1)})">${schildSvg(k.m,s)}</g>`;
 }
@@ -485,7 +487,7 @@ function renderScope(){
  if(!data)h+=INNZ;
  if(data){
   const items=[],m=22;
-  for(const p of [...planes.filter(p=>kindOf(p)==='oth'||p.ghost),...amBild().map(q=>q.p)]){
+  for(const p of new Set([...planes.filter(p=>kindOf(p)==='oth'||p.ghost||p.hex===st.sel),...amBild().map(q=>q.p)])){   // den gewählten immer, auch wenn er schon in Innsbruck steht
    const k=kindOf(p);
    const [la,lo]=livePos(p),[kx,ky]=km(la,lo);let x=px(kx),y=py(ky);
    const out=x<m||y<m||x>VW-m||y>VH-m;
@@ -497,6 +499,7 @@ function renderScope(){
   }
   items.sort((a,b)=>(b.k==='oth')-(a.k==='oth'));{const Q=items.filter(q=>q.k!=='oth').sort((a,b)=>a.x-b.x);for(let n=0;n<4;n++)for(let i=0;i<Q.length;i++)for(let j=i+1;j<Q.length;j++){const a=Q[i],b=Q[j],dx=b.x-a.x,dy=b.y-a.y,l=Math.hypot(dx,dy);if(l>=25)continue;const w=(25-l)/2+.2,ux=l>2?dx/l:1,uy=l>2?dy/l:0;a.x-=ux*w;b.x+=ux*w;a.y-=uy*w;b.y+=uy*w}}
   for(const {p,k,x,y,out} of items)if(k==='arr'&&!out&&!p.ground&&st.sel===p.hex)h+=`<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${ax.toFixed(1)}" y2="${ay.toFixed(1)}" stroke="var(--arr)" stroke-width="1.6" stroke-dasharray="3 4" stroke-linecap="round" opacity=".85"/>`;
+  const wahl=items.some(q=>q.p.hex===st.sel)?st.sel:null,matt=p=>wahl&&p.hex!==wahl?' matt':'';   // einer ist gewählt: Er trägt einen Ring und ist größer, alle anderen treten zurück, bis man woanders hintippt
   for(const {p,k,x,y,out} of items){
    let tr=trailBis(p,...livePos(p));const full=TRK.has(p.hex);if((out&&!full)||!tr||tr.length<2||(p.ground&&!full))continue;
    const ab=k==='dep'&&dist(tr[0][0],tr[0][1],apt.lat,apt.lon);if(ab>2&&ab<45)tr=[[apt.lat,apt.lon],...tr];   // das erste Signal kommt oft erst im Steigflug: die Spur beginnt trotzdem in Innsbruck, wie in 3D
@@ -504,22 +507,22 @@ function renderScope(){
    if(!out){while(P.length>1&&Math.hypot(P[P.length-1][0]-x,P[P.length-1][1]-y)<26)P.pop();P.push(p.ground||p.trk==null?z:[x-hx*9,y-hy*9])}   // läuft in Flugrichtung ins Heck
    P=rund(P,7,out||p.ground||p.trk==null?null:[hx,hy]);if(P.length<2)continue;const id='sp'+p.hex.replace(/\W/g,''),d='M'+P.map(q=>q[0].toFixed(1)+' '+q[1].toFixed(1)).join('L'),br=st.sel===p.hex?5:4;
    // wie im Inntal: am Flieger kräftig, nach hinten schwächer
-   h+=`<defs><radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${Math.round(Math.max(VW,VH)*.6)}"><stop offset="0" stop-color="${COL[k]}" stop-opacity=".95"/><stop offset="1" stop-color="${COL[k]}" stop-opacity="${k==='oth'?.15:.35}"/></radialGradient></defs><g class="spur" fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="${d}" stroke="var(--land)" stroke-width="${br+3}" opacity=".7"/><path class="sl" d="${d}" stroke="url(#${id})" stroke-width="${br}"/></g>`;
+   h+=`<defs><radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${Math.round(Math.max(VW,VH)*.6)}"><stop offset="0" stop-color="${COL[k]}" stop-opacity=".95"/><stop offset="1" stop-color="${COL[k]}" stop-opacity="${k==='oth'?.15:.35}"/></radialGradient></defs><g class="spur${matt(p)}" fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="${d}" stroke="var(--land)" stroke-width="${br+3}" opacity=".7"/><path class="sl" d="${d}" stroke="url(#${id})" stroke-width="${br}"/></g>`;
   }
   h+=INNZ;
-  const hier=hierText(),hb=hierBreit(hier);if(ax>0&&ay>0&&ax<VW&&ay<VH)hier.forEach((t,i)=>{h+=`<text x="${ax.toFixed(1)}" y="${(ay+33+i*16).toFixed(1)}" text-anchor="middle" font-size="12.5" class="mapt hier" fill="var(--mapink)" stroke="var(--land)" stroke-width="4" paint-order="stroke">${esc(t)}</text>`});
-  KURZ=kurzeSchilder();const labels=[];BUBS=[[ax-19,ay-19,ax+19,ay+19],...(hier.length?[[ax-hb,ay+19,ax+hb,ay+24+hier.length*16]]:[]),...RINGS]; // Flughafen-Symbol, Ringbeschriftung, Knöpfe freihalten
-  for(const {x,y} of items)BUBS.push([x-11,y-11,x+11,y+11]);           // Flieger selbst nicht überdecken
+  const hier=wahl?[]:hierText(),hb=hierBreit(hier);if(ax>0&&ay>0&&ax<VW&&ay<VH)hier.forEach((t,i)=>{h+=`<text x="${ax.toFixed(1)}" y="${(ay+33+i*16).toFixed(1)}" text-anchor="middle" font-size="12.5" class="mapt hier" fill="var(--mapink)" stroke="var(--land)" stroke-width="4" paint-order="stroke">${esc(t)}</text>`});
+  KURZ=kurzeSchilder();const labels=[];BUBS=[[ax-19,ay-19,ax+19,ay+19],...(hier.length?[[ax-hb,ay+19,ax+hb,ay+24+hier.length*16]]:[]),...RINGS,...kasten()]; // Flughafen-Symbol, Ringbeschriftung, Knöpfe freihalten
+  for(const {p,x,y} of items){const r=p.hex===wahl?26:11;BUBS.push([x-r,y-r,x+r,y+r])}           // Flieger selbst nicht überdecken
   for(const {p,k,x,y,out,dx,dy} of items){
    const sel=st.sel===p.hex,c=COL[k],rot=out?Math.atan2(dx,-dy)/R:(p.trk||0);
-   h+=`<g class="pt ${k}" data-hex="${esc(p.hex)}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" style="cursor:pointer"${p.ghost?' opacity=".45"':''}><circle r="18" fill="transparent"/>`;
-   if(sel)h+=`<circle r="17" fill="none" stroke="var(--mapink)" stroke-width="2" stroke-dasharray="5 3"/>`;
+   h+=`<g class="pt ${k}${matt(p)}${sel?' wahl':''}" data-hex="${esc(p.hex)}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" style="cursor:pointer"${p.ghost?' opacity=".45"':''}><circle r="18" fill="transparent"/>`;
+   if(sel)h+=`<circle class="ring" r="25" fill="${c}" fill-opacity=".22" stroke="var(--mapink)" stroke-width="3"/>`;
    if(!out&&k!=='oth'&&!p.ground&&p.trk!=null&&!((TRAIL.get(p.hex)||[]).length>=2))h+=`<path d="M0 10V42" stroke="${c}" stroke-width="3" stroke-linecap="round" opacity=".35" transform="rotate(${rot.toFixed(0)})"/>`;   // Schweif: woher er kommt
    h+=out?`<path d="M0 -9L7.5 6L-7.5 6Z" fill="${c}" stroke="var(--mapink)" stroke-width="1.4" stroke-linejoin="round" transform="rotate(${rot.toFixed(0)})"/>`
-         :`<path class="fp" d="${PLANE}" fill="${c}" stroke="var(--bg)" stroke-width="1" stroke-linejoin="round" paint-order="stroke" transform="rotate(${rot.toFixed(0)}) scale(${k==='oth'?1.2:1.9})"/>`;
+         :`<path class="fp" d="${PLANE}" fill="${c}" stroke="var(--bg)" stroke-width="1" stroke-linejoin="round" paint-order="stroke" transform="rotate(${rot.toFixed(0)}) scale(${(k==='oth'?1.2:1.9)*(sel?1.35:1)})"/>`;
    h+=`</g>`;
-   if(k!=='oth'||sel){
-    labels.push({sel,p,s:()=>`<g class="pt ${k}" data-hex="${esc(p.hex)}" style="cursor:pointer"${p.ghost?' opacity=".55"':''}>${label(x,y,p,out,sel)}</g>`});
+   if(wahl?sel:k!=='oth'){                                             // ist einer gewählt, hat nur er ein Schild
+    labels.push({sel,p,s:()=>`<g class="pt ${k}${sel?' wahl':''}" data-hex="${esc(p.hex)}" style="cursor:pointer"${p.ghost?' opacity=".55"':''}>${label(x,y,p,out,sel)}</g>`});
    }
   }
   // ausgewählter Flieger zuerst, damit seine Beschriftung sicher Platz bekommt

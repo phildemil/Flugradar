@@ -221,7 +221,8 @@ $('#app').addEventListener('click',e=>{
  if(x=t('[data-radar]')){N.radar=x.dataset.radar;N.tipp=0;st.sel=st.selF=null;store.set('gelbRadar',N.radar);if(/d$/.test(N.radar)){N.karte=N.radar;store.set('gelbKarte',N.karte)}return render()}
  if(x=t('[data-fr]')){N.fr[x.dataset.fr]=!N.fr[x.dataset.fr];return render()}
  if(x=t('[data-mehr]')){N.mehr=x.dataset.mehr;N.vonCi=!!x.closest('#band,#tag');return gAuf('#mehr')}
- if(t('[data-ein]')){const zu=nOffen();nFensterZu();if(!zu)gAuf('#nEin');gReiter()}
+ if(t('[data-ein]')){const zu=nOffen();nFensterZu();if(!zu)gAuf('#nEin');return gReiter()}
+ if(st.sel&&!t('#nMap')){st.sel=st.selF=null;render()}              // woanders hingetippt: Markierung weg
 });
 $('#mehr').addEventListener('click',e=>{const x=e.target.closest('[data-zeig]');if(x){const p=planes.find(p=>p.hex===x.dataset.zeig);gZu('#mehr');if(p)nKarte(p);return}if(e.target.id==='mehr'||e.target.closest('.zu'))gZu('#mehr')});
 async function gWaehle(k,v){if(await nWaehleGem(k,v)===true)return;gEinst();render()}

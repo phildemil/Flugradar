@@ -71,6 +71,7 @@ function schild(p){
  else if(z==='dort'){was='steht';zu='in '+ort}
  else if(z==='ziel'){was='gelandet';zu='in '+ort}
  else if(z==='gelandet'||arr&&nAnk(f).da){was='gelandet';zu='um '+hmMs(q&&q.zeit||nAnk(f).zeit)}
+ else if(p.ground&&(!z||z==='steht'))was='steht';
  else if(nWeicht(f)){was='weicht aus';if(f.zu.aus!==1)zu='nach '+f.zu.aus}
  else if(arr){const r=restSek(p);was=gKreist(p)?'kreist':gDurch(p)?'startet durch':r==null?'kommt':tRest(r);zu=was.endsWith('min')||was.endsWith('h')?'landet':was?'':'landet jetzt'}
  else{const w=nPhase(f);was=p.d<15&&hoeheM(p)<1500?'startet':PHASE[w&&w.t]||'unterwegs'}
@@ -91,13 +92,13 @@ function schildMass(q,s,stufe=0){                                     // Stufe 0
 }
 const schildSvg=(m,s)=>`<rect class="lb" width="${m.w.toFixed(1)}" height="${m.h.toFixed(1)}"/>`+m.Z.map((t,i)=>`<text class="t${i+1}" x="${SCHILD.pad*s}" y="${(SCHILD.y[i]*s).toFixed(1)}" font-size="${(SCHILD.sz[i]*s).toFixed(1)}">${esc(t)}</text>`).join('');
 // Plätze: zuerst direkt daneben, darüber, darunter, dann weiter weg (mit feiner Linie zum Flieger)
-function schildPlaetze({w,h},s){
- const g=15*s,f=42*s,F=100*s;return[[g,-h/2],[-g-w,-h/2],[g,-h-5*s],[-g-w,-h-5*s],[g,5*s],[-g-w,5*s],[-w/2,-h-g],[-w/2,g],[f,-h-f],[-f-w,-h-f],[f,f],[-f-w,f],[F,-h/2],[-F-w,-h/2],[-w/2,-h-F],[-w/2,F],[F,-h-F],[-F-w,-h-F],[F,F],[-F-w,F]].map(([x,y],i)=>({i,x,y,fern:i>7}));
+function schildPlaetze({w,h},s,ab=15){
+ const g=ab*s,f=42*s,F=100*s;return[[g,-h/2],[-g-w,-h/2],[g,-h-5*s],[-g-w,-h-5*s],[g,5*s],[-g-w,5*s],[-w/2,-h-g],[-w/2,g],[f,-h-f],[-f-w,-h-f],[f,f],[-f-w,f],[F,-h/2],[-F-w,-h/2],[-w/2,-h-F],[-w/2,F],[F,-h-F],[-F-w,-h-F],[F,F],[-F-w,F]].map(([x,y],i)=>({i,x,y,fern:i>7}));
 }
 const stoesst=(r,B,z=0)=>B.some(b=>!(r[2]+z<b[0]||r[0]-z>b[2]||r[3]+z<b[1]||r[1]-z>b[3]));
 // Platz suchen: groß, dann kleiner, dann der nächste freie Fleck weiter weg. frei(r) sagt, ob dort etwas liegt. rang: je kleiner, desto besser
-function schildPlatz(x,y,q,s,stufe,W,H,frei){
- for(let n=stufe;n<3;n++){const m=schildMass(q,s,n),k=schildPlaetze(m,s).find(k=>frei([x+k.x,y+k.y,x+k.x+m.w,y+k.y+m.h]));if(k)return{...k,m,n,rang:n*20+k.i}}
+function schildPlatz(x,y,q,s,stufe,W,H,frei,ab){
+ for(let n=stufe;n<3;n++){const m=schildMass(q,s,n),k=schildPlaetze(m,s,ab).find(k=>frei([x+k.x,y+k.y,x+k.x+m.w,y+k.y+m.h]));if(k)return{...k,m,n,rang:n*20+k.i}}
  for(const n of[1,2]){
   const m=schildMass(q,s,n);let b=null,d=1e9;
   for(let Y=4;Y<=H-m.h-4;Y+=9*s)for(let X=4;X<=W-m.w-4;X+=12*s){const e=Math.hypot(Math.max(X-x,0,x-X-m.w),Math.max(Y-y,0,y-Y-m.h));if(e<d&&frei([X,Y,X+m.w,Y+m.h])){d=e;b=[X,Y]}}

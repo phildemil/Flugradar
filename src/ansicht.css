@@ -113,6 +113,7 @@ p.tl{height:3.2em;margin:0;color:var(--m)}.tl>*{font-size:2.2em;white-space:nowr
 #danach{background:var(--g);flex:1;padding-bottom:18px}.weit #danach,#danach:empty{display:none}#smsg:empty{display:none}#smsg{flex:none;font-weight:700}
 /* Karte: Ankünfte im schwarzen Schild, Abflüge im weißen */
 .scope{position:relative;overflow:hidden;touch-action:none;cursor:grab;background:var(--land)}.scope.drag{cursor:grabbing}.scope svg{position:absolute;inset:0;width:100%;height:100%;display:block;user-select:none;-webkit-user-select:none}.scope text{font-family:B612,Verdana,sans-serif}
+.matt{opacity:.3}.pt.wahl .lb{stroke:var(--mapink);stroke-width:3}
 .pt.arr .fp{stroke:var(--y);stroke-width:2.2}.pt.dep .fp{stroke:var(--w);stroke-width:1.6}
 .mctl{position:absolute;z-index:3;right:10px;top:10px;display:flex;background:var(--nav);color:var(--navi)}.weit .mctl{right:0;top:0;zoom:var(--z)}.mctl button{width:42px;height:42px;display:grid;place-items:center}.weit .mctl button{height:40px}.mctl svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 #nMap:not(.weg) #zhome,.schmal #zin,.schmal #zout,.schmal #nMap:not(.weg) .mctl{display:none}
