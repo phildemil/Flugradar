@@ -284,6 +284,29 @@ with sync_playwright() as p:
             r = pg.evaluate("()=>{const P=[...document.querySelectorAll('#scope g.pt[transform]')],q=e=>e.getBoundingClientRect(),k=q(document.querySelector('#rinfo')),S=[...document.querySelectorAll('#scope .schild .lb')].map(q);return{wahl:P.filter(e=>e.querySelector('.ring')).map(e=>e.dataset.hex),hell:P.filter(e=>!e.classList.contains('matt')).length,schild:S.length,drin:P.filter(e=>e.querySelector('.ring .fp,.fp')&&e.classList.contains('wahl')).length,unter:k.width?S.filter(b=>b.left<k.right-1&&b.right>k.left+1&&b.top<k.bottom-1&&b.bottom>k.top+1).length:0}}")
             pruefe(n, hex_ and r['wahl'] == [hex_] and r['hell'] == 1 and r['schild'] == 1 and r['drin'] == 1 and not r['unter'], f'nicht eindeutig markiert: {hex_} {r}'); blick(pg, n)
             klick(pg, '#uhr' if g != 'Laptop' else '#wann', 1500); r = pg.evaluate("[...document.querySelectorAll('#scope .ring,#scope .matt')].filter(e=>e.getClientRects().length).length"); pruefe(n, r == 0, f'Markierung bleibt nach dem Tippen woanders: {r}'); c.close()
+    # Kärtchen am Band: in jeder Größe und bei jeder Meldung (verspäteter Abflug, verspäteter Flieger, ausgewichen) ragt nichts über den Rand
+    def spaeter(art):
+        def f(F):
+            B = F['board']; plus = lambda z, m: '%02d:%02d' % divmod((int(z[:2]) * 60 + int(z[3:]) + m) % 1440, 60)
+            if art == 'Abflug':
+                for x in B['departures']: x['info'] = 'verspätet ' + plus(x['time'], 25)
+            else:
+                for x in B['arrivals']:
+                    if 'gelandet' not in (x.get('info') or ''): x['info'] = 'erwartet ' + plus(x['time'], 45)
+                if art == 'weg':
+                    for k, o in F['zu']['f'].items():
+                        if k.startswith('arr') and not o.get('land'): o.update(aus='Friedrichshafen', unten=1)
+        return f
+    for art in ('Abflug', 'Ankunft', 'weg'):
+        for g in ('Handy', 'Handy klein', 'Laptop', 'Großer Schirm'):
+            for d in (True, False):
+                if d and g not in ('Handy', 'Handy klein'): continue
+                n = f"Kärtchen {art} {g}{' dicht' if d else ''}"; print(n); c, pg = oeffne(b, 'sa_1220', g, aendern=spaeter(art))
+                if d: pg.set_viewport_size(dict(width=GROESSEN[g][0], height=560)); lauf(pg, 3000)
+                if art == 'weg' and d:
+                    pg.evaluate("[...document.querySelectorAll('#band .k.rot')].forEach((e,i)=>e.textContent=['woanders','weicht aus','Durchstart','kreist','verspätet','gestrichen'][i%6])")   # alle Kurzformen einmal
+                r = pg.evaluate("[...document.querySelectorAll('#band .anh')].flatMap(e=>{const b=e.getBoundingClientRect();return[...e.querySelectorAll('.o,.n,.u,.k,.bk')].filter(x=>{const g=document.createRange();g.selectNodeContents(x);const q=g.getBoundingClientRect();return q.width&&(q.right>b.right-3||q.left<b.left||q.bottom>b.bottom+1)}).map(x=>x.textContent)})")
+                eng = pg.evaluate("!!document.querySelector('#band .gitter.dicht')"); pruefe(n, not r and (eng or not d), f'ragt über den Rand: {r}, dicht: {eng}'); blick(pg, n); c.close()
     # Samstag mit elf Fliegern: kein Schild liegt auf einem anderen, und jeder hat eines
     for g in ('Handy', 'Handy klein', 'Laptop'):
         n = f'Viele Schilder {g}'; print(n); c, pg = oeffne(b, 'sa_1220', g); g != 'Laptop' and klick(pg, '#unten [data-tab=radar]', 900); klick(pg, '[data-radar="2d"]', 3000)

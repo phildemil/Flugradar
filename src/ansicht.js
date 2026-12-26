@@ -43,13 +43,13 @@ function gKomm({f,a}){
  const w=nAnk(a),da=!!(w&&w.da),spaet=fTime(f)-tOf(f.time)>=15*60000;
  if(nAus(f))return{t:'gestrichen',rot:true,da};
  const m=nSpaet(f)||w&&w.spaet?'verspätet':'';
- if(nNeu(f)&&(spaet||nSpaet(f)))return{t:'Abflug '+hmMs(fTime(f)),h:GAB+nAltNeu(f.time,hmMs(fTime(f))),m,rot:true,da};
- if(w&&w.weicht)return{t:/^in /.test(w.t)?w.t.replace(' gelandet',''):'weicht aus',m,rot:true,da};
+ if(nNeu(f)&&(spaet||nSpaet(f)))return{t:'Abflug '+hmMs(fTime(f)),h:GAB+nAltNeu(f.time,hmMs(fTime(f))),k:GAB+hmMs(fTime(f)),m,rot:true,da};
+ if(w&&w.weicht)return{t:/^in /.test(w.t)?w.t.replace(' gelandet',''):'weicht aus',k:w.t.startsWith('in ')?'woanders':'weicht aus',m,rot:true,da};
  if(nSpaet(f))return{t:m,rot:true,da};
- if(!w)return{t:'',da};if(w.aus)return{t:'Flieger fehlt',rot:true,da};if(da)return{t:'da seit '+hmMs(w.zeit),k:'da '+hmMs(w.zeit),da};          // mit Uhrzeit: sind mehrere da, sieht man, wer zuerst gekommen ist und zuerst ausgeladen wird
+ if(!w)return{t:'',da};if(w.aus)return{t:'Flieger fehlt',k:'fehlt',rot:true,da};if(da)return{t:'da seit '+hmMs(w.zeit),k:'da '+hmMs(w.zeit),da};          // mit Uhrzeit: sind mehrere da, sieht man, wer zuerst gekommen ist und zuerst ausgeladen wird
 
- const l=gLage(a);if(l&&l.rot)return{t:l.t.startsWith('kreist')?'Flieger kreist':'durchgestartet',k:l.t.startsWith('kreist')?'kreist':'startet durch',rot:true,da};
- if(w.spaet)return{t:'Flieger '+hmMs(w.zeit),h:GFL+nAltNeu(a.time,hmMs(w.zeit)),m,rot:true,da};
+ const l=gLage(a);if(l&&l.rot)return{t:l.t.startsWith('kreist')?'Flieger kreist':'durchgestartet',k:l.t.startsWith('kreist')?'kreist':'Durchstart',rot:true,da};
+ if(w.spaet)return{t:'Flieger '+hmMs(w.zeit),h:GFL+nAltNeu(a.time,hmMs(w.zeit)),k:GFL+hmMs(w.zeit),m,rot:true,da};
  if(l&&l.t==='im Landeanflug')return{t:l.t,k:'landet',da};
  return{t:w.t,k:/^landet \d/.test(w.t)?GFL+hmMs(w.zeit):'',rot:nEng(f,w),da};
 }
