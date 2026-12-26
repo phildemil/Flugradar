@@ -46,7 +46,7 @@ function gKomm({f,a}){
  if(nNeu(f)&&(spaet||nSpaet(f)))return{t:'Abflug '+hmMs(fTime(f)),h:GAB+nAltNeu(f.time,hmMs(fTime(f))),k:GAB+hmMs(fTime(f)),m,rot:true,da};
  if(w&&w.weicht)return{t:/^in /.test(w.t)?w.t.replace(' gelandet',''):'weicht aus',k:w.t.startsWith('in ')?'woanders':'weicht aus',m,rot:true,da};
  if(nSpaet(f))return{t:m,rot:true,da};
- if(!w)return{t:f.plan?'nur laut Flugplan':'',k:f.plan?'laut Plan':'',da};if(w.aus)return{t:'Flieger fehlt',k:'fehlt',rot:true,da};if(da)return{t:'da seit '+hmMs(w.zeit),k:'da '+hmMs(w.zeit),da};          // mit Uhrzeit: sind mehrere da, sieht man, wer zuerst gekommen ist und zuerst ausgeladen wird
+ if(!w)return{t:'',da};if(w.aus)return{t:'Flieger fehlt',k:'fehlt',rot:true,da};if(da)return{t:'da seit '+hmMs(w.zeit),k:'da '+hmMs(w.zeit),da};          // mit Uhrzeit: sind mehrere da, sieht man, wer zuerst gekommen ist und zuerst ausgeladen wird
 
  const l=gLage(a);if(l&&l.rot)return{t:l.t.startsWith('kreist')?'Flieger kreist':'durchgestartet',k:l.t.startsWith('kreist')?'kreist':'Durchstart',rot:true,da};
  if(w.spaet)return{t:'Flieger '+hmMs(w.zeit),h:GFL+nAltNeu(a.time,hmMs(w.zeit)),k:GFL+hmMs(w.zeit),m,rot:true,da};
@@ -87,7 +87,7 @@ function gBand(){
  if(Z.length)h+=`<ul class="gitter ${art}" style="grid-template-columns:repeat(${sp},minmax(0,1fr))">${Z.map(([x,a])=>gAnh(x,a,art)).join('')}</ul>`;
  const danach=L.filter(x=>!weiss.includes(x)&&(bald.includes(x)||nAus(x.f)&&x.c.close>now)).sort((a,b)=>a.c.open-b.c.open||a.c.close-b.c.close);
  const pause=nLuecken(L).filter(g=>g[0]>now);                             // dazwischen, wann nichts offen ist
- if(danach.length)h+=`<h2>Öffnet danach</h2>`+gLi(danach.flatMap(x=>{const k=gKomm(x),i=pause.findIndex(g=>g[1]===x.c.open&&!nAus(x.f)),g=i<0?null:pause.splice(i,1)[0];return [...(g?[`<li class="pause"><span>${hmMs(g[0])} bis ${hmMs(g[1])} nichts offen</span><b>${nMin((g[1]-g[0])/60000)}</b></li>`]:[]),gZeile(hmMs(x.c.open),x.f,k.rot&&!nEng(x.f,nAnk(x.a))||k.da||x.f.plan?k:{})]}));
+ if(danach.length)h+=`<h2>Öffnet danach</h2>`+gLi(danach.flatMap(x=>{const k=gKomm(x),i=pause.findIndex(g=>g[1]===x.c.open&&!nAus(x.f)),g=i<0?null:pause.splice(i,1)[0];return [...(g?[`<li class="pause"><span>${hmMs(g[0])} bis ${hmMs(g[1])} nichts offen</span><b>${nMin((g[1]-g[0])/60000)}</b></li>`]:[]),gZeile(hmMs(x.c.open),x.f,k.rot&&!nEng(x.f,nAnk(x.a))||k.da?k:{})]}));
  else if(off.length&&!bald.length)h+=`<p class="ende">Danach kommt heute nichts mehr.<br>Letztes Gepäck um <b>${hmMs(Math.max(...off.map(x=>x.c.close)))}</b>.</p>`;
  const fertig=L.filter(x=>nZu(x)&&!nAus(x.f)&&!eben.includes(x)).sort((a,b)=>b.c.close-a.c.close),n=schmal?(W<340?4:5):8;
  if(fertig.length)h+=`<button class="fertig" data-fr="ci" aria-expanded="${N.fr.ci}"><b>Fertig</b> <span>${N.fr.ci?'ausblenden':fertig.slice(0,n).map(x=>esc(nKurz(x.f.place))).join(', ')+(fertig.length>n?` und ${fertig.length-n} weitere`:'')}</span></button>`+(N.fr.ci?gLi(fertig.map(x=>gZeile(hmMs(x.c.close),x.f,{t:(nFrei(x.f)?'weg ':'fliegt ')+hmMs(fTime(x.f)),kl:'alt'})),true):'');
@@ -174,7 +174,7 @@ function gMehr(){
  }else if(!nAus(f))Z.push(['Flieger','noch nicht sicher','']);
  if(!ab&&!w.aus)Z.push(['Weiter als',f?`${gNr(f)} nach ${nOrt(f.place)}`:'noch nicht sicher',f&&!nAus(f)?'um '+hmMs(fTime(f)):'']);
  if(ab&&N.vonCi)fl();
- if(g.plan)Z.push(['Flugtafel','fehlt dort','steht nur im Flugplan des Flughafens']);if(g.info)Z.push(['Flughafen',`„${g.info}“`,'']);
+ if(g.plan)Z.push(['Flugtafel','fehlt dort','steht nur im Flugplan, fliegt also wohl leer: kein Check-in']);if(g.info)Z.push(['Flughafen',`„${g.info}“`,'']);
  const p=nSicht(g)?g.p:a&&nSicht(a)?a.p:null;
  return `<div class="ko"><div class="wer"><b>${esc(nKurz(g.place))}</b><span><b>${ab?'nach':'aus'} ${esc(nOrt(g.place))}</b>${esc(gNr(g))}${g.airline?'<br>'+esc(g.airline):''}</span></div><button class="zu" aria-label="Schließen">${NKREUZ}</button></div><dl>${Z.map(([t,x,k])=>`<dt>${t}</dt><dd><b>${esc(x)}</b>${k?` <span>${esc(k)}</span>`:''}</dd>`).join('')}</dl>${p?`<button class="btn pri" data-zeig="${esc(p.hex)}">Am Radar zeigen</button>`:''}`;
 }

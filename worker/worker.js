@@ -191,7 +191,8 @@ async function board(errors, env) {
 
 // ---- Flugplan (PDF des Flughafens, gelesen von scripts/flugplan.py): ergänzt, was auf der Tafel fehlt ----
 // Nur wenn die eine Hälfte des Umlaufs auf der Tafel steht und die andere nicht: Was kommt, muss auch wieder weg. Fehlt beides, fliegt der Charter
-// wohl nicht, dann bleibt er weg. Ergänzte Flüge tragen plan: 1 und stehen überall als „nur laut Flugplan“
+// wohl nicht, dann bleibt er weg. Ergänzte Flüge tragen plan: 1 und stehen bei den Flügen als „nur laut Flugplan“.
+// Einen Check-in haben sie nicht: Was der Flughafen nicht anzeigt, fliegt leer (26.12.2026: Newcastle, erster Umlauf der Saison)
 function ausFlugplan(b, plan, z, now) {
   const wt = (new Date(b.day + 'T12:00Z').getUTCDay() + 6) % 7, V = t => viennaMs(b.day, t), neu = { arrivals: [], departures: [] };
   const hat = (k, al, n) => b[k].find(f => f.flights.some(x => { const [a, m] = x.split(' '); return a === al && +m === n; }));
@@ -1216,6 +1217,7 @@ const flugKurz = f => String(f.flights[0] || '').replace(/\s0+(?=\d)/, ' ');   /
 function checkins(b, R, S) {
   const V = z => viennaMs(b.day, z), L = [];
   for (const f of b.departures || []) {
+    if (f.plan) continue;                                                 // fehlt auf der Tafel: fliegt leer weg, etwa beim ersten Umlauf der Saison
     const c = (/^([A-Z0-9]{2})\s/.exec(f.flights[0] || '') || [])[1] || ''; if ((S.hidden || []).includes(c) || (S.removed || {})[c] >= b.day) continue;
     const w = k => { for (const o of [(R.flights || {})[(f.flights[0] || '').replace(/\s+/g, ' ')], (S.airlines || {})[c], R.airlines[c], R.default]) if (o && o[k] != null) return o[k]; };
     const std = V(f.time); L.push({ f, id: zuId('D', f), std, auf: Math.max(std - w('open') * 60000, V(R.airportOpensAt)), zu: std - w('close') * 60000 });

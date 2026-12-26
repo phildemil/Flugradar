@@ -1,6 +1,6 @@
 // ================= Kern: Daten holen, Zeiten rechnen, flache Karte =================
 // Der Server liefert alles fertig: Flugtafel, Flieger mit Spur und die Zuordnung Flugzeug ↔ Flug. Hier wird nur gerechnet, was angezeigt wird.
-const FASSUNG='4.19 · 26.12.2026';                                       // bei jeder Änderung erhöhen
+const FASSUNG='4.20 · 26.12.2026';                                       // bei jeder Änderung erhöhen
 const SERVER=location.hostname.endsWith('.workers.dev')?'':'https://flugradar.phildemil.workers.dev';   // UMZUG: am Ende immer '', die App liegt beim Server
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -204,7 +204,7 @@ function airlinesMerken(){
  if(neu)store.set('airlines_seen',SEEN);
 }
 const entfernt=c=>!!OVR.removed[c]&&!(SEEN[c]&&SEEN[c].last>OVR.removed[c]);   // fliegt sie an einem späteren Tag wieder, ist sie von selbst zurück
-const deps=()=>allDeps().filter(f=>{const c=airlineOf(f);return !OVR.hidden.includes(c)&&!entfernt(c)});
+const deps=()=>allDeps().filter(f=>{if(f.plan)return false;const c=airlineOf(f);return !OVR.hidden.includes(c)&&!entfernt(c)});
 function ciOf(f){                                                       // {std, open, close, s: todo | open | soon | done}
  const c=airlineOf(f),a=RULES.airlines[c]||{},o=OVR.airlines[c]||{},x=(RULES.flights||{})[(f.flights[0]||'').replace(/\s+/g,' ')]||{},w=k=>x[k]??o[k]??a[k]??RULES.default[k];
  const std=tOf(f.time),open=Math.max(std-w('open')*60000,tOf(RULES.airportOpensAt)),close=std-w('close')*60000,now=Date.now();

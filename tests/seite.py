@@ -409,7 +409,7 @@ with sync_playwright() as p:
         D += [dict(time='19:10', status='', flights=['BY 1675'], airline='TUI Airways', type='B738', place='Newcastle', info='', past=False, plan=1), dict(time='20:30', status='', flights=['BY 7649'], airline='TUI Airways', type='B738', place='Birmingham', info='', past=False, plan=1)]
         D.sort(key=lambda f: f['time']); F['board']['flugplan'] = dict(stand='14.12.2026', dazu=2)
     for g in ('Handy', 'Handy klein', 'Laptop'):
-        n = f'Laut Flugplan {g}'; print(n); c, pg = oeffne(b, 'wt_1704', g, aendern=ausplan); pruefe(n, len(re.findall('laut (?:Flugp|P)lan', pg.inner_text('#app'))) >= 2, 'Hinweis fehlt beim Check-in'); blick(pg, n)
+        n = f'Laut Flugplan {g}'; print(n); c, pg = oeffne(b, 'wt_1704', g, aendern=ausplan); pruefe(n, 'NCL' not in pg.inner_text('#band') and 'BHX' not in pg.inner_text('#band'), 'Leerflug hat einen Check-in'); blick(pg, n)
         if g != 'Laptop': klick(pg, '#unten [data-tab=dep]', 900); pruefe(n, 'nur laut Flugplan' in pg.inner_text('#app'), 'Hinweis fehlt bei den Abflügen'); blick(pg, n + ' Abflüge')
         klick(pg, '#app [data-ein]'); klick(pg, '[data-e=quellen]'); pruefe(n, 'PDF vom 14.12.2026, 2 Flüge ergänzt' in pg.inner_text('#nQu'), pg.inner_text('#nQu')); c.close()
     # Am Computer in den Listen geblättert: Die Überschrift bleibt stehen, und nichts scheint durch
