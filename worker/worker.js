@@ -189,6 +189,25 @@ async function board(errors, env) {
   return b;
 }
 
+// ---- Flugplan (PDF des Flughafens, gelesen von scripts/flugplan.py): ergänzt, was auf der Tafel fehlt ----
+// Nur wenn die eine Hälfte des Umlaufs auf der Tafel steht und die andere nicht: Was kommt, muss auch wieder weg. Fehlt beides, fliegt der Charter
+// wohl nicht, dann bleibt er weg. Ergänzte Flüge tragen plan: 1 und stehen überall als „nur laut Flugplan“
+function ausFlugplan(b, plan, z, now) {
+  const wt = (new Date(b.day + 'T12:00Z').getUTCDay() + 6) % 7, V = t => viennaMs(b.day, t), neu = { arrivals: [], departures: [] };
+  const hat = (k, al, n) => b[k].find(f => f.flights.some(x => { const [a, m] = x.split(' '); return a === al && +m === n; }));
+  for (const p of (plan && plan.plan) || []) {
+    if (p.von > b.day || p.bis < b.day || !p.tage.includes(wt) || p.ohne.includes(b.day.slice(5))) continue;
+    const a = hat('arrivals', p.al, p.an), d = hat('departures', p.al, p.ab); if (!a === !d || zuWeg(a || d)) continue;
+    const k = a ? 'departures' : 'arrivals', da = a || d, zeit = a ? p.abINN : p.anINN, t = V(zeit);
+    if (b[k].some(f => f.place === da.place && f.flights.some(x => x.startsWith(p.al + ' ')) && Math.abs(V(f.time) - t) <= 90 * 60000)) continue;   // steht mit anderer Nummer da
+    const nr = p.al + ' ' + String(a ? p.ab : p.an).padStart(4, '0'), o = ((z && z.f) || {})[(a ? 'dep:' : 'arr:') + nr + '@' + zeit] || {};
+    if (now > t + (o.hex ? 180 : 60) * 60000 && !o.weg && !o.land) continue;                                                                       // ist nie aufgetaucht
+    neu[k].push({ time: zeit, status: '', flights: [nr], airline: da.airline, type: da.type, place: da.place, info: '', past: false, plan: 1 });
+  }
+  const dazu = k => neu[k].length ? [...b[k], ...neu[k]].sort((x, y) => V(x.time) - V(y.time)) : b[k];
+  return { ...b, arrivals: dazu('arrivals'), departures: dazu('departures'), flugplan: plan ? { stand: plan.stand, dazu: neu.arrivals.length + neu.departures.length } : null };
+}
+
 // Kleiner Zwischenspeicher im Speicher des Workers (die Cache-API wirkt auf workers.dev nicht).
 const MEM = new Map();
 // Liefert sofort den letzten Stand und holt im Hintergrund neu, wenn er älter als ttl ist (die Quellen sind von
@@ -1062,12 +1081,13 @@ export class Tracker {
     const bald = b => ['arrivals', 'departures'].some(k => (b[k] || []).some(f => { if (/gelandet|gestartet|annul|gestrichen|cancel/i.test(f.info || '')) return false; const m = /(\d{1,2}:\d{2})/.exec(f.info || ''), t = viennaMs(b.day, m ? m[1] : f.time); return Math.abs(t - now) < 10 * 60000 || t < now && now - t < 90 * 60000; }));
     if (now - (T.bAt || 0) < (nacht ? 290000 : T.b && T.b.day && bald(T.b) ? 55000 : 115000)) return;
     T.bAt = now; const e = [], b = await board(e, this.env), d = wien(now).slice(0, 10); T.bErr = e[0] || null; T.bN = { d, n: (T.bN && T.bN.d === d ? T.bN.n : 0) + 1 };
-    if (b && (b.arrivals.length || b.departures.length)) T.b = b; else if (now / 1000 - ((T.b && T.b.fetched) || 0) > 360) await this.tafelErsatz(now);
+    if (b && (b.arrivals.length || b.departures.length)) T.b = ausFlugplan(b, await this.flugplan(now), T.z, now); else if (now / 1000 - ((T.b && T.b.fetched) || 0) > 360) await this.tafelErsatz(now);
   }
+  async flugplan(now) { const c = this.c; if (now - (c.planAt || 0) > 3600000) { c.planAt = now; c.plan = await ablage(this.env, 'flugplan.json').catch(() => null) || c.plan; } return c.plan; }
   // Der Flughafen antwortet uns nicht: GitHub liest seine öffentliche Seite und legt den Stand auf unsere Website
   async tafelErsatz(now) {
     const T = this.T; if (now - (this.c.ghAt || 0) > 290000) { this.c.ghAt = now; T.gh = wien(now).slice(5, 16) + ' ' + await githubStart(this.env).catch(kurzFehler); }
-    const g = (await ablage(this.env, 'data/state.json', SEITE + '/Flugradar/data/state.json?x=' + now)).board; if (g && (g.fetched || 0) > ((T.b && T.b.fetched) || 0)) T.b = { ...g, via: 'github' };
+    const g = (await ablage(this.env, 'data/state.json', SEITE + '/Flugradar/data/state.json?x=' + now)).board; if (g && (g.fetched || 0) > ((T.b && T.b.fetched) || 0)) T.b = ausFlugplan({ ...g, via: 'github' }, await this.flugplan(now), T.z, now);
   }
 
   // ---- Alle 3 Minuten: Partnerflughäfen, Startbeobachtung, Rufzeichen, AeroDataBox. Von 1 bis 5 Uhr Pause ----

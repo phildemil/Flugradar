@@ -28,6 +28,18 @@ jobs:
           git fetch -q --depth 1 origin rufzeichen && git show FETCH_HEAD:rufzeichen.json > alt.json || true
           echo "tage=$(python3 scripts/rufzeichen.py fehlt alt.json)" >> "$GITHUB_OUTPUT"
 
+  # Der Saison-Flugplan des Flughafens: ergänzt beim Server, was auf der Tafel fehlt
+  flugplan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write   # Ausweis für den eigenen Server
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get install -yqq poppler-utils && pip install --quiet --disable-pip-version-check beautifulsoup4 lxml
+      - run: python3 scripts/flugplan.py flugplan.json && python3 scripts/bringen.py flugplan.json
+
   tag:
     needs: liste
     if: needs.liste.outputs.tage != '[]'

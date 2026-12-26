@@ -403,6 +403,15 @@ with sync_playwright() as p:
     # Zugang: Gästecode festlegen, wenn das Gerät schon angemeldet ist
     for g in ('Handy', 'Laptop'):
         n = f'Gästecode {g}'; print(n); c, pg = oeffne(b, 'wt_1704', g, ls={'schluessel': 'a' * 64}); klick(pg, '#app [data-ein]'); klick(pg, '[data-e=gast]'); pruefe(n, pg.inner_text('#nCode h2') == 'Gästecode' and pg.inner_text('#nCode .los') == 'Speichern', 'falsches Fenster'); blick(pg, n); c.close()
+    # Ein Abflug fehlt auf der Tafel und kommt aus dem Flugplan: überall als solcher zu erkennen
+    def ausplan(F):
+        D = F['board']['departures']
+        D += [dict(time='19:10', status='', flights=['BY 1675'], airline='TUI Airways', type='B738', place='Newcastle', info='', past=False, plan=1), dict(time='20:30', status='', flights=['BY 7649'], airline='TUI Airways', type='B738', place='Birmingham', info='', past=False, plan=1)]
+        D.sort(key=lambda f: f['time']); F['board']['flugplan'] = dict(stand='14.12.2026', dazu=2)
+    for g in ('Handy', 'Handy klein', 'Laptop'):
+        n = f'Laut Flugplan {g}'; print(n); c, pg = oeffne(b, 'wt_1704', g, aendern=ausplan); pruefe(n, len(re.findall('laut (?:Flugp|P)lan', pg.inner_text('#app'))) >= 2, 'Hinweis fehlt beim Check-in'); blick(pg, n)
+        if g != 'Laptop': klick(pg, '#unten [data-tab=dep]', 900); pruefe(n, 'nur laut Flugplan' in pg.inner_text('#app'), 'Hinweis fehlt bei den Abflügen'); blick(pg, n + ' Abflüge')
+        klick(pg, '#app [data-ein]'); klick(pg, '[data-e=quellen]'); pruefe(n, 'PDF vom 14.12.2026, 2 Flüge ergänzt' in pg.inner_text('#nQu'), pg.inner_text('#nQu')); c.close()
     # Datenquellen: was die Station zu Hause fragt und wer wann gebremst hat
     def daheim(F): t = F['t']; F['daheim'] = dict(t=t, tag='2026-12-21', netze={'adsb.fi': dict(n=210, gut=208, pause=t + 400, fehler='HTTP 429', sperren=[[t - 200, 429, 600]]), 'adsb.lol': dict(n=35, gut=35, pause=0, fehler=None, sperren=[])})
     for g in ('Handy', 'Laptop'):

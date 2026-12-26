@@ -116,7 +116,7 @@ const nSicht=f=>{const p=nP(f);return !!p&&!p.ghost&&p.lat!=null};   // gerade a
 const nPaar=f=>{const a=f&&f.an;return a&&!(nFrei(f)&&!/gelandet/i.test(a.info||'')&&fTime(a)>fTime(f))?a:null};
 const nNeu=f=>Math.abs(fTime(f)-tOf(f.time))>=60000&&TIME_RE.test(f.info||'')&&!/gestar ?tet|abgeflogen|gelandet/i.test(f.info);   // andere Zeit als geplant
 const nSpaet=f=>!!f&&(/verspätet|delayed/i.test(f.info||'')||f.kind==='dep'&&nNeu(f)&&fTime(f)-tOf(f.time)>=5*60000);   // steht so auf der Flugtafel, oder die neue Abflugzeit ist später
-const nMeld=f=>(f.info||'').replace(/gestar tet/i,'gestartet').replace(/zur passkontrolle/i,'zur Passkontrolle').replace(nNeu(f)?TIME_RE:'','').trim();   // Meldung des Flughafens; eine neue Zeit steht vorne, nicht hier
+const nMeld=f=>(f.info||(f.plan&&!nFrei(f)?'nur laut Flugplan':'')).replace(/gestar tet/i,'gestartet').replace(/zur passkontrolle/i,'zur Passkontrolle').replace(nNeu(f)?TIME_RE:'','').trim();   // Meldung des Flughafens; eine neue Zeit steht vorne, nicht hier
 const nZeitT=f=>nNeu(f)&&!nAus(f)?`${hmMs(fTime(f))}<s>${esc(f.time)}</s>`:hmMs(tOf(f.time));   // Zeit einer Zeile auf der Flugtafel: die neue groß, die alte klein durchgestrichen
 const nAltNeu=(alt,neu)=>`${alt!==neu?`<s>${esc(alt)}</s> `:''}${neu}`   // alte Zeit durchgestrichen, daneben die neue; „verspätet“ steht immer für sich
 const nOhne=w=>!w.da&&!w.aus&&!w.p&&w.m!=null&&w.m<120;                // landet bald, aber noch kein Flieger zugeordnet
@@ -363,6 +363,7 @@ function nQuellen(){
   ...(da?[['FlyItaly',...fia],['adsb.fi',...daheim('adsb.fi')],['adsb.lol',...daheim('adsb.lol')],
   ['Verfolgung',...(!S||nun-S.verfolgt>400?['naja','steht gerade']:S.fehler?['naja',S.fehler]:['gut',LIVE.trk?`${LIVE.trk} ${LIVE.trk===1?'Flieger':'Flieger'} im Blick`:'bereit, gerade keiner unterwegs'])]]:[]),
   ['planedata.io',...(!S||!S.planedata?['naja','noch keine Daten']:S.planedata.fehler?['naja',S.planedata.fehler]:nun-S.planedata.um>600?['gut','Pause, gerade kommt keiner']:['gut',S.planedata.n===1?'1 Flieger zu uns unterwegs':`${S.planedata.n} Flieger zu uns unterwegs`])],
+  ...(B&&B.flugplan?[['Flugplan','gut',`PDF vom ${B.flugplan.stand}, ${B.flugplan.dazu?B.flugplan.dazu===1?'1 Flug ergänzt, der auf der Tafel fehlt':B.flugplan.dazu+' Flüge ergänzt, die auf der Tafel fehlen':'Tafel vollständig'}`]]:[]),
   ['Flugtafel',...(!B?['fehlt','keine']:[nun-B.fetched>1200&&+hm(nun).slice(0,2)>=5?'naja':'gut',`Stand ${hm(B.fetched)}${B.via==='github'?', Ersatzweg über GitHub':''}`])],
   ['Partnerflughäfen',...(!S?['naja','unbekannt']:pf.length?['naja',pf.map(e=>e.split(':')[0]).join(', ')+' antwortet nicht']:['gut','alle erreichbar'])]];
  bx.querySelector('.in').innerHTML=`<section><h3>Zustand gerade</h3><small style="margin-bottom:8px">adsb.fi und adsb.lol fragt Home Assistant daheim, alles andere der Server.</small>${L.map(([n,k,t])=>`<div class="zs"><span>${n}</span><em class="${k}">${esc(t)}</em></div>`).join('')}</section>`;
