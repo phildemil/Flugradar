@@ -41,6 +41,7 @@ h1,h2,h3,p,ul,dl,dd{margin:0;padding:0}ul{list-style:none}a{color:inherit}[hidde
 .weit.t-alles #arr{display:block;grid-column:2;grid-row:2;overflow-y:auto}.weit.t-alles #dep{display:block;grid-column:3;grid-row:2;overflow-y:auto}
 .weit #band,.weit.t-alles #arr,.weit.t-alles #dep,.weit.t-radar #arr,.weit.t-radar #dep{zoom:var(--z)}.weit #band{padding-bottom:16px}
 .weit.t-radar #haupt{display:grid;grid-template-columns:minmax(0,69fr) minmax(0,31fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr)}.weit.t-radar #radar{display:block;grid-row:1/3}.weit.t-radar #arr,.weit.t-radar #dep{display:block;overflow-y:auto;grid-column:2}
+.weit:not(.tafel) .tkopf{position:sticky;top:0;z-index:2;background:var(--g)}   /* Überschrift bleibt beim Blättern stehen */
 .weit.tafel.t-ci #tag,.weit.tafel.t-arr #arr,.weit.tafel.t-dep #dep{display:flex;flex-direction:column;height:100%}
 .weit.t-ci:not(.tafel) #band,.weit.t-arr:not(.tafel) #arr,.weit.t-dep:not(.tafel) #dep{display:block;zoom:calc(var(--z)*1.25);padding-bottom:16px}.weit:not(.t-alles):not(.t-radar) .li.eins{max-width:760px}.weit.t-ci:not(.tafel) #haupt,.weit.t-arr:not(.tafel) #haupt,.weit.t-dep:not(.tafel) #haupt{overflow-y:auto}
 

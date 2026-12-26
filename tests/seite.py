@@ -412,6 +412,12 @@ with sync_playwright() as p:
         n = f'Laut Flugplan {g}'; print(n); c, pg = oeffne(b, 'wt_1704', g, aendern=ausplan); pruefe(n, len(re.findall('laut (?:Flugp|P)lan', pg.inner_text('#app'))) >= 2, 'Hinweis fehlt beim Check-in'); blick(pg, n)
         if g != 'Laptop': klick(pg, '#unten [data-tab=dep]', 900); pruefe(n, 'nur laut Flugplan' in pg.inner_text('#app'), 'Hinweis fehlt bei den Abflügen'); blick(pg, n + ' Abflüge')
         klick(pg, '#app [data-ein]'); klick(pg, '[data-e=quellen]'); pruefe(n, 'PDF vom 14.12.2026, 2 Flüge ergänzt' in pg.inner_text('#nQu'), pg.inner_text('#nQu')); c.close()
+    # Am Computer in den Listen geblättert: Die Überschrift bleibt stehen, und nichts scheint durch
+    for tab in ('alles', 'radar', 'arr', 'dep'):
+        n = f'Geblättert {tab}'; print(n); c, pg = oeffne(b, 'sa_1220', 'Laptop'); klick(pg, f'[data-tab={tab}]', 900)
+        for k in ('arr', 'dep'): klick(pg, f'[data-fr={k}]', 500)
+        r = pg.evaluate("[...document.querySelectorAll('.tkopf')].filter(e=>e.getClientRects().length).map(e=>{let s=e.parentElement;while(s&&s.scrollHeight<=s.clientHeight+2)s=s.parentElement;if(!s)return[0,0];s.scrollTop=300;const a=e.getBoundingClientRect(),b=s.getBoundingClientRect(),x=document.elementFromPoint(a.left+20,a.top+a.height/2);return[s.scrollTop,Math.round(a.top-b.top),e.contains(x)]})")
+        pruefe(n, r and any(x[0] > 50 for x in r) and all(x[0] < 1 or -1 <= x[1] <= 2 and x[2] for x in r), f'Überschrift ist weg: {r}'); blick(pg, n); c.close()
     # Datenquellen: was die Station zu Hause fragt und wer wann gebremst hat
     def daheim(F): t = F['t']; F['daheim'] = dict(t=t, tag='2026-12-21', netze={'adsb.fi': dict(n=210, gut=208, pause=t + 400, fehler='HTTP 429', sperren=[[t - 200, 429, 600]]), 'adsb.lol': dict(n=35, gut=35, pause=0, fehler=None, sperren=[])})
     for g in ('Handy', 'Laptop'):
