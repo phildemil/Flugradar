@@ -72,7 +72,7 @@ function dRichtung(){                                                   // wohin
 }
 // ----- Blick von schräg oben -----
 function dKamera(){
- const az=DR.az*R,ti=DR.ti*R,ds=DR.dist,f=DR.H*1.12,cx=DR.W/2,cy=DR.H*(.86-.16*Math.sin(ti)*1.0)-DR.H*.06,ca=Math.cos(az),sa=Math.sin(az),ct=Math.cos(ti),st=Math.sin(ti),hf=ds/30000*(DR.hk||1),nah=ds*.16;
+ const az=DR.az*R,ti=DR.ti*R,ds=DR.dist,f=DR.H*1.12,cx=DR.W/2,cy=DR.H*(.86-.16*Math.sin(ti)*1.0)-DR.H*.06,ca=Math.cos(az),sa=Math.sin(az),ct=Math.cos(ti),st=Math.sin(ti),hf=ds/30000*(DR.hk||1)*Math.min(1,(170/ds)**.8),nah=ds*.16;
  const cam=(x,y,z)=>{x-=DR.mx;y-=DR.my;const v=x*sa+y*ca+ds*ct,q=z*hf-ds*st;return[x*ca-y*sa,v*st+q*ct,v*ct-q*st]};
  const boden=(X,Y)=>{const k=(cy-Y)/f,v=Math.min(5*ds,ds*st*(ct+k*st)/Math.max(.02,st-k*ct)),c0=(X-cx)/f*(v*ct+ds*st*st),q=v-ds*ct;return[c0*ca+q*sa,q*ca-c0*sa]};   // Punkt am Boden unter dem Zeiger, von der Mitte aus
  const weit=2.2,rand=cy-f*st*(weit-ct)/(st*st+weit*ct);                         // oberhalb davon ist der Boden so fern, dass kleine Bewegungen riesig würden

@@ -1,6 +1,6 @@
 // ================= Kern: Daten holen, Zeiten rechnen, flache Karte =================
 // Der Server liefert alles fertig: Flugtafel, Flieger mit Spur und die Zuordnung Flugzeug ↔ Flug. Hier wird nur gerechnet, was angezeigt wird.
-const FASSUNG='4.20 · 26.12.2026';                                       // bei jeder Änderung erhöhen
+const FASSUNG='4.21 · 26.12.2026';                                       // bei jeder Änderung erhöhen
 const SERVER=location.hostname.endsWith('.workers.dev')?'':'https://flugradar.phildemil.workers.dev';   // UMZUG: am Ende immer '', die App liegt beim Server
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
