@@ -237,7 +237,7 @@ function tPlan(){
   const a=!f?'Gerade kein Flieger im Inntal':noch?`${esc(nMeld(f)||'Noch nicht gestartet')}, geplant ${esc(f.time)}:`:spaet?`Sollte schon um ${esc(f.time)} starten:`:'Gerade kein Flieger im Inntal. Als Nächstes:';if(T.$f1.textContent!==a)T.$f1.textContent=a;if(T.$f2.textContent!==s)T.$f2.textContent=s;
  }
  // Wer gerade aktiv, aber nicht im Tal ist, steht darunter: So fehlt auch hier keiner
- const F=aktive().filter(q=>!K.some(f=>f.hex===q.hex)),fh=!F.length?'':'<span>Außerhalb:</span>'+F.map(q=>`<b class="${q.k}" data-hex="${esc(q.hex)}">${(m=>`<svg class="schild" viewBox="-1 -1 ${m.w+2} ${m.h+2}" style="width:${m.w+2}px;height:${m.h+2}px" role="img" aria-label="${esc(m.Z.join(', '))}">${schildSvg(m,schildGr())}</svg>`)(schildMass(schild(q.p),schildGr(),1))}</b>`).join('');if(T.fern.$h!==fh)T.fern.innerHTML=T.fern.$h=fh;
+ const F=aktive().filter(q=>!K.some(f=>f.hex===q.hex)),fh=!F.length?'':'<span>Außerhalb:</span>'+F.map(q=>`<b class="${q.k}" data-hex="${esc(q.hex)}">${(m=>`<svg class="schild" viewBox="-1 -1 ${m.w+2} ${m.h+2}" style="width:${m.w+2}px;height:${m.h+2}px" role="img" aria-label="${esc(m.Z.join(', '))}">${schildSvg(m,schildKlein())}</svg>`)(schildMass(schild(q.p),schildKlein(),vieleDa()?2:1))}</b>`).join('');if(T.fern.$h!==fh)T.fern.innerHTML=T.fern.$h=fh;
  const la=[...K,...F].map(f=>f.hex).sort().join();if(el.dataset.lage!==la)el.dataset.lage=la;
  tSchrift();
 }

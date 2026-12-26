@@ -288,7 +288,9 @@ with sync_playwright() as p:
     for g in ('Handy', 'Handy klein', 'Laptop'):
         n = f'Viele Schilder {g}'; print(n); c, pg = oeffne(b, 'sa_1220', g); g != 'Laptop' and klick(pg, '#unten [data-tab=radar]', 900); klick(pg, '[data-radar="2d"]', 3000)
         R = pg.evaluate("[...document.querySelectorAll('#scope .schild .lb')].map(e=>{const b=e.getBoundingClientRect();return[b.left,b.top,b.right,b.bottom]})"); U = [(p, q) for i, p in enumerate(R) for q in R[i + 1:] if p[0] < q[2] - 1 and q[0] < p[2] - 1 and p[1] < q[3] - 1 and q[1] < p[3] - 1]
-        pruefe(n, len(R) >= 9 and not U, f'{len(R)} Schilder, übereinander: {U}'); blick(pg, n + ' 2d'); klick(pg, '[data-radar="3d"]', 9000); blick(pg, n + ' 3d'); c.close()
+        pruefe(n, len(R) >= 9 and not U, f'{len(R)} Schilder, übereinander: {U}')
+        w = pg.evaluate("[...document.querySelectorAll('#scope g.pt')].filter(e=>e.querySelector(':scope>line')).length"); pruefe(n, w <= len(R) // 2, f'{w} von {len(R)} Schildern hängen an einer Linie statt am Flieger')
+        if g != 'Laptop': pruefe(n, all(p[3] - p[1] < 32 for p in R), 'viele Flieger: Schilder sind nicht einzeilig'); blick(pg, n + ' 2d'); klick(pg, '[data-radar="3d"]', 9000); blick(pg, n + ' 3d'); c.close()
     # Einer rollt, einer landet (25.12., 15:08): jeder hat immer sein Schild, keines liegt auf einem anderen, egal wie weit der Anflug ist
     def rolltLandet(km, gs):
         def f(F):

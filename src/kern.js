@@ -1,6 +1,6 @@
 // ================= Kern: Daten holen, Zeiten rechnen, flache Karte =================
 // Der Server liefert alles fertig: Flugtafel, Flieger mit Spur und die Zuordnung Flugzeug ↔ Flug. Hier wird nur gerechnet, was angezeigt wird.
-const FASSUNG='4.14 · 26.12.2026';                                       // bei jeder Änderung erhöhen
+const FASSUNG='4.15 · 26.12.2026';                                       // bei jeder Änderung erhöhen
 const SERVER='https://flugradar.phildemil.workers.dev';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -395,7 +395,7 @@ let BUBS=[],KURZ=new Set();
 function kasten(){const b=$('#rinfo').getBoundingClientRect(),s=$('#scope').getBoundingClientRect(),k=VW/(s.width||1);return b.width&&b.height?[[(b.left-s.left)*k,(b.top-s.top)*k,(b.right-s.left)*k,(b.bottom-s.top)*k]]:[]}
 // Schild auf der flachen Karte. BUBS = was schon belegt ist
 function label(x,y,p,out,force){
- const s=schildGr(),k=schildPlatz(x,y,schild(p),s,force?0:out||KURZ.has(p.hex)?1:0,VW,VH,r=>r[0]>=3&&r[2]<=VW-3&&r[1]>=3&&r[3]<=VH-3&&!stoesst(r,BUBS,2),force?30:15),X=x+k.x,Y=y+k.y;
+ const s=force?schildGr():schildKlein(),k=schildPlatz(x,y,schild(p),s,force?0:vieleDa()?2:out||KURZ.has(p.hex)?1:0,VW,VH,r=>r[0]>=3&&r[2]<=VW-3&&r[1]>=3&&r[3]<=VH-3&&!stoesst(r,BUBS,2),force?30:Math.max(15,15/s)),X=x+k.x,Y=y+k.y;
  BUBS.push([X,Y,X+k.m.w,Y+k.m.h]);const nx=Math.max(X,Math.min(X+k.m.w,x)),ny=Math.max(Y,Math.min(Y+k.m.h,y));
  return (k.fern?`<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${nx.toFixed(1)}" y2="${ny.toFixed(1)}" stroke="var(--mapink)" stroke-width="1" opacity=".5"/>`:'')+`<g class="schild" transform="translate(${X.toFixed(1)} ${Y.toFixed(1)})">${schildSvg(k.m,s)}</g>`;
 }
@@ -522,11 +522,13 @@ function renderScope(){
          :`<path class="fp" d="${PLANE}" fill="${c}" stroke="var(--bg)" stroke-width="1" stroke-linejoin="round" paint-order="stroke" transform="rotate(${rot.toFixed(0)}) scale(${(k==='oth'?1.2:1.9)*(sel?1.35:1)})"/>`;
    h+=`</g>`;
    if(wahl?sel:k!=='oth'){                                             // ist einer gewählt, hat nur er ein Schild
-    labels.push({sel,p,s:()=>`<g class="pt ${k}${sel?' wahl':''}" data-hex="${esc(p.hex)}" style="cursor:pointer"${p.ghost?' opacity=".55"':''}>${label(x,y,p,out,sel)}</g>`});
+    labels.push({sel,p,x,y,s:()=>`<g class="pt ${k}${sel?' wahl':''}" data-hex="${esc(p.hex)}" style="cursor:pointer"${p.ghost?' opacity=".55"':''}>${label(x,y,p,out,sel)}</g>`});
    }
   }
   // ausgewählter Flieger zuerst, damit seine Beschriftung sicher Platz bekommt
-  labels.sort((a,b)=>b.sel-a.sel);
+  // danach die mit den meisten Nachbarn: Wer mehr Platz hat, kann leichter ausweichen
+  for(const l of labels)l.eng=items.filter(q=>Math.hypot(q.x-l.x,q.y-l.y)<110).length;
+  labels.sort((a,b)=>b.sel-a.sel||b.eng-a.eng||(a.p.hex<b.p.hex?-1:1));
   h+=labels.map(l=>l.s()).join('');
  }
  svg.innerHTML=h;svg.dataset.lage=[...svg.querySelectorAll('g.pt[transform]:not(.oth)')].map(e=>e.dataset.hex).sort().join();   // was wirklich gezeichnet ist, für den Abgleich der Ansichten im Test

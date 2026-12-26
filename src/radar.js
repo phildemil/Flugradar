@@ -51,7 +51,7 @@ function dSchild(g,L,BX){
  const e0=11*DR.s,FB=L.map(q=>[q.x-e0,q.y-e0,q.x+e0,q.y+e0]);
  const R=[...L].sort((x,y)=>(y.f.hex===DR.hov)-(x.f.hex===DR.hov)||KU.has(x.f.hex)-KU.has(y.f.hex)||(x.f.hex<y.f.hex?-1:1));
  for(const q of R){
-  const f=q.f,eig=L.indexOf(q),st=!KU.has(f.hex)||f.hex===DR.hov?0:1,T=schild(f.p),FR=FB.filter((b,i)=>i!==eig);
+  const f=q.f,eig=L.indexOf(q),st=f.hex===DR.hov?0:vieleDa()?2:KU.has(f.hex)?1:0,T=schild(f.p),FR=FB.filter((b,i)=>i!==eig);
   const frei=(r,z)=>r[0]-z>3&&r[2]+z<W-3&&r[1]-z>3&&r[3]+z<DR.H-3&&!stoesst(r,BX,z)&&!stoesst(r,FR,z),neu=()=>schildPlatz(q.x,q.y,T,s,st,W,DR.H,r=>frei(r,2*s));
   let k=f.pl;if(k){const m=schildMass(T,s,k.n);if(k.i!=null){const o=schildPlaetze(m,s)[k.i];k.x=o.x;k.y=o.y}k.m=m}
   if(!k||k.st!==st)k=neu();
@@ -164,7 +164,7 @@ function dRand(g,K,L,BX){
  const s=DR.s,{W,H}=DR,m=20*s,F=[...DR.F.values()].filter(f=>{const q=L.find(q=>q.f===f);return !q||q.x<8||q.x>W-8||q.y<8||q.y>H-8});
  for(const f of F){
   const c=K.cam(f.x,f.y,Math.max(0,f.h-581)),z=K.pr(f.x,f.y,Math.max(0,f.h-581)),vorn=c[2]>K.nah,dx=vorn?z[0]-W/2:c[0]||.1,dy=vorn?z[1]-H/2:Math.abs(c[2])+K.nah,k=Math.min((W/2-m)/Math.abs(dx||1e-6),(H/2-m)/Math.abs(dy||1e-6));let x=W/2+dx*k,y=H/2+dy*k;
-  const sg=DR.sg,M=schildMass(schild(f.p),sg,1),re=x>W*.6,xa=re?x-M.w-15*s:x-10*s,xb=re?x+10*s:x+M.w+15*s,hh=M.h/2;   // Pfeil samt Schild weicht den Knöpfen aus
+  const sg=DR.sg,M=schildMass(schild(f.p),sg,vieleDa()?2:1),re=x>W*.6,xa=re?x-M.w-15*s:x-10*s,xb=re?x+10*s:x+M.w+15*s,hh=M.h/2;   // Pfeil samt Schild weicht den Knöpfen aus
   y=Math.max(hh+4,Math.min(H-hh-4,y));for(const q of [DR.sperr,DR.sperr2])if(q&&xb>q[0]&&xa<q[2]&&y+hh>q[1]&&y-hh<q[3])y=q[3]+hh+4*s;
   {const y0=y,frei=y=>y>hh+3&&y<H-hh-3&&!stoesst([xa,y-hh,xb,y+hh],[DR.sperr,DR.sperr2,...BX].filter(Boolean),3*s);for(let i=0;i<60;i++){const v=y0+(i%2?1:-1)*Math.ceil(i/2)*13*s;if(frei(v)){y=v;break}}}   // nicht auf andere Pfeile und nicht auf die Schilder der Flieger
   BX.push([xa,y-hh,xb,y+hh]);
@@ -178,7 +178,7 @@ function dBild(t){
  {const c=el.querySelector('canvas'),weg=x=>x&&x.isContextLost&&x.isContextLost();if(weg(c.getContext('2d'))){const n=c.cloneNode();c.replaceWith(n);DR.W=0}if(weg(DR.bg))DR.base=null;
   if(DR.base&&t-(DR.probe||0)>1000){DR.probe=t;const q=PROBE||(PROBE=document.createElement('canvas').getContext('2d',{willReadFrequently:true}));q.clearRect(0,0,1,1);q.drawImage(DR.base,4,4,1,1,0,0,1,1);if(!q.getImageData(0,0,1,1).data[3])DR.base=null}}   // das Handy hat das Kartenbild weggeräumt (es ist nie durchsichtig): neu anlegen
  const c=el.querySelector('canvas'),W=el.clientWidth,H=el.clientHeight,dpr=Math.min(2,devicePixelRatio||1);if(DR.W!==W||DR.H!==H||DR.dpr!==dpr){DR.W=W;DR.H=H;DR.dpr=dpr;c.width=W*dpr;c.height=H*dpr;DR.bk=''}
- DR.s=(N.form==='breit'?N.z:1)*(W<520?.86:1);DR.sg=(N.form==='breit'?N.z:1)*schildGr();if(t-DR.plan>1000||!DR.C){DR.plan=t;dFarben();dDaten()}for(const f of DR.F.values())dStand(f);
+ DR.s=(N.form==='breit'?N.z:1)*(W<520?.86:1);DR.sg=(N.form==='breit'?N.z:1)*schildKlein();if(t-DR.plan>1000||!DR.C){DR.plan=t;dFarben();dDaten()}for(const f of DR.F.values())dStand(f);
  {const q=$('.nart').getBoundingClientRect(),e=el.getBoundingClientRect();DR.sperr=[q.left-e.left-4,q.top-e.top-4,q.right-e.left+4,q.bottom-e.top+4];const m=$('.mctl').getBoundingClientRect();DR.sperr2=m.width?[m.left-e.left-4,m.top-e.top-4,m.right-e.left+4,m.bottom-e.top+4]:null}
  const g=c.getContext('2d'),dt=Math.min(.2,Math.max(0,(t-DR.last)/1000)),ein=RUHIG.matches||t-DR.last>5000?1:1-Math.exp(-dt/.8);DR.last=t;DR.dt=dt;g.setTransform(dpr,0,0,dpr,0,0);
  {const z=1/(1+Math.max(0,DR.F.size-4)*.12);DR.hk=DR.hk?DR.hk+(z-DR.hk)*ein:z}   // viele Flieger: flacher gezeichnet, dann bleibt es übersichtlich

@@ -9,7 +9,11 @@ const KNAPP=30;                                                         // ab so
 const GFL=`<svg viewBox="-7 -7 14 14" aria-hidden="true"><path d="${PLANE}" transform="rotate(180)" fill="currentColor"/></svg>`;
 const GAB=GFL.replace('rotate(180)','rotate(0)');                          // Nase nach oben: fliegt ab, nach unten: kommt
 const gNr=f=>String(f.flights[0]||'').replace(/\s0+(?=\d)/,' ');        // „OS 0677“ → „OS 677“, wie am Kofferanhänger
-const schildGr=()=>N.form==='schmal'?1:1.2;                              // Größe der Schilder, in allen Ansichten gleich
+// Größe der Schilder, in allen Ansichten gleich. Sind viele Flieger auf der Karte, bleibt am Flieger nur das Nötigste: eine kleine Zeile, Ankünfte mit der Zeit bis zur Landung, Abflüge nur mit dem Ort.
+// Alles Weitere steht da, wenn man ihn antippt
+let gVoll={t:0,v:false};
+const vieleDa=()=>{const t=Date.now();if(t-gVoll.t>900||t<gVoll.t)gVoll={t,v:karte().length>(N.form==='schmal'?6:12)};return gVoll.v};
+const schildGr=()=>N.form==='schmal'?1:1.2,schildKlein=()=>schildGr()*(vieleDa()?.8:1);
 const nSperr=(k='.nart')=>{const n=$(k);if(!n||!n.offsetWidth)return null;const q=n.getBoundingClientRect(),e=KARTE.getBoundingClientRect(),z=MASS.k;return q.bottom<=e.top||q.top>=e.bottom?null:[Math.max(10,(q.left-e.left)/z-4),(q.top-e.top)/z-4,(q.right-e.left)/z+4,(q.bottom-e.top)/z+4]};   // Platz der Knöpfe auf der Karte
 
 // ---------- Schlechtes Wetter: kreist er, ist er durchgestartet? ----------
